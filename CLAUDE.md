@@ -32,7 +32,7 @@ Mac Studio, un Mac Intel para pruebas y un PC (Ryzen 9 7950X3D, RTX 3070). AJA K
 - Layouts, traídos de Rotato: capas de imagen o scope de cualquier cámara, con mover, cambiar de tamaño, girar, imantar, recortar, dividir un multiview, False Color con leyenda, marcadores y cuentagotas (Alt), ver solo una capa (doble clic), copiar y pegar, plantillas y rejillas. Cada capa elige qué enseña: con look, sin CDL o limpia.
 - Reescalado por capa, igual que en Rotato: automático (no toca nada a 1:1 y añade nitidez según cuánto se amplía o se reduce), presets y ajuste a mano de filtro, nitidez y anti-ringing.
 - Playback: doble clic en la miniatura del clip, nunca con un clic, porque el DIT edita metadatos mientras mira el directo. Un clic selecciona; doble clic en un campo lo edita. Si el clip se grabó con el trigger junto al de la otra cámara, salen los dos en sync por timecode, cada uno en el hueco de su cámara. Si solo hay uno, la otra cámara sigue en directo.
-- En playback se carga el pipeline del clip para modificar su look y dar continuidad a la secuencia. No toca el directo ni la LUT box. Los cambios hay que guardarlos en el clip; al salir sin guardar conserva el look que tenía, con un aviso que permite recuperarlos.
+- En playback se carga el pipeline del clip para modificar su look y dar continuidad a la secuencia. No toca el directo ni la LUT box. Los cambios hay que guardarlos en el clip con su botón, aunque todo lo demás se guarde solo (confirmado por Edu el 24/12/2026); al salir sin guardar conserva el look que tenía, con un aviso que permite recuperarlos.
 - Las acciones de look van en el clic derecho del clip o del directo, no en botones: usar look en directo, copiar, pegar, «Reset color» (CDL y curvas a cero; deja IDT, LUT y ODT), cargar CDL o AMF, guardar en Looks, exportar. Simplificar siempre que se pueda.
 - Modo de vista por cámara: con look, sin CDL (solo el paso a Rec 709 o el LUT) y limpio (la señal log). Solo cambia el monitor del DIT, nunca la LUT box.
 - Color: dos juegos de mandos sobre el mismo CDL, los dos a la vista: arriba las ruedas de lift, gamma y gain (en Ajustes se podrá cambiar a slope, offset y power) y debajo los ajustes (exposición, contraste con pivote en gris medio, temperatura, tinte, saturación). Todo lo que se puede modificar lleva al lado su flecha ↺ para restablecerlo: cada rueda, cada ajuste, cada curva y cada nodo.
@@ -110,7 +110,6 @@ Son dos programas independientes. Rotato puede acabar simplificado o desaparecie
 - Decirle «actualizado», no «publicado».
 
 ## Por decidir
-- Si los cambios de look en playback también se guardan solos en el clip, en vez de pulsar «Guardar en el clip».
 - Si se queda sin pantalla de Montaje (ver «Entradas»).
 - Dónde vive el código de las LUT boxes: aquí, en público, enseñaría los protocolos.
 - Si tiene o puede pedir prestado un panel de Blackmagic.
