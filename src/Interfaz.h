@@ -30,7 +30,7 @@ public:
     OpcionesExportar op;
     bool salir = false;
     char entradaDe = 0;              // cámara que se está configurando
-    int layout = 0, capa = -1;
+    int layout = 0, capa = -1, colDer = 0;
     bool escAbierto = false, panelCol = false;
     std::string ordenCol;            // "" = el orden del grupo
     bool ordenAsc = false;

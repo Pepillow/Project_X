@@ -7,6 +7,7 @@
 #include <d3d11.h>
 #include <dxgi1_3.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -151,8 +152,12 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             return 0;
         case WM_GETMINMAXINFO: {
             auto* mmi = (MINMAXINFO*)lParam;
-            mmi->ptMinTrackSize.x = 1000;
-            mmi->ptMinTrackSize.y = 640;
+            const double k = GetDpiForWindow(hWnd) / 96.0;
+            RECT wa = {0, 0, 1280, 720};
+            SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+            mmi->ptMinTrackSize.x = std::min<LONG>((LONG)(1200 * k), wa.right - wa.left);
+            mmi->ptMinTrackSize.y = std::min<LONG>((LONG)(680 * k), wa.bottom - wa.top);
+            if (gNoDialogs) { mmi->ptMaxTrackSize.x = 4000; mmi->ptMaxTrackSize.y = 3000; }  // autoprueba: más grande que la pantalla
             return 0;
         }
         case WM_SYSCOMMAND:

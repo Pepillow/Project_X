@@ -225,7 +225,7 @@ bool CreateMainWindow(int w, int h, bool maximized, Compositor& comp, std::strin
     glfwWindowHint(GLFW_MAXIMIZED, maximized ? GLFW_TRUE : GLFW_FALSE);
     gWin = glfwCreateWindow(w, h, "Project X", nullptr, nullptr);
     if (!gWin) { err = "no se pudo crear la ventana"; return false; }
-    glfwSetWindowSizeLimits(gWin, 1000, 640, GLFW_DONT_CARE, GLFW_DONT_CARE);
+    glfwSetWindowSizeLimits(gWin, 1200, 680, GLFW_DONT_CARE, GLFW_DONT_CARE);
     glfwSetDropCallback(gWin, DropCallback);
     gDev = (__bridge id<MTLDevice>)comp.NativeDevice();
     gQueue = (__bridge id<MTLCommandQueue>)comp.NativeQueue();

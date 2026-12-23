@@ -97,7 +97,10 @@ void Interfaz::PantallaPrincipal() {
     d->AddLine(o + ImVec2(li, hb), o + ImVec2(li + wc, hb), C(kLinea));
     d->AddRectFilled(o + ImVec2(li + wc / 2 - P(22), hb + P(3)), o + ImVec2(li + wc / 2 + P(22), hb + P(6)), C(0x4a5056), P(2));
     const float y = hb + div + P(3), h = alto - y - P(10), g = P(12), an = wc - 2 * g;
-    const float we = std::floor(std::clamp(an * .178f, P(168), P(228))), wk = std::floor(std::clamp(an * .172f, P(184), P(216))), ws = std::floor(std::clamp(an * .185f, P(190), P(236))), wl = an - we - wk - ws - 3 * g;
+    const float we = std::floor(std::clamp(an * .178f, P(168), P(228))), wk = std::floor(std::clamp(an * .172f, P(184), P(216))), ws = std::floor(std::clamp(an * .185f, P(190), P(236)));
+    float wl = an - we - wk - ws - 3 * g;
+    const bool junta = wl < P(400);  // en una pantalla estrecha, capas y salidas comparten columna
+    if (junta) wl = std::max(P(120), an - we - ws - 2 * g);
     float x = li + g;
     ImGui::SetCursorScreenPos(o + ImVec2(x, y));
     Entradas(we, h);
@@ -106,10 +109,18 @@ void Interfaz::PantallaPrincipal() {
     Layouts(wl, h);
     x += wl + g;
     ImGui::SetCursorScreenPos(o + ImVec2(x, y));
-    Capas(wk, h);
-    x += wk + g;
-    ImGui::SetCursorScreenPos(o + ImVec2(x, y));
-    Salidas(ws, h);
+    if (junta) {
+        const int q = Pestanas("cs", {"Capas", "Salidas"}, colDer);
+        if (q >= 0) colDer = q;
+        ImGui::SetCursorScreenPos(o + ImVec2(x, y + P(34)));
+        if (colDer == 0) Capas(ws, h - P(34));
+        else Salidas(ws, h - P(34));
+    } else {
+        Capas(wk, h);
+        x += wk + g;
+        ImGui::SetCursorScreenPos(o + ImVec2(x, y));
+        Salidas(ws, h);
+    }
     // derecha: el color
     ImGui::SetCursorScreenPos(o + ImVec2(z.x - ld, 0));
     ImGui::BeginChild("der", ImVec2(ld, alto), ImGuiChildFlags_AlwaysUseWindowPadding);

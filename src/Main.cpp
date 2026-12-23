@@ -361,6 +361,8 @@ int ProjectXMain(int argc, char** argv) {
         {"22_columnas_fuera", [](V&, M&) {}, 700, 62, 0},
         {"23_desplegable", [](V&, M&) {}, 1700, 205, 0},
         {"24_desplegable_fuera", [](V&, M&) {}, 700, 62, 0},
+        {"27_estrecha", [](V& v, M&) { plat::SetWindowSize(1280, 720); v.capa = 0; }},
+        {"28_ancha", [](V& v, M&) { plat::SetWindowSize(1920, 1080); v.capa = -1; }},
         {"25_menu_archivo", [](V&, M&) {}, 36, 21, 0},
         {"26_menu_archivo_fuera", [](V&, M&) {}, 700, 62, 0},
     };
