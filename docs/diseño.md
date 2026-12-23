@@ -65,7 +65,7 @@ Las transformaciones se toman de OpenColorIO: desde la 2.5 trae configuraciones 
 
 **Pipeline y nodos:** cada clip guarda su pipeline: ACES 2.0, ACES 1.3 o sin ACES. Dentro, los nodos se añaden y se arrastran para ordenarlos, incluso después de la ODT. La IDT y la ODT se eligen en un desplegable. Cada nodo muestra dónde viaja al exportar.
 
-**SDR y HDR a la vez:** un look puede tener varias salidas. Comparten los nodos de arriba (IDT, CDL, curvas, LUT) y cada una lleva su ODT y, si hace falta, nodos propios. Cada LUT box y cada monitor elige cuál recibe. El mismo CDL vale para las dos; si se retoca solo el HDR, sale un segundo CDL para HDR. Para ver las dos a la vez en una cámara hacen falta dos cajas, o dos canales. En los monitores del DIT, dos salidas SDI de la tarjeta.
+**SDR y HDR a la vez:** un look puede tener varias salidas. Cada una lleva su ODT, y cada nodo va en las dos, solo en SDR o solo en HDR, antes o después de la ODT. Así cada salida puede tener su propio LUT 3D. Cada LUT box y cada monitor elige cuál recibe. El mismo CDL vale para las dos; si se retoca solo el HDR, sale un segundo CDL para HDR. Para ver las dos a la vez en una cámara hacen falta dos cajas, o dos canales. En los monitores del DIT, dos salidas SDI de la tarjeta.
 
 | Nodo | Dónde está | Viaja en |
 | --- | --- | --- |
