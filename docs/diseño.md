@@ -63,7 +63,7 @@ Cada cámara pasa por una cadena fija de nodos en la GPU; las plantillas solo ca
 
 Las transformaciones se toman de OpenColorIO: desde la 2.5 trae configuraciones ACES 2.0 integradas, con las transformaciones de salida como vistas ([OCIO 2.5](https://opencolorio.readthedocs.io/en/latest/releases/ocio_2_5.html)). Su licencia permite usarlo en un programa cerrado.
 
-**Modos de etalonaje:** cada cámara trabaja en un modo; el modo fija qué nodos hay, en qué orden y qué se puede exportar. Un CDL solo se puede exportar como CDL si la cadena tiene un orden fijo.
+**Modos de etalonaje:** cada clip guarda su modo, y el puesto en directo tiene uno activo que se puede cambiar entre tomas; el modo fija qué nodos hay, en qué orden y qué se puede exportar. Un CDL solo se puede exportar como CDL si la cadena tiene un orden fijo.
 
 | Modo | Nodos | Orden | Exporta |
 | --- | --- | --- | --- |

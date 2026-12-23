@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Montaje de puestos</title>
+<title>Montaje</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -11,133 +11,110 @@
 <style>
 body{margin:0}
 a{color:#9cc4ff;text-decoration:none}a:hover{color:#c7ddff}
-button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;white-space:nowrap}
 </style>
 </helmet>
 <div style="width:100%;min-width:1240px;height:900px;box-sizing:border-box;background:#161718;color:#e3e3e3;font-family:Inter,system-ui,sans-serif;font-size:13px;display:flex;flex-direction:column">
 
 <div style="height:52px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 16px;background:#202224;border-bottom:1px solid #2e3134">
 <h1 style="margin:0;font-size:15px;font-weight:600">Montaje</h1>
-<span style="color:#a7adb3">[NOMBRE DEL RODAJE] · ACES 2.0</span>
+<span style="color:#a7adb3">[NOMBRE DEL RODAJE]</span>
 <div style="flex:1"></div>
-<span style="font-size:11px;color:#a7adb3">Configuración del carro</span>
-<button title="Guarda y recupera de golpe cámaras, salidas, cajas y rangos" style="height:34px;padding:0 12px;border:1px solid #3a3e42;border-radius:6px;background:#26292c">Dos cámaras ▾</button>
+<label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#a7adb3">Configuración guardada
+<select title="Recupera de golpe cámaras, entradas, cajas y rangos" style="height:34px;padding:0 8px;border:1px solid #3a3e42;border-radius:6px;background:#26292c;font-size:13px;color:#e3e3e3"><option>Dos cámaras</option><option>Una cámara</option><option>Guardar la actual…</option></select></label>
 <a href="Main.dc.html" style="height:34px;box-sizing:border-box;padding:8px 16px;border-radius:6px;background:#3a5a80;color:#fff">Listo</a>
 </div>
 
-<div style="flex:1;min-height:0;display:flex">
-
-<div style="flex:1;min-width:0;padding:16px;overflow:auto;display:flex;flex-direction:column;gap:14px">
+<div style="flex:1;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:14px">
+<div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:14px">
 <sc-for list="{{puestos}}" as="p" hint-placeholder-count="2">
-<section style="background:#1c1e20;border:1px solid #2e3134;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px">
+<section style="background:#1c1e20;border:1px solid #2e3134;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px">
+
 <div style="display:flex;align-items:center;gap:10px">
 <span style="width:28px;height:28px;border-radius:6px;background:{{p.color}};color:#101112;font-weight:700;display:flex;align-items:center;justify-content:center">{{p.id}}</span>
-<h2 style="margin:0;font-size:14px;font-weight:600">{{p.cam}}</h2>
-<span style="color:#6fd38f;font-size:12px">{{p.signal}}</span>
+<h2 style="margin:0;font-size:15px;font-weight:600">Cámara {{p.id}}</h2>
+<div style="flex:1"></div>
+<span style="font-size:12px;color:{{p.estadoColor}}">{{p.estado}}</span>
 </div>
-<div style="display:grid;grid-template-columns:minmax(0,200px) 18px minmax(0,190px) 18px minmax(0,1fr);gap:8px;align-items:stretch">
 
-<div style="background:#232629;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:9px">
-<span style="font-weight:600">Entrada</span>
-<sc-for list="{{p.entrada}}" as="f" hint-placeholder-count="4"><div><div style="font-size:11px;color:#a7adb3;margin-bottom:3px">{{f.k}}</div><div title="{{f.t}}" style="min-height:28px;border-radius:4px;background:#2e3236;display:flex;align-items:center;padding:0 8px">{{f.v}}</div></div></sc-for>
+<div style="display:grid;grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr);gap:14px">
+<div style="aspect-ratio:16 / 9;border-radius:6px;background:{{p.img}};border:1px solid #3a3e42;box-sizing:border-box;display:flex;align-items:flex-end;padding:8px"><span style="padding:3px 7px;border-radius:4px;background:#101112;color:#e3e3e3;font-size:12px">{{p.pie}}</span></div>
+<div style="display:flex;flex-direction:column;gap:7px;justify-content:center">
+<div style="font-size:11px;color:#a7adb3">Lo que envía la cámara</div>
+<sc-for list="{{p.datos}}" as="d" hint-placeholder-count="5"><div style="display:flex;gap:10px"><span style="width:62px;flex-shrink:0;color:#a7adb3">{{d.k}}</span><span>{{d.v}}</span></div></sc-for>
 </div>
-<div aria-hidden="true" style="display:flex;align-items:center;justify-content:center;color:#7d848a;font-size:18px">→</div>
-<div style="background:#232629;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:9px">
-<span style="font-weight:600">Color</span>
-<sc-for list="{{p.colorF}}" as="f" hint-placeholder-count="3"><div><div style="font-size:11px;color:#a7adb3;margin-bottom:3px">{{f.k}}</div><div title="{{f.t}}" style="min-height:28px;border-radius:4px;background:#2e3236;display:flex;align-items:center;padding:0 8px">{{f.v}}</div></div></sc-for>
 </div>
-<div aria-hidden="true" style="display:flex;align-items:center;justify-content:center;color:#7d848a;font-size:18px">→</div>
 
-<div style="display:flex;flex-direction:column;gap:8px">
-<div style="background:#232629;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:7px">
-<div style="display:flex;align-items:center;gap:10px"><span style="font-weight:600">Mi monitor {{p.id}}</span><span style="color:#a7adb3;font-size:12px">{{p.monOut}}</span><div style="flex:1"></div><span style="font-size:12px;color:#c4c9ce">Rec 709 · legal</span></div>
-<div style="font-size:12px;color:#f2d27a">En privado: ve tus pruebas</div>
-</div>
-<div style="background:#232629;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:9px;flex:1">
-<div style="display:flex;align-items:center;gap:10px"><span style="font-weight:600">Video assist {{p.id}}</span><span style="color:#a7adb3;font-size:12px">{{p.vaOut}}</span><div style="flex:1"></div><span style="font-size:12px;color:#c4c9ce">Rec 709 · legal</span></div>
-<div><div style="font-size:11px;color:#a7adb3;margin-bottom:4px">Le llega desde</div>
-<div style="display:flex;gap:2px;background:#1a1c1e;border-radius:6px;padding:2px">
-<sc-for list="{{p.vias}}" as="v" hint-placeholder-count="3"><button onClick="{{v.pick}}" title="{{v.t}}" aria-pressed="{{v.on}}" style="{{v.style}}">{{v.label}}</button></sc-for>
-</div></div>
-<sc-if value="{{p.caja}}" hint-placeholder-val="{{ true }}">
-<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">
-<sc-for list="{{p.cajaF}}" as="f" hint-placeholder-count="4"><div style="min-width:0"><div style="font-size:11px;color:#a7adb3;margin-bottom:3px">{{f.k}}</div><button onClick="{{f.pick}}" title="{{f.t}}" style="width:100%;height:28px;border:0;border-radius:4px;background:#2e3236;text-align:left;padding:0 8px;overflow:hidden;text-overflow:ellipsis">{{f.v}}</button></div></sc-for>
-</div>
-</sc-if>
-<div style="font-size:12px;line-height:1.4;color:{{p.privColor}}">{{p.priv}}</div>
+<div>
+<div style="font-size:11px;color:#a7adb3;margin-bottom:6px">Por qué SDI entra</div>
+<div style="display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:8px">
+<sc-for list="{{p.tomas}}" as="t" hint-placeholder-count="8">
+<button onClick="{{t.pick}}" title="{{t.t}}" aria-pressed="{{t.on}}" style="padding:4px;border-radius:6px;background:#232629;text-align:left;display:flex;flex-direction:column;gap:4px;border:2px solid {{t.borde}}">
+<span style="display:flex;align-items:center;justify-content:center;width:100%;height:46px;border-radius:3px;background:{{t.img}};font-size:11px;color:#b4babf">{{t.nada}}</span>
+<span style="font-size:12px;display:flex;justify-content:space-between;width:100%"><span>{{t.n}}</span><span style="color:{{t.uc}};font-weight:600">{{t.u}}</span></span>
+</button>
+</sc-for>
 </div>
 </div>
+
+<div style="border-top:1px solid #2e3134;padding-top:14px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0;font-size:13px;font-weight:600">LUT box</h3><span style="font-size:12px;color:{{p.cajaColor}}">{{p.cajaEstado}}</span><div style="flex:1"></div><button title="Busca ColorBox, BoxIO, IS-mini y COLR en la red" style="height:28px;padding:0 10px;border:1px solid #3a3e42;border-radius:5px;background:#26292c">Buscar en la red</button></div>
+<div style="display:grid;grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr);gap:14px">
+<label style="font-size:11px;color:#a7adb3">Caja
+<select value="{{p.caja}}" onChange="{{p.setCaja}}" style="display:block;width:100%;height:32px;margin-top:4px;border:0;border-radius:4px;background:#2e3236;padding:0 8px;font-size:13px;color:#e3e3e3"><option value="cb">AJA ColorBox</option><option value="b1">FSI BoxIO · canal 1</option><option value="b2">FSI BoxIO · canal 2</option><option value="is">TVLogic IS-mini</option><option value="co">Teradek COLR</option><option value="no">Sin LUT box</option></select></label>
+<label style="font-size:11px;color:#a7adb3">IP
+<input key="{{p.ip}}" defaultValue="{{p.ip}}" title="La rellena la búsqueda; también se puede escribir" style="display:block;box-sizing:border-box;width:100%;height:32px;margin-top:4px;border:0;border-radius:4px;background:#2e3236;padding:0 8px;font-size:13px;color:#e3e3e3"></label>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);gap:14px">
+<sc-for list="{{p.rangos}}" as="r" hint-placeholder-count="3">
+<div><div style="font-size:11px;color:#a7adb3;margin-bottom:4px">{{r.k}}</div>
+<div title="{{r.t}}" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:#141516;opacity:{{r.op}}"><sc-for list="{{r.o}}" as="o" hint-placeholder-count="2"><button onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.l}}</button></sc-for></div></div>
+</sc-for>
+</div>
+<div style="font-size:12px;color:#a7adb3;min-height:16px">{{p.nota}}</div>
 </div>
 </section>
 </sc-for>
-<div style="display:flex;gap:8px"><button style="height:34px;padding:0 14px;border:1px dashed #4a5056;border-radius:6px;background:transparent;color:#a7adb3">+ Cámara</button><button style="height:34px;padding:0 14px;border:1px dashed #4a5056;border-radius:6px;background:transparent;color:#a7adb3">+ Salida</button></div>
 </div>
 
-<aside style="width:300px;flex-shrink:0;background:#1c1e20;border-left:1px solid #2e3134;padding:16px;box-sizing:border-box;overflow:auto;display:flex;flex-direction:column;gap:14px">
-<div style="display:flex;align-items:baseline;justify-content:space-between"><h2 style="margin:0;font-size:14px;font-weight:600">Cableado</h2><span style="color:#a7adb3;font-size:12px">{{uso}}</span></div>
-<sc-for list="{{equipos}}" as="e" hint-placeholder-count="3">
-<div style="display:flex;flex-direction:column;gap:4px">
-<div style="font-size:11px;color:#a7adb3">{{e.n}}</div>
-<sc-for list="{{e.tomas}}" as="t" hint-placeholder-count="4"><div style="display:flex;gap:10px;align-items:center;min-height:28px;border-radius:4px;background:{{t.bg}};padding:0 8px"><span style="width:52px;flex-shrink:0;color:#a7adb3">{{t.c}}</span><span style="color:{{t.color}}">{{t.v}}</span></div></sc-for>
+<div style="display:flex;align-items:center;gap:14px;background:#1c1e20;border:1px solid #2e3134;border-radius:10px;padding:12px 16px">
+<button style="height:32px;padding:0 14px;border:1px dashed #4a5056;border-radius:6px;background:transparent;color:#b4babf">+ Cámara</button>
+<div style="flex:1"></div>
+<label style="display:flex;align-items:center;gap:10px;color:#a7adb3" title="Una sola salida hacia el router, para ver en tu monitor clips, referencias y el modo privado">Salida de la tarjeta, opcional
+<select style="height:32px;border:0;border-radius:4px;background:#2e3236;padding:0 8px;color:#e3e3e3"><option>Ninguna</option><option>KONA 5 · SDI 4</option><option>DeckLink Duo 2 · SDI 4</option></select></label>
 </div>
-</sc-for>
-<div style="border-radius:8px;background:{{avisoBg}};color:{{avisoColor}};padding:10px 12px;font-size:12px;line-height:1.45">{{aviso}}</div>
-</aside>
-
 </div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
 renderVals() {
-const st = this.state || {};
-const via = { A: st.viaA || 'tarjeta', B: st.viaB || 'tarjeta' };
-const manda = { A: st.mandaA || 'El programa', B: st.mandaB || 'El programa' };
-const sale = { A: st.saleA || 'Legal', B: st.saleB || 'Legal' };
-const pool = [1, 2, 3, 4].map(n => ['KONA 5', n]).concat([1, 2, 3, 4].map(n => ['DeckLink Duo 2', n]));
-const used = [];
-const take = what => { const t = pool[used.length]; used.push(what); return t[0] + ' · SDI ' + t[1]; };
-const inp = { A: take('Entra cámara A'), B: take('Entra cámara B') };
-const mon = { A: take('Sale a mi monitor A'), B: take('Sale a mi monitor B') };
-const va = {}, cajas = [];
-['A', 'B'].forEach(id => {
-  if (via[id] === 'tarjeta') va[id] = take('Sale a video assist ' + id);
-  else if (via[id] === 'caja') { va[id] = 'Salida de la caja'; cajas.push(id); }
-  else va[id] = 'Paso del monitor ' + id;
-});
-const puesto = (id, cam, color) => ({
-  id, cam, color, signal: '● 1080p 23,98',
-  entrada: [
-    { k: 'Conector', v: inp[id], t: via[id] === 'caja' ? 'La cámara entra primero en la caja, y su paso limpio llega a la tarjeta' : 'La cámara entra directa en la tarjeta' },
-    { k: 'Curva y gamut', v: 'LogC4 · AWG4', t: 'Se rellena solo si la cámara lo envía por SDI' },
-    { k: 'Rango de la señal', v: 'Legal', t: 'Cómo sale la señal de la cámara' }],
-  colorF: [
-    { k: 'Modo', v: 'ACES CDL', t: 'Fija qué nodos hay y qué se puede exportar' },
-    { k: 'Look al empezar', v: 'Neutro', t: 'El look con el que arranca el puesto' },
-    { k: 'Grabar clip', v: 'Con el trigger', t: 'Graba cuando la cámara graba' }],
-  monOut: mon[id], vaOut: va[id], caja: via[id] === 'caja',
-  vias: [['tarjeta', 'La tarjeta', 'Una salida SDI propia. Si se cierra el programa, se queda sin imagen'], ['caja', 'Una caja LUT', 'La imagen no pasa por el ordenador: si se reinicia, sigue con el look'], ['paso', 'Mi monitor', 'El video assist cuelga del paso de tu monitor']].map(([k, label, t]) => ({
-    label, t, on: via[id] === k ? 'true' : 'false', pick: () => this.setState({ ['via' + id]: k }),
-    style: 'flex:1;border:0;border-radius:4px;padding:6px 8px;' + (via[id] === k ? 'background:#3a5a80;color:#fff' : 'background:transparent;color:#b4babf') })),
-  cajaF: [
-    { k: 'Caja', v: id === 'A' ? 'ColorBox' : 'BoxIO', t: 'Se busca sola en la red', pick: () => {} },
-    { k: 'Rango: manda', v: manda[id], t: 'Si manda el programa, se impone a lo que diga la app del fabricante y avisa si cambia', pick: () => this.setState({ ['manda' + id]: manda[id] === 'El programa' ? 'La caja' : 'El programa' }) },
-    { k: 'Entra', v: manda[id] === 'La caja' ? 'Lo de la caja' : 'Legal', t: 'Sigue el rango de la cámara', pick: () => {} },
-    { k: 'Sale', v: manda[id] === 'La caja' ? 'Lo de la caja' : sale[id], t: 'Lo que espera quien recibe la señal', pick: () => this.setState({ ['sale' + id]: sale[id] === 'Legal' ? 'Full' : 'Legal' }) }],
-  priv: via[id] === 'paso' ? 'En privado: también verá tus pruebas, porque recibe la misma señal que tu monitor' : 'En privado: sigue con el último look que enviaste',
-  privColor: via[id] === 'paso' ? '#ffa08c' : '#a8e0b4'
-});
-const tomas = card => pool.map((t, i) => [t, used[i]]).filter(([t]) => t[0] === card).map(([t, u]) => ({ c: 'SDI ' + t[1], v: u || 'Libre', bg: u ? '#26292c' : 'transparent', color: u ? '#e3e3e3' : '#8d949a' }));
-const equipos = [{ n: 'KONA 5', tomas: tomas('KONA 5') }, { n: 'DeckLink Duo 2', tomas: tomas('DeckLink Duo 2') }];
-cajas.forEach(id => equipos.push({ n: (id === 'A' ? 'ColorBox' : 'BoxIO') + ' · cámara ' + id, tomas: [['Entra', 'Cámara ' + id], ['Paso', inp[id]], ['Sale', 'Video assist ' + id]].map(([c, v]) => ({ c, v, bg: '#26292c', color: '#e3e3e3' })) }));
-const una = used.length <= 4;
-const paso = ['A', 'B'].some(id => via[id] === 'paso');
-return {
-  puestos: [puesto('A', 'ALEXA 35', '#7fb3f0'), puesto('B', 'ALEXA 35', '#f0c27f')],
-  equipos, uso: used.length + ' tomas SDI',
-  aviso: paso ? 'Ahorra una salida, pero el modo privado no protege al video assist de esa cámara.' : una ? 'Cabe en una sola tarjeta de cuatro tomas.' : 'Hacen falta dos tarjetas: con la KONA 5 sola faltan ' + (used.length - 4) + (used.length === 5 ? ' toma.' : ' tomas.') + ' Pasar el video assist a una caja LUT ahorra una por cámara.',
-  avisoBg: paso ? '#3a2420' : una ? '#1f3025' : '#33301f', avisoColor: paso ? '#ffb3a3' : una ? '#a8e0b4' : '#f2d27a'
+const st = Object.assign({ inA: 0, inB: 1, cajaA: 'cb', cajaB: 'b1', mandaA: 'Programa', mandaB: 'Programa', entraA: 'Legal', entraB: 'Legal', saleA: 'Legal', saleB: 'Legal' }, this.state || {});
+const img = ['linear-gradient(180deg,#8d8f8c 0%,#7c7d78 44%,#5c5b55 45%,#6b6860 100%)', 'linear-gradient(100deg,#5a5c60 0%,#75767a 38%,#8b8781 39%,#6a6660 72%,#55565a 100%)'];
+const SDI = [1, 2, 3, 4].map(n => 'KONA · ' + n).concat([1, 2, 3, 4].map(n => 'Duo 2 · ' + n));
+const cams = [['ALEXA 35', 'A012C007', '32 mm · T2.8'], ['ALEXA 35', 'B008C007', '75 mm · T2.8']];
+const cajas = { cb: ['AJA ColorBox', '172.16.10.2'], b1: ['FSI BoxIO', '172.16.10.3'], b2: ['FSI BoxIO', '172.16.10.3'], is: ['IS-mini', '172.16.10.5'], co: ['COLR', '172.16.10.6'], no: ['', ''] };
+const seg = (id, key, ops, off) => ops.map(l => ({ l, on: st[key + id] === l ? 'true' : 'false', pick: () => { if (!off) this.setState({ [key + id]: l }); },
+  style: 'flex:1;height:28px;border:0;border-radius:4px;' + (st[key + id] === l && !off ? 'background:#3a5a80;color:#fff' : 'background:transparent;color:#b4babf') }));
+const puesto = (id, color) => {
+  const otro = id === 'A' ? 'B' : 'A', n = st['in' + id], c = cams[n], caja = st['caja' + id], sin = caja === 'no', suya = st['manda' + id] === 'Caja';
+  const doble = caja[0] === 'b' && st['caja' + otro][0] === 'b';
+  return {
+    id, color, img: c ? img[n] : '#0c0d0e', pie: SDI[n], estado: c ? '● 1080p 23,98' : 'Sin señal', estadoColor: c ? '#6fd38f' : '#ff9b8a',
+    datos: c ? [{ k: 'Modelo', v: c[0] }, { k: 'Curva', v: 'LogC4 · AWG4' }, { k: 'EI', v: '800' }, { k: 'Clip', v: c[1] }, { k: 'Lente', v: c[2] }] : [{ k: 'Nada', v: 'Elige otra entrada o revisa el router' }],
+    tomas: SDI.map((s, i) => ({ n: s, img: cams[i] ? img[i] : '#0c0d0e', nada: cams[i] ? '' : 'Sin señal', on: i === n ? 'true' : 'false', borde: i === n ? '#5b9be6' : 'transparent',
+      u: i === st.inA && i === st.inB ? 'A B' : i === st.inA ? 'A' : i === st.inB ? 'B' : '', uc: i === n ? '#9cc4ff' : '#f0c27f', t: 'Usar esta entrada para la cámara ' + id, pick: () => this.setState({ ['in' + id]: i }) })),
+    caja, setCaja: e => this.setState({ ['caja' + id]: e.target.value }), ip: cajas[caja][1],
+    cajaEstado: sin ? 'El look solo se ve por la salida de la tarjeta' : '● Conectada', cajaColor: sin ? '#f2d27a' : '#6fd38f',
+    rangos: [
+      { k: 'Quién manda en el rango', o: seg(id, 'manda', ['Programa', 'Caja'], sin), op: sin ? '0.45' : '1', t: 'Si manda el programa, se impone a lo que diga la app del fabricante y avisa si alguien lo cambia' },
+      { k: 'Entra · cámara', o: seg(id, 'entra', ['Legal', 'Full'], sin || suya), op: sin || suya ? '0.45' : '1', t: 'Cómo llega la señal de la cámara a la caja' },
+      { k: 'Sale · monitor', o: seg(id, 'sale', ['Legal', 'Full'], sin || suya), op: sin || suya ? '0.45' : '1', t: 'Cómo sale hacia el router y los monitores' }],
+    nota: sin ? '' : suya ? 'El rango es el que tenga puesto la caja. El programa lo lee, pero no lo cambia.' : doble ? 'Las dos cámaras en una BoxIO: el LUT baja de 33 a 17 puntos.' : ''
+  };
 };
+return { puestos: [puesto('A', '#7fb3f0'), puesto('B', '#f0c27f')] };
 }
 }
 </script>

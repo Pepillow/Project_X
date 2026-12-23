@@ -32,7 +32,7 @@
    "y": 1020,
    "w": 1440,
    "h": 900,
-   "title": "Montaje de puestos",
+   "title": "Montaje",
    "expand": "fill",
    "is_interactive": true
   }
@@ -54,7 +54,7 @@
    "x": 1520,
    "y": 1020,
    "w": 420,
-   "text": "Montaje con dos cámaras: cada una va a tu monitor y al video assist. Cambia «Le llega desde» para ver qué pasa con el cableado y con el modo privado.",
+   "text": "Montaje: en cada cámara eliges por qué SDI entra viendo la imagen, y su LUT box con IP y rango. El reparto a monitores y video assist lo hace el router.\n\nEl pipeline no está aquí: va con cada clip, en la pantalla principal. Pulsa un clip de la biblioteca, cambia su pipeline o copia el look de uno a otro.",
    "fill": "blue"
   }
  },

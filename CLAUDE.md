@@ -22,14 +22,15 @@ Mac Studio, un Mac Intel para pruebas y un PC (Ryzen 9 7950X3D, RTX 3070). AJA K
 - Boceto de pantalla (copia en `diseño/`): https://claude.ai/artifact/UM9W1bQsvsTG1GLJkjbK7d
 
 ## Decisiones tomadas
-- Montaje habitual: dos cámaras, un monitor del DIT por cámara, y por cada una una señal con look al video assist, que hace los playbacks y reparte a los demás monitores. Todo lo demás es la excepción: la interfaz se diseña para este caso.
-- Pantalla de montaje en `diseño/Puestos.dc.html`: el video assist recibe por tarjeta, por caja LUT o por el paso del monitor (en este caso el modo privado no lo protege).
+- Montaje habitual: dos cámaras y un monitor del DIT por cámara. La señal con look sale de la LUT box, entra en un router (AJA Kumo o Videohub) y desde ahí se reparte a monitores y video assist. El programa no configura salidas de reparto. La LUT box es el camino principal; la tarjeta captura la entrada de cámara.
+- Montaje por cámara (`diseño/Puestos.dc.html`): por qué SDI entra, elegido viendo la imagen de cada toma, y su LUT box con IP y rango de entrada y salida. Una salida de tarjeta única y opcional para clips, referencias y modo privado (por confirmar).
+- El pipeline de color (ACES CDL, ACES avanzado, CDL + LUT, CDL avanzado, libre) pertenece al clip, no a la cámara ni al montaje. El puesto en directo tiene uno activo; al grabar, el clip se lo queda, y al cargarlo vuelve con él. Se cambia en un desplegable o pegando el look de otro clip, que trae pipeline, CDL y LUT. Al pasar entre ACEScct y log se conserva el CDL y se avisa de que no se verá igual.
 - ACES con CDL en ACEScct por defecto (1.3 o 2.0 por proyecto); CDL en log como alternativa. OpenColorIO 2.5 o posterior.
 - En la tarjeta la cadena se calcula exacta por píxel; a la caja se le manda cocinada en un LUT 3D.
 - Rango: por defecto manda el programa, con la opción de que mande la caja. Se relee y se avisa si otra app lo cambia.
 - La caja conserva su LUT si se cierra el programa o se reinicia el ordenador. Al arrancar no se manda nada hasta recuperar el look. Si la caja se apaga y vuelve, se le reenvía el look actual, o el último aprobado si hay modo privado.
 - El look se guarda en la memoria fija al cerrar el programa o a mano, nunca por toma. En modo privado, nunca.
-- Modo privado: el DIT ve sus pruebas en su monitor; las cajas y el video assist siguen con el look anterior hasta que él lo suelta.
+- Modo privado: el DIT ve sus pruebas en su monitor; las cajas siguen con el look anterior hasta que él lo suelta.
 - Precisión medida en la carta LogC4, error medio sobre 1023: 33 puntos, 2 a 4; 26 puntos, 3 a 5; 17 puntos, 6 a 11. Pendiente: probar el LUT 1D de entrada de la BoxIO para mejorar los 17.
 
 ## Relación con Rotato
