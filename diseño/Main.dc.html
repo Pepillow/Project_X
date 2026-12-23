@@ -17,18 +17,6 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 <div style="width:100%;min-width:1240px;height:900px;box-sizing:border-box;background:#161718;color:#e3e3e3;font-family:Inter,system-ui,sans-serif;font-size:13px;display:flex;flex-direction:column">
 
 <!-- barra superior -->
-<div style="height:52px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 16px;background:#202224;border-bottom:1px solid #2e3134">
-<span style="font-weight:600">Proyecto · [NOMBRE DEL RODAJE]</span>
-<span style="color:#a7adb3">ACES 2.0 · Día 3</span>
-<div style="flex:1"></div>
-<button onClick="{{togglePriv}}" style="{{privStyle}}"><span style="width:10px;height:10px;border-radius:5px;background:{{privDot}}"></span>{{privLabel}}</button>
-<sc-if value="{{priv}}" hint-placeholder-val="{{ false }}"><button style="height:34px;padding:0 14px;border:0;border-radius:6px;background:#3a5a80">Enviar look a cajas y video assist</button></sc-if>
-<button style="height:34px;padding:0 14px;border:1px solid #c0392b;border-radius:6px;background:#3a1f1c;display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:#ff5a4a"></span>Grabando A · B</button>
-<span style="padding:5px 10px;border-radius:12px;background:#26292c;color:#c4c9ce">Stream Deck ●</span>
-<span style="padding:5px 10px;border-radius:12px;background:#26292c;color:#c4c9ce">Tangent ●</span>
-<a href="Ajustes.dc.html" aria-label="Ajustes" style="width:34px;height:34px;border-radius:6px;background:#2a2d30;display:flex;align-items:center;justify-content:center;color:#c4c9ce"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"></path></svg></a>
-</div>
-
 <div style="flex:1;min-height:0;display:flex">
 
 <!-- izquierda: grupos o looks -->
@@ -154,21 +142,34 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 <sc-if value="{{rOut}}" hint-placeholder-val="{{ false }}">
 <div style="font-weight:600">Video assist · KONA 5, salida 2</div>
 <sc-for list="{{outFields}}" as="f" hint-placeholder-count="4"><div><div style="font-size:11px;color:#a7adb3;margin-bottom:4px">{{f.k}}</div><div style="min-height:30px;border-radius:4px;background:#2a2d30;display:flex;align-items:center;padding:0 8px">{{f.v}}</div></div></sc-for>
-<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" checked>Bloquear lo que muestra</label>
-<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" checked>No recibe el grade en modo privado</label>
+<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" checked="">Bloquear lo que muestra</label>
+<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" checked="">No recibe el grade en modo privado</label>
 </sc-if>
 
 <sc-if value="{{rSlot}}" hint-placeholder-val="{{ false }}">
 <div style="font-weight:600">Puesto A</div>
 <sc-for list="{{slotFields}}" as="f" hint-placeholder-count="5"><div><div style="font-size:11px;color:#a7adb3;margin-bottom:4px">{{f.k}}</div><div style="min-height:30px;border-radius:4px;background:#2a2d30;display:flex;align-items:center;padding:0 8px">{{f.v}}</div></div></sc-for>
 <div style="display:flex;background:#202224;border-radius:6px;padding:2px"><button style="flex:1;border:0;border-radius:4px;padding:5px;background:#3a5a80">Directo</button><button style="flex:1;border:0;border-radius:4px;padding:5px;background:transparent;color:#a7adb3">Reproducción</button><button style="flex:1;border:0;border-radius:4px;padding:5px;background:transparent;color:#a7adb3">Referencia</button></div>
-<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" checked>Armado para grabar</label>
+<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" checked="">Armado para grabar</label>
 </sc-if>
 
 </div>
 </div>
 
+</div><div style="height:52px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 16px;background:#202224;border-bottom:1px solid #2e3134">
+<span style="font-weight:600">Proyecto · [NOMBRE DEL RODAJE]</span>
+<span style="color:#a7adb3">ACES 2.0 · Día 3</span>
+<div style="flex:1"></div>
+<button onClick="{{togglePriv}}" style="{{privStyle}}"><span style="width:10px;height:10px;border-radius:5px;background:{{privDot}}"></span>{{privLabel}}</button>
+<sc-if value="{{priv}}" hint-placeholder-val="{{ false }}"><button style="height:34px;padding:0 14px;border:0;border-radius:6px;background:#3a5a80">Enviar look a cajas y video assist</button></sc-if>
+<button style="height:34px;padding:0 14px;border:1px solid #c0392b;border-radius:6px;background:#3a1f1c;display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:#ff5a4a"></span>Grabando A · B</button>
+<span style="padding:5px 10px;border-radius:12px;background:#26292c;color:#c4c9ce">Stream Deck ●</span>
+<span style="padding:5px 10px;border-radius:12px;background:#26292c;color:#c4c9ce">Tangent ●</span>
+<a href="Puestos.dc.html" title="Cámaras, salidas, cajas y rangos" style="height:34px;box-sizing:border-box;padding:8px 12px;border-radius:6px;background:#2a2d30;color:#c4c9ce">Montaje</a>
+<a href="Ajustes.dc.html" aria-label="Ajustes" style="width:34px;height:34px;border-radius:6px;background:#2a2d30;display:flex;align-items:center;justify-content:center;color:#c4c9ce"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"></path></svg></a>
 </div>
+
+
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>

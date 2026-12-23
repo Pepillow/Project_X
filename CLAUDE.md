@@ -22,6 +22,8 @@ Mac Studio, un Mac Intel para pruebas y un PC (Ryzen 9 7950X3D, RTX 3070). AJA K
 - Boceto de pantalla (copia en `diseño/`): https://claude.ai/artifact/UM9W1bQsvsTG1GLJkjbK7d
 
 ## Decisiones tomadas
+- Montaje habitual: dos cámaras, un monitor del DIT por cámara, y por cada una una señal con look al video assist, que hace los playbacks y reparte a los demás monitores. Todo lo demás es la excepción: la interfaz se diseña para este caso.
+- Pantalla de montaje en `diseño/Puestos.dc.html`: el video assist recibe por tarjeta, por caja LUT o por el paso del monitor (en este caso el modo privado no lo protege).
 - ACES con CDL en ACEScct por defecto (1.3 o 2.0 por proyecto); CDL en log como alternativa. OpenColorIO 2.5 o posterior.
 - En la tarjeta la cadena se calcula exacta por píxel; a la caja se le manda cocinada en un LUT 3D.
 - Rango: por defecto manda el programa, con la opción de que mande la caja. Se relee y se avisa si otra app lo cambia.
