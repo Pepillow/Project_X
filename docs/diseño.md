@@ -139,9 +139,9 @@ Los datos van en dos grupos, y cuantos más haya, mejor:
 
 **Exportar:** uno o varios clips, o un grupo. Una ventana pregunta la carpeta y qué sale: CDL, AMF con sus CLF, imagen de referencia, LUT 3D, EDL para ColorTrace (por defecto, uno por cámara y rollo), ALE, CSV de metadatos para DaVinci e informe. El nombre de los archivos se monta con los metadatos que se quieran, en el orden que se quiera. Los CDL y AMF solo se crean aquí: hasta entonces, los looks están en el archivo del proyecto.
 
-**Etiquetas y clips falsos:** cada clip puede llevar bandera, comentario y una etiqueta de color, con el significado que se le dé en los ajustes. Si el trigger dura menos de los segundos elegidos, no sube la toma y el clip se marca como se diga en los ajustes: con qué etiqueta y qué pasa con escena, plano y toma. Se puede corregir a mano.
+**Etiquetas y clips falsos:** cada clip puede llevar bandera, comentario y una etiqueta de color, con el significado que se le dé en los ajustes. Si el trigger dura menos de los segundos elegidos, no sube la toma y el clip se marca como clip falso o como claqueta de una serie, según el proyecto; cada uno tiene su regla para escena, plano y toma. Se puede corregir a mano.
 
-**Columnas de la biblioteca:** se añaden, se quitan y se ordenan arrastrando, se pueden crear campos propios y cada combinación se guarda como una vista con nombre. LUT y ODT van separadas; la LUT es la del look o, si no hay, la que lleva la cámara.
+**Columnas de la biblioteca:** se añaden, se quitan y se ordenan arrastrando, también el thumbnail, y cada combinación se guarda como una vista con nombre. Los mismos campos sirven para los grupos inteligentes, y son los que ya usan DaVinci y los programas de set. LUT y ODT van separadas; la LUT es la del look o, si no hay, la que lleva la cámara.
 
 **AMF para DaVinci:** la casilla «AMF · DaVinci workflow» de Exportar copia cada AMF y sus CLF junto a su original de cámara, con el nombre del clip, como hace [AMF\_RESOLVE](https://github.com/Pepillow/AMF_RESOLVE). Dice cuántos originales ha encontrado y cuáles faltan. En DaVinci se enlazan todos de una vez. Cuando ya no hacen falta, un clic derecho en el día o en los clips quita solo los AMF y CLF que copió el programa. En Ajustes se eligen la carpeta de originales, la subcarpeta y si se copia el AMF de SDR o el de HDR.
 
