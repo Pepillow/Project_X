@@ -139,9 +139,9 @@ Los datos van en dos grupos, y cuantos más haya, mejor:
 
 **Exportar:** uno o varios clips, o un grupo. Una ventana pregunta la carpeta y qué sale: CDL, AMF con sus CLF, imagen de referencia, LUT 3D, EDL para ColorTrace (por defecto, uno por cámara y rollo), ALE, CSV de metadatos para DaVinci e informe. El nombre de los archivos se monta con los metadatos que se quieran, en el orden que se quiera. Los CDL y AMF solo se crean aquí: hasta entonces, los looks están en el archivo del proyecto.
 
-**Etiquetas y clips falsos:** cada clip puede llevar bandera, comentario y una etiqueta de color, con el significado que se le dé en los ajustes. Si el trigger dura menos de los segundos elegidos, no sube la toma y el clip se marca como clip falso o como claqueta de una serie, según el proyecto; cada uno tiene su regla para escena, plano y toma. Se puede corregir a mano.
+**Etiquetas y clips falsos:** cada clip puede llevar bandera, comentario, de una a cinco estrellas y una etiqueta de color, con el significado que se le dé en los ajustes. El color se elige directamente y es el mismo que sale en DaVinci: sus 16 colores y además el rojo, que está por comprobar. Si el trigger dura menos de los segundos elegidos, no sube la toma y el clip se marca como clip falso o como claqueta de una serie, según el proyecto; cada uno tiene su regla para escena, plano y toma. Se puede corregir a mano.
 
-**Columnas de la biblioteca:** se añaden, se quitan y se ordenan arrastrando, también el thumbnail, y cada combinación se guarda como una vista con nombre. Los mismos campos sirven para los grupos inteligentes, y son los que ya usan DaVinci y los programas de set. LUT y ODT van separadas; la LUT es la del look o, si no hay, la que lleva la cámara.
+**Columnas de la biblioteca:** se añaden, se quitan y se ordenan arrastrando, también el thumbnail, y cada combinación se guarda como una vista con nombre. El ancho se cambia arrastrando el borde, y un clic en la cabecera ordena los clips: el primero de mayor a menor y el siguiente al revés. La lista para añadir columnas va por orden alfabético y se acota escribiendo. Los mismos campos sirven para los grupos inteligentes, y son los que ya usan DaVinci y los programas de set. LUT y ODT van separadas; la LUT es la del look o, si no hay, la que lleva la cámara.
 
 **AMF para DaVinci:** la casilla «AMF · DaVinci workflow» de Exportar copia cada AMF y sus CLF junto a su original de cámara, con el nombre del clip, como hace [AMF\_RESOLVE](https://github.com/Pepillow/AMF_RESOLVE). Dice cuántos originales ha encontrado y cuáles faltan. En DaVinci se enlazan todos de una vez. Cuando ya no hacen falta, un clic derecho en el día o en los clips quita solo los AMF y CLF que copió el programa. En Ajustes se eligen la carpeta de originales, la subcarpeta y si se copia el AMF de SDR o el de HDR.
 
@@ -157,7 +157,11 @@ Cada salida es un destino con su propia vista (una cámara, el multiview o un cl
 
 **Montaje habitual:** la cámara entra en la tarjeta para capturarla y en la LUT box para verla con look. La salida de la LUT box va a un router (AJA Kumo o Videohub), que reparte a los monitores y al video assist. El programa no configura ese reparto.
 
-**Salidas a los monitores del DIT:** hay una entrada por cámara, pero las salidas van aparte. Pueden ser una o varias, cada una con un layout; por defecto, una con A | B. El hueco de cada cámara enseña su directo, su playback o sus pruebas en privado. El modo privado se activa por cámara.
+**Salidas a los monitores del DIT:** hay una entrada por cámara, pero las salidas van aparte. Pueden ser una o varias, cada una por una toma SDI o en una ventana, con su layout (por defecto, A | B), su formato y su color, SDR o HDR. El hueco de cada cámara enseña su directo, su playback o sus pruebas en privado.
+
+**Layouts y capas:** el motor de Rotato. Cada capa es una imagen o un scope de cualquier cámara, y se mueve, gira, recorta y cambia de tamaño en el lienzo, con False Color, marcadores y cuentagotas. Cada una elige si enseña la imagen con look, sin CDL o limpia.
+
+**Reescalado:** por capa. En automático no toca nada a 1:1 y añade nitidez según cuánto se amplía o se reduce; también hay presets y ajuste a mano de filtro, nitidez y anti-ringing.
 
 **Playback:** se lanza con doble clic en la miniatura de un clip; un solo clic selecciona, y doble clic en un campo lo edita. Los clips grabados juntos con el trigger salen en sync, cada uno en el hueco de su cámara. Se carga el pipeline del clip para retocar su look y dar continuidad a la secuencia, y esos cambios no llegan a las LUT boxes. Con el trigger activado, si la cámara empieza a grabar, el programa graba y vuelve a directo; se puede desactivar en Ajustes.
 
@@ -183,7 +187,7 @@ Cada salida puede fijar su propio modo de vista (por ejemplo, el monitor de cám
 
 **Primeros aparatos a probar, en préstamo:** AJA ColorBox, FSI BoxIO y monitor SmallHD OLED. Cámaras prioritarias para metadatos y trigger: ARRI, Sony y RED, y después todas las que lo permitan.
 
-**Modo privado:** mientras está activo, los cambios de color solo salen por la salida del DIT; las cajas LUT y el video assist mantienen el último look enviado. Al darlo por bueno, un botón lo envía a todas. Así se prueban looks sin molestar a dirección. Cada salida marca si recibe el grade en privado o no.
+**Modo privado:** se activa por cámara, con un botón en el panel de color. Mientras está activo, los cambios de color solo salen por la salida del DIT; las cajas LUT y el video assist mantienen el último look enviado. Al volver a pulsarlo se desactiva y se envía lo cambiado; «Descartar» vuelve a lo enviado. Así se prueban looks sin molestar a dirección.
 
 **Cajas LUT virtuales:** cada salida de la tarjeta funciona como una caja LUT por software, sin el límite de 33 puntos. El CDL y las transformaciones de ACES se calculan exactos en cada píxel, sin cocinarlos en un LUT; solo un LUT creativo pasa por una tabla, de 65 puntos o más. El modo privado funciona igual desde la tarjeta: el grade en pruebas sale solo por la salida del DIT, sin necesidad de caja.
 
@@ -239,20 +243,24 @@ Primero van las que ahorran tiempo en cada toma; las demás se añaden cuando la
 
 ## Interfaz: boceto
 
-Una sola pantalla con cuatro zonas, con el mismo estilo que Rotato (etiqueta gris sobre cada control, explicaciones en tooltips, pocos botones) pero con otro reparto pensado para etalonar.
+Una sola pantalla, con el mismo estilo que Rotato (etiqueta gris sobre cada control, explicaciones en tooltips, pocos botones) y los menús arriba: Archivo, Edición, Ver, Herramientas y Ajustes. Abajo no hay ninguna barra.
 
-- **Izquierda, cámaras:** una ficha por cámara con su miniatura, EI, plantilla de color y a qué salidas va.
-- **Centro, visor:** la cámara activa grande; alrededor, el multiview de referencias y los scopes que se elijan.
-- **Derecha, color:** las tres ruedas del CDL, saturación, los nodos de la cadena y la biblioteca de looks.
-- **Abajo, biblioteca:** la lista de tomas con sus campos, filtros y búsqueda; doble clic reproduce la toma por la cadena.
+- **Arriba, biblioteca:** la lista de clips a lo ancho, con sus campos, filtros y búsqueda. Doble clic en la miniatura reproduce el clip por la cadena.
+- **Debajo, el directo:** entradas (hasta ocho cámaras, cada una por una toma SDI, un archivo o la carta), layouts con sus capas y salidas a los monitores.
+- **Izquierda:** grupos o looks y, debajo, la claqueta del próximo clip.
+- **Derecha, color:** el modo privado, la vista, los nodos, las tres ruedas del CDL y los ajustes, todo a la vez.
 
 Cada cámara es un **puesto** con tres fuentes: la señal en directo, un clip cargado para reproducir y una referencia. Un conmutador pasa de directo a reproducción, y el modo de vista elige entre imagen etalonada, sin etalonar o sin ningún proceso.
 
 Los ajustes van en dos niveles: los del **proyecto** (cámaras, modo de etalonaje, versión de ACES, carpeta de grabación), que se crean al empezar un rodaje, y las **preferencias generales** del programa (calidad de los proxies, discos por defecto), que valen para todos.
 
-**Zonas que cambian de herramienta:** cada zona de la pantalla tiene pestañas y hace una cosa u otra según la que esté elegida. Izquierda: grupos o looks. Centro: biblioteca, layouts, metadatos o scopes. Derecha: color, salida o puesto. Los ajustes del programa (sensibilidad de la Tangent, Stream Deck, dispositivos, carpeta y códec de grabación, exportación) van en una ventana de Ajustes aparte.
+**Restablecer:** todo lo que se puede modificar (cada rueda, cada ajuste, cada curva, cada nodo, el escalado de una capa) lleva al lado una flecha ↺ para volver a su valor.
 
-El siguiente paso es un boceto visual de esta pantalla para revisarlo antes de programar.
+**Reparto:** la raya entre la biblioteca y los layouts se arrastra. En pantallas estrechas, capas y salidas comparten columna. Las barras de desplazamiento son casi del color del fondo.
+
+**Todo lo de una cámara en un sitio:** el botón «•••» de cada entrada abre su toma SDI, modelo, curva, EI, rango y LUT box. Los ajustes del programa van en una ventana aparte.
+
+El boceto de esta pantalla se aprobó el 23 de diciembre de 2026 y el programa ya la sigue.
 
 ## Fases y pruebas
 
