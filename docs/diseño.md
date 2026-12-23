@@ -147,6 +147,8 @@ Los datos van en dos grupos, y cuantos más haya, mejor:
 
 **Proyectos:** una carpeta raíz y, dentro, una por proyecto con todo lo suyo: clips por día, capturas, looks, importar, exportar y copias. Para pasar el proyecto a otra persona se copia la carpeta, con clips o sin ellos. El pipeline no es del proyecto, sino de cada look; los FPS se eligen en la entrada de cada cámara.
 
+**Autoguardado:** no hay opción de guardar. Cada cambio se guarda solo y, al abrir el programa, sigue como se dejó, también después de un cuelgue o de un corte de luz: clips, looks, color del directo, modo privado, layouts, cámaras, salidas y la propia pantalla. Se abre siempre en directo; el look de un playback sin guardar se puede recuperar. Si se estaba grabando, los datos del clip quedan en la biblioteca hasta donde llegó. Además, cada cinco minutos se guarda una copia del proyecto.
+
 **Ficha del rodaje:** título, productora, unidad, temporada, episodio y equipo técnico se rellenan una vez en Proyectos y cada clip nuevo los hereda. En el equipo se añaden solo los puestos que se usan. Un cambio en la ficha no toca los clips ya grabados: «Completar» rellena solo lo que tengan vacío. El logo sale en los informes.
 
 **CDL y AMF que llegan:** lo que se deja en la carpeta «Importar», o en otra que se elija, se aplica solo a su clip. Lee CDL, ALE, EDL y AMF, y reconoce el clip por el nombre; en los AMF usa el que llevan dentro, porque DaVinci cambia el del archivo. Si no puede, usa el timecode, pero solo dentro de la misma cámara y el mismo rollo, porque dos cámaras sincronizadas lo comparten. Lo dudoso queda por revisar, y todo se puede deshacer. Una vez aplicado, el archivo se puede borrar.
