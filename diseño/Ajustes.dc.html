@@ -31,7 +31,7 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 <sc-for list="{{fields}}" as="f" hint-placeholder-count="6">
 <div style="display:flex;align-items:center;gap:16px">
 <span style="width:220px;flex-shrink:0;color:#a7adb3">{{f.k}}</span>
-<sc-if value="{{f.tx}}" hint-placeholder-val="{{ true }}"><div style="flex:1;min-height:30px;border-radius:4px;background:#2a2d30;display:flex;align-items:center;padding:0 10px">{{f.v}}</div></sc-if><sc-if value="{{f.el}}" hint-placeholder-val="{{ false }}"><select aria-label="{{f.k}}" defaultValue="{{f.v}}" style="flex:1;height:30px;border:0;border-radius:4px;background:#2a2d30;color:#e3e3e3;padding:0 8px;font:inherit"><sc-for list="{{f.o}}" as="x" hint-placeholder-count="3"><option value="{{x}}">{{x}}</option></sc-for></select></sc-if>
+<sc-if value="{{f.tx}}" hint-placeholder-val="{{ true }}"><div style="flex:1;min-height:30px;border-radius:4px;background:#2a2d30;display:flex;align-items:center;padding:0 10px">{{f.v}}</div></sc-if><sc-if value="{{f.el}}" hint-placeholder-val="{{ false }}"><select aria-label="{{f.k}}" value="{{f.v}}" onChange="{{f.set}}" style="flex:1;height:30px;border:0;border-radius:4px;background:#2a2d30;color:#e3e3e3;padding:0 8px;font:inherit"><sc-for list="{{f.o}}" as="x" hint-placeholder-count="3"><option value="{{x}}">{{x}}</option></sc-for></select></sc-if>
 </div>
 </sc-for>
 <sc-if value="{{showEt}}" hint-placeholder-val="{{ false }}"><sc-for list="{{ets}}" as="e" hint-placeholder-count="7"><div style="display:flex;align-items:center;gap:12px"><span style="width:16px;height:16px;border-radius:50%;background:{{e.c}}"></span><input aria-label="Nombre" defaultValue="{{e.n}}" style="flex:1;height:30px;border:0;border-radius:4px;background:#2a2d30;color:#e3e3e3;padding:0 10px;font:inherit"><select aria-label="Color en DaVinci" defaultValue="{{e.d}}" style="width:170px;height:30px;border:0;border-radius:4px;background:#2a2d30;color:#e3e3e3;padding:0 8px;font:inherit"><sc-for list="{{colDv}}" as="x" hint-placeholder-count="3"><option value="{{x}}">{{x}}</option></sc-for></select></div></sc-for></sc-if>
@@ -73,7 +73,7 @@ const deck = [
 return {
 appTabs: mk([['general', 'General'], ['dispositivos', 'Dispositivos'], ['tangent', 'Mesas de color'], ['deck', 'Stream Deck'], ['atajos', 'Atajos de teclado']]),
 projTabs: mk([['proyecto', 'Proyecto'], ['grabacion', 'Grabación'], ['etiquetas', 'Etiquetas'], ['exportar', 'Exportar'], ['davinci', 'DaVinci']]),
-title: p[0], intro: p[1], fields: p[2].map(([k, v, o]) => ({ k, v, o: o || [], el: !!o, tx: !o })),
+title: p[0], intro: p[1], fields: p[2].map(([k, v, o]) => ({ k, v: ((this.state || {}).val || {})[k] || v, set: e => this.setState({ val: Object.assign({}, (this.state || {}).val, { [k]: e.target.value }) }), o: o || [], el: !!o, tx: !o })),
 showEt: cur === 'etiquetas', colDv: ['Orange', 'Apricot', 'Yellow', 'Lime', 'Olive', 'Green', 'Teal', 'Navy', 'Blue', 'Purple', 'Violet', 'Pink', 'Tan', 'Beige', 'Brown', 'Chocolate'], ets: [['#e5534b', 'Clip falso', 'Chocolate'], ['#e8913a', 'Revisar', 'Orange'], ['#e6c84a', 'Referencia', 'Yellow'], ['#57b868', 'Toma buena', 'Green'], ['#5b9be6', 'Look base', 'Blue'], ['#a478e0', 'VFX', 'Purple'], ['#9aa0a6', 'Claqueta', 'Beige']].map(([c, n, d]) => ({ c, n, d })),
 showDeck: cur === 'deck', deck
 };
