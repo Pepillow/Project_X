@@ -42,6 +42,10 @@ jobs:
           python -m pip install --quiet pillow
           python -c "import glob; from PIL import Image; [Image.open(f).save(f[:-4] + '.png') for f in glob.glob('autoprueba/*.ppm')]"
           Remove-Item autoprueba/*.ppm -ErrorAction SilentlyContinue
+          python -c "import base64, io; from PIL import Image
+          for n in ('01_principal', '07_montaje', '12_playback_grabado', '14_menu_clip'):  # copias pequeñas en el registro
+              b = io.BytesIO(); Image.open('autoprueba/' + n + '.png').resize((1060, 618)).save(b, 'JPEG', quality=70)
+              print('BEGIN_IMG ' + n); print(base64.encodebytes(b.getvalue()).decode()); print('END_IMG')"
           if ($p.ExitCode -ne 0) { Write-Host "La autoprueba ha fallado (código $($p.ExitCode))"; exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()

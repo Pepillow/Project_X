@@ -82,7 +82,7 @@ Son dos programas independientes. Rotato puede acabar simplificado o desaparecie
 
 ## El programa
 - `Modelo`: looks, nodos, clips, grupos y campos, sin interfaz. `Motor`: cámaras, playback, grabación y monitores. `Exportar`: CDL, EDL, AMF y CSV. `Interfaz` y `Ui`: pantallas y piezas visuales. `ColorGpu`: cadena de color (`ColorD3D11.cpp`, `ColorMetal.mm`).
-- Color: OpenColorIO no va dentro del programa. `herramientas/color/hacer.py` saca de él los shaders de cada IDT y ODT, para Direct3D y Metal, y los guarda en `recursos/color.pak` con valores de referencia calculados en la CPU. La autoprueba compara la GPU con esos valores (menos de 1 sobre 1023). Al cambiar IDT u ODT, volver a ejecutarlo.
+- Color: OpenColorIO no va dentro del programa. `herramientas/color/hacer.py` saca de él los shaders de cada IDT y ODT, para Direct3D y Metal, y los guarda en `recursos/color.pak` con valores de referencia calculados en la CPU. La autoprueba compara la GPU con esos valores (menos de 1 sobre 1023; parte es el redondeo de la imagen final a 16 bits en coma flotante, que habrá que mirar al sacar la señal por SDI). Al cambiar IDT u ODT, volver a ejecutarlo.
 - LogC3 está solo a EI 800, que es lo que trae OpenColorIO.
 - Señal simulada: un archivo de vídeo o la carta hacen de cámara, y el botón del trigger crea clips con el tramo que dure. Es solo para probar el flujo sin tarjeta ni LUT boxes; se quitará en la versión final.
 - En la versión final se podrán importar archivos de vídeo como clips y poner los metadatos a mano; el programa solo rellenará el nombre del clip.

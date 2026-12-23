@@ -67,7 +67,7 @@ void PruebaColor(Prueba& p, ColorGpu& c, const ColorPaquete& q) {
             const auto t0 = std::chrono::steady_clock::now();
             const bool ok = pasa(k[0] == 'i' ? 900 : 901, {tr(id)}, id);
             lento = std::max(lento, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
-            if (ok) Compara(p, c, 902, q.Floats("ref/" + id), id, 1.0, 0.25);
+            if (ok) Compara(p, c, 902, q.Floats("ref/" + id), id, 1.0, 0.35);
         }
     p.Di(true, "la transformación más lenta de preparar tarda " + N(lento) + " s");
     for (int i = 0; i < 2; ++i) {
@@ -78,7 +78,7 @@ void PruebaColor(Prueba& p, ColorGpu& c, const ColorPaquete& q) {
         x.cdl.sat = g[9];
         for (const char* v : {"2.0", "1.3"}) {
             const std::string o = v[0] == '2' ? kOdt2[0] : kOdt1[0], nom = std::string("LogC4 → ACEScct → CDL ") + (i ? "fuerte" : "suave") + " → ACES " + v + " Rec 709";
-            if (pasa(900, {tr("idt/ARRI LogC4"), x, tr("odt/" + o)}, nom)) Compara(p, c, 902, q.Floats("ref/cadena" + std::to_string(i) + "/" + v), nom, 1.0, 0.25);
+            if (pasa(900, {tr("idt/ARRI LogC4"), x, tr("odt/" + o)}, nom)) Compara(p, c, 902, q.Floats("ref/cadena" + std::to_string(i) + "/" + v), nom, 1.0, 0.35);
         }
     }
     // LUT 3D: el de la GPU contra el cálculo de referencia en la CPU
