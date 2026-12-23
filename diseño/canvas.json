@@ -27,6 +27,15 @@
    "w": 1440,
    "x": 0,
    "y": 1020
+  },
+  "Proyectos.dc.html": {
+   "x": 0,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "title": "Proyectos",
+   "expand": "fill",
+   "is_interactive": true
   }
  },
  "createdOnFiles": {
@@ -40,7 +49,7 @@
  "notes": {
   "n1": {
    "fill": "blue",
-   "text": "Las pestañas cambian la herramienta de cada zona: Grupos/Looks a la izquierda, Biblioteca/Layouts/Metadatos/Scopes en el centro y Color/Salida/Puesto a la derecha. Arriba solo hay miniaturas para comprobar que entra y sale señal: la imagen se juzga en los monitores. Pulsa Privado para ver cómo cambia.",
+   "text": "Pantalla principal. A la izquierda, varios grupos inteligentes, cada uno con su árbol: clic derecho para editar el orden, o exportar.\n\nEn la biblioteca, Mayúsculas o Cmd/Ctrl eligen varios clips y Cmd/Ctrl + A todos. Clic derecho para exportar o usar un look en el directo.\n\nLos nodos se arrastran. A la derecha de cada uno se ve dónde viaja: CDL, AMF o solo LUT.",
    "w": 420,
    "x": 1520,
    "y": 760
@@ -51,12 +60,20 @@
    "w": 420,
    "x": 1520,
    "y": 1020
+  },
+  "n3": {
+   "x": 1520,
+   "y": 2040,
+   "w": 420,
+   "fill": "blue",
+   "text": "Proyectos: cada uno en su carpeta, que se puede copiar entera. Lo que se deje en «Importar» se aplica solo al clip que le toca. Lo dudoso queda en «Por revisar»."
   }
  },
  "order": [
   "Main.dc.html",
   "Ajustes.dc.html",
-  "Puestos.dc.html"
+  "Puestos.dc.html",
+  "Proyectos.dc.html"
  ],
  "pages": [
   {
