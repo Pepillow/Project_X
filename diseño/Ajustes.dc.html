@@ -53,7 +53,7 @@ const mk = list => list.map(([id, label]) => ({ label, pick: () => this.setState
 const P = {
 general: ['General', 'Lo que vale para todos los proyectos.', [['Carpeta de proyectos', '~/Documents/Proyectos de color'], ['Al arrancar', 'Abrir el último proyecto'], ['Calidad por defecto de los proxies', 'ProRes 422 LT'], ['Disco por defecto para grabar', 'Elegir al crear el proyecto'], ['Copia de seguridad del proyecto', 'Cada 5 minutos, en la carpeta del proyecto']]],
 dispositivos: ['Dispositivos', 'Tarjetas, cajas LUT y la señal compartida con Rotato.', [['AJA KONA 5', '4 entradas · 4 salidas · VANC activo'], ['DeckLink Duo 2', '2 entradas · 2 salidas'], ['AJA ColorBox', '172.16.10.2 · puesto A'], ['FSI BoxIO', '172.16.10.3 · puesto B'], ['Rotato', 'Compartir señal en este ordenador']]],
-tangent: ['Tangent', 'Sensibilidad y asignación del panel Ripple.', [['Panel', 'Ripple · conectado por Tangent Hub'], ['Sensibilidad de las bolas', '1,0 ×'], ['Sensibilidad de los aros', '0,6 ×'], ['Bolas', 'Offset · Power · Slope'], ['Aros', 'Master de cada rueda'], ['Botones A y B', 'Puesto anterior · siguiente']]],
+tangent: ['Mesas de color', 'Bolas y aros mueven lift, gamma y gain. El programa lo guarda como CDL.', [['Tangent Ripple', 'Conectada por Tangent Hub'], ['Blackmagic Micro Color Panel', 'No conectada'], ['Sensibilidad de las bolas', '1,0 ×'], ['Sensibilidad de los aros', '0,6 ×'], ['Bolas y aros', 'Lift · Gamma · Gain'], ['Botones A y B', 'Cámara A · cámara B']]],
 deck: ['Stream Deck', 'Cada botón hace una acción: salidas, layouts, grade, grabación.', [['Dispositivo', 'Stream Deck MK.2 · 15 botones'], ['Página', '1 · Rodaje']]],
 atajos: ['Atajos de teclado', 'Los mismos mandos que el Stream Deck, desde el teclado.', [['Privado', 'P'], ['Enviar look', 'Mayús + Intro'], ['Puesto anterior · siguiente', '↑ · ↓'], ['Layout 1 a 9 a la salida activa', '1 … 9'], ['Captura', 'S']]],
 proyecto: ['Proyecto', 'Se fija al crear el proyecto, de acuerdo con laboratorio y postproducción.', [['Nombre', '[NOMBRE DEL RODAJE]'], ['Versión de ACES', 'ACES 2.0'], ['Modo de etalonaje por defecto', 'ACES CDL'], ['FPS del proyecto', '23,976'], ['Unidad', 'Principal']]],
@@ -62,12 +62,12 @@ exportar: ['Exportar', 'Lo que se entrega cada día.', [['CDL', 'Un .cdl por cli
 };
 const p = P[cur];
 const deck = [
-{ l: 'PRIVADO', bg: '#3d3214', color: '#f2d27a' }, { l: 'Enviar look', bg: '#2c3e52', color: '#fff' }, { l: 'Grabar todos', bg: '#3a1f1c', color: '#ff9b90' }, { l: 'Captura', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Sin grade', bg: '#2a2d30', color: '#e3e3e3' },
+{ l: 'PRIVADO', bg: '#3d3214', color: '#f2d27a' }, { l: 'Enviar look', bg: '#2c3e52', color: '#fff' }, { l: 'Grabar todos', bg: '#3a1f1c', color: '#ff9b90' }, { l: 'Captura', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Limpio', bg: '#2a2d30', color: '#e3e3e3' },
 { l: 'Puesto A', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Puesto B', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Puesto C', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Copiar look A → B', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Referencia', bg: '#2a2d30', color: '#e3e3e3' },
-{ l: 'A → Monitor A', bg: '#263428', color: '#a8e0b4' }, { l: 'B → Monitor B', bg: '#263428', color: '#a8e0b4' }, { l: 'Quad → Rotato', bg: '#263428', color: '#a8e0b4' }, { l: 'A + ref → Monitor A', bg: '#263428', color: '#a8e0b4' }, { l: 'Siguiente página', bg: '#2a2d30', color: '#a7adb3' }
+{ l: 'A | B → Monitor 1', bg: '#263428', color: '#a8e0b4' }, { l: 'A grande → Monitor 1', bg: '#263428', color: '#a8e0b4' }, { l: 'Quad → Rotato', bg: '#263428', color: '#a8e0b4' }, { l: 'A + ref → Monitor 1', bg: '#263428', color: '#a8e0b4' }, { l: 'Siguiente página', bg: '#2a2d30', color: '#a7adb3' }
 ];
 return {
-appTabs: mk([['general', 'General'], ['dispositivos', 'Dispositivos'], ['tangent', 'Tangent'], ['deck', 'Stream Deck'], ['atajos', 'Atajos de teclado']]),
+appTabs: mk([['general', 'General'], ['dispositivos', 'Dispositivos'], ['tangent', 'Mesas de color'], ['deck', 'Stream Deck'], ['atajos', 'Atajos de teclado']]),
 projTabs: mk([['proyecto', 'Proyecto'], ['grabacion', 'Grabación'], ['exportar', 'Exportar']]),
 title: p[0], intro: p[1], fields: p[2].map(([k, v]) => ({ k, v })),
 showDeck: cur === 'deck', deck

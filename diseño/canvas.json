@@ -1,40 +1,56 @@
 {
  "v": 3,
- "createdOnFiles": {
-  "v": 1,
-  "at": "2026-12-16T05:50:00Z"
+ "attachments": {},
+ "boards": {
+  "Ajustes.dc.html": {
+   "h": 680,
+   "is_interactive": true,
+   "title": "Ajustes",
+   "w": 980,
+   "x": 1520,
+   "y": 0
+  },
+  "Main.dc.html": {
+   "expand": "fill",
+   "h": 900,
+   "is_interactive": true,
+   "title": "Pantalla principal",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "Puestos.dc.html": {
+   "expand": "fill",
+   "h": 900,
+   "is_interactive": true,
+   "title": "Montaje",
+   "w": 1440,
+   "x": 0,
+   "y": 1020
+  }
  },
- "title": "Programa de color en set · pantalla principal",
+ "createdOnFiles": {
+  "at": "2026-12-16T05:50:00Z",
+  "v": 1
+ },
+ "designSystems": [],
  "launch": {
   "view": "canvas"
  },
- "pages": [],
- "boards": {
-  "Main.dc.html": {
-   "x": 0,
-   "y": 0,
-   "w": 1440,
-   "h": 900,
-   "title": "Pantalla principal",
-   "expand": "fill",
-   "is_interactive": true
-  },
-  "Ajustes.dc.html": {
+ "notes": {
+  "n1": {
+   "fill": "blue",
+   "text": "Las pestañas cambian la herramienta de cada zona: Grupos/Looks a la izquierda, Biblioteca/Layouts/Metadatos/Scopes en el centro y Color/Salida/Puesto a la derecha. Arriba solo hay miniaturas para comprobar que entra y sale señal: la imagen se juzga en los monitores. Pulsa Privado para ver cómo cambia.",
+   "w": 420,
    "x": 1520,
-   "y": 0,
-   "w": 980,
-   "h": 680,
-   "title": "Ajustes",
-   "is_interactive": true
+   "y": 760
   },
-  "Puestos.dc.html": {
-   "x": 0,
-   "y": 1020,
-   "w": 1440,
-   "h": 900,
-   "title": "Montaje",
-   "expand": "fill",
-   "is_interactive": true
+  "n2": {
+   "fill": "blue",
+   "text": "Montaje: por cámara eliges la entrada viendo la imagen, el modelo y la curva, y su LUT box con IP y rango. Tus monitores van aparte: uno con un layout, o varios.\n\nEn la pantalla principal: doble clic en una miniatura lanza el playback, y clic derecho en un clip o en «Directo A» abre sus opciones. Lo que cambies en un clip hay que guardarlo; si no, conserva el look que tenía.",
+   "w": 420,
+   "x": 1520,
+   "y": 1020
   }
  },
  "order": [
@@ -42,21 +58,11 @@
   "Ajustes.dc.html",
   "Puestos.dc.html"
  ],
- "notes": {
-  "n1": {
-   "x": 1520,
-   "y": 760,
-   "w": 420,
-   "text": "Las pestañas cambian la herramienta de cada zona: Grupos/Looks a la izquierda, Biblioteca/Layouts/Metadatos/Scopes en el centro y Color/Salida/Puesto a la derecha. Arriba solo hay miniaturas para comprobar que entra y sale señal: la imagen se juzga en los monitores. Pulsa Privado para ver cómo cambia.",
-   "fill": "blue"
-  },
-  "n2": {
-   "x": 1520,
-   "y": 1020,
-   "w": 420,
-   "text": "Montaje: por cámara eliges la entrada viendo la imagen, el modelo y la curva (de ahí sale la IDT en ACES), su LUT box con IP y rango, y su salida a monitor. El reparto lo hace el router.\n\nEn la pantalla principal, doble clic en la miniatura de un clip lanza el playback de las dos cámaras en sync, cada una en su salida. Doble clic en un campo lo edita. Un clic solo selecciona.",
-   "fill": "blue"
+ "pages": [
+  {
+   "id": "page-1",
+   "name": "Page 1"
   }
- },
- "designSystems": []
+ ],
+ "title": "Programa de color en set · pantalla principal"
 }

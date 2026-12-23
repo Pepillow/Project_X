@@ -79,28 +79,31 @@ button{cursor:pointer;white-space:nowrap}
 </div>
 <div style="font-size:12px;color:#a7adb3;min-height:16px">{{p.nota}}</div>
 </div>
-<label title="Enseña el directo, el playback o tus pruebas en privado de esta cámara" style="border-top:1px solid #2e3134;padding-top:12px;display:flex;align-items:center;gap:12px"><span style="font-weight:600">Monitor {{p.id}}</span><span style="font-size:11px;color:#a7adb3">Sale por</span><select value="{{p.sale}}" onChange="{{p.setSale}}" style="flex:1;height:32px;border:0;border-radius:4px;background:#2e3236;padding:0 8px;color:#e3e3e3"><sc-for list="{{p.salidas}}" as="o" hint-placeholder-count="4"><option value="{{o}}">{{o}}</option></sc-for></select></label>
 </section>
 </sc-for>
 </div>
 
-<div>
+<section style="background:#1c1e20;border:1px solid #2e3134;border-radius:10px;padding:12px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+<h2 style="margin:0;font-size:14px;font-weight:600">Tus monitores</h2>
+<sc-for list="{{salidas}}" as="o" hint-placeholder-count="1"><div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:#232629"><span style="font-weight:600">{{o.n}}</span><select aria-label="Sale por" title="Por qué SDI sale" value="{{o.toma}}" onChange="{{o.setToma}}" style="height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><sc-for list="{{o.libres}}" as="x" hint-placeholder-count="3"><option value="{{x}}">{{x}}</option></sc-for></select><select aria-label="Layout" title="Qué enseña. Los layouts se crean en la pantalla principal" value="{{o.lay}}" onChange="{{o.setLay}}" style="height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><option>A | B</option><option>Solo A</option><option>Solo B</option></select><sc-if value="{{o.quita}}" hint-placeholder-val="{{ false }}"><button onClick="{{o.quita}}" aria-label="Quitar monitor" style="width:28px;height:30px;border:0;border-radius:4px;background:transparent;color:#a7adb3">×</button></sc-if></div></sc-for>
+<button onClick="{{masSalida}}" style="height:32px;padding:0 14px;border:1px dashed #4a5056;border-radius:6px;background:transparent;color:#b4babf">+ Monitor</button>
+<div style="flex:1"></div>
 <button style="height:32px;padding:0 14px;border:1px dashed #4a5056;border-radius:6px;background:transparent;color:#b4babf">+ Cámara</button>
-
-</div>
+</section>
 </div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
 renderVals() {
-const st = Object.assign({ inA: 0, inB: 1, cajaA: 'cb', cajaB: 'b1', mandaA: 'Programa', mandaB: 'Programa', entraA: 'Legal', entraB: 'Legal', saleA: 'Legal', saleB: 'Legal', modA: 'ALEXA 35', modB: 'ALEXA 35', curA: 'LogC4 · AWG4', curB: 'LogC4 · AWG4', eiA: '800', eiB: '800', salA: 'KONA · 3', salB: 'KONA · 4' }, this.state || {});
+const st = Object.assign({ inA: 0, inB: 1, cajaA: 'cb', cajaB: 'b1', mandaA: 'Programa', mandaB: 'Programa', entraA: 'Legal', entraB: 'Legal', saleA: 'Legal', saleB: 'Legal', modA: 'ALEXA 35', modB: 'ALEXA 35', curA: 'LogC4 · AWG4', curB: 'LogC4 · AWG4', eiA: '800', eiB: '800', sal: [['KONA · 3', 'A | B']] }, this.state || {});
 const img = ['linear-gradient(180deg,#8d8f8c 0%,#7c7d78 44%,#5c5b55 45%,#6b6860 100%)', 'linear-gradient(100deg,#5a5c60 0%,#75767a 38%,#8b8781 39%,#6a6660 72%,#55565a 100%)'];
 const SDI = [1, 2, 3, 4].map(n => 'KONA · ' + n).concat([1, 2, 3, 4].map(n => 'Duo 2 · ' + n));
 const cams = [['ALEXA 35', 'A012C007', '32 mm · T2.8'], ['ALEXA 35', 'B008C007', '75 mm · T2.8']];
 const cajas = { cb: ['AJA ColorBox', '172.16.10.2'], b1: ['FSI BoxIO', '172.16.10.3'], b2: ['FSI BoxIO', '172.16.10.3'], is: ['IS-mini', '172.16.10.5'], co: ['COLR', '172.16.10.6'], no: ['', ''] };
 const seg = (id, key, ops, off) => ops.map(l => ({ l, on: st[key + id] === l ? 'true' : 'false', pick: () => { if (!off) this.setState({ [key + id]: l }); },
   style: 'flex:1;height:28px;border:0;border-radius:4px;' + (st[key + id] === l && !off ? 'background:#3a5a80;color:#fff' : 'background:transparent;color:#b4babf') }));
+const ocup = x => st.sal.findIndex(o => o[0] === x), libre = SDI.filter((x, i) => i !== st.inA && i !== st.inB && ocup(x) < 0);
 const MOD = { 'ALEXA 35': ['LogC4 · AWG4'], 'ALEXA Mini LF': ['LogC3 · AWG3'], 'VENICE 2': ['S-Log3 · S-Gamut3.Cine', 'S-Log3 · S-Gamut3'], 'V-RAPTOR': ['Log3G10 · RWG'] };
 const puesto = (id, color) => {
   const otro = id === 'A' ? 'B' : 'A', n = st['in' + id], c = cams[n], caja = st['caja' + id], sin = caja === 'no', suya = st['manda' + id] === 'Caja';
@@ -112,9 +115,8 @@ const puesto = (id, color) => {
     ei, eis: ['200', '400', '800', '1600', '3200'], setEi: e => this.setState({ ['ei' + id]: e.target.value }),
     idt: cur.split(' · ')[0] === 'LogC3' ? 'ARRI LogC3, EI ' + ei : { LogC4: 'ARRI LogC4', 'S-Log3': 'Sony ' + cur, Log3G10: 'RED Log3G10' }[cur.split(' · ')[0]],
     meta: !c ? '' : n === 0 ? (mod === 'ALEXA 35' ? '● La señal confirma el modelo' : 'La señal dice ALEXA 35. Revísalo') : 'La señal no trae metadatos', metaColor: n === 0 && c ? (mod === 'ALEXA 35' ? '#6fd38f' : '#ffb27a') : '#a7adb3',
-    sale: st['sal' + id], salidas: SDI.filter((x, i) => i !== st.inA && i !== st.inB && (x === st['sal' + id] || x !== st['sal' + otro])), setSale: e => this.setState({ ['sal' + id]: e.target.value }),
-    tomas: SDI.map((s, i) => ({ n: s, img: cams[i] ? img[i] : '#0c0d0e', nada: cams[i] ? '' : i === SDI.indexOf(st.salA) ? 'Monitor A' : i === SDI.indexOf(st.salB) ? 'Monitor B' : 'Sin señal', on: i === n ? 'true' : 'false', borde: i === n ? '#5b9be6' : 'transparent',
-      u: i === st.inA && i === st.inB ? 'A B' : i === st.inA ? 'A' : i === st.inB ? 'B' : '', uc: i === n ? '#9cc4ff' : '#f0c27f', t: SDI[i] === st.salA || SDI[i] === st.salB ? 'Ocupada: es una salida' : 'Usar esta entrada para la cámara ' + id, pick: () => { if (SDI[i] !== st.salA && SDI[i] !== st.salB) this.setState({ ['in' + id]: i }); } })),
+    tomas: SDI.map((s, i) => ({ n: s, img: cams[i] ? img[i] : '#0c0d0e', nada: cams[i] ? '' : ocup(SDI[i]) >= 0 ? 'Monitor ' + (ocup(SDI[i]) + 1) : 'Sin señal', on: i === n ? 'true' : 'false', borde: i === n ? '#5b9be6' : 'transparent',
+      u: i === st.inA && i === st.inB ? 'A B' : i === st.inA ? 'A' : i === st.inB ? 'B' : '', uc: i === n ? '#9cc4ff' : '#f0c27f', t: ocup(SDI[i]) >= 0 ? 'Ocupada: es una salida' : 'Usar esta entrada para la cámara ' + id, pick: () => { if (ocup(SDI[i]) < 0) this.setState({ ['in' + id]: i }); } })),
     caja, setCaja: e => this.setState({ ['caja' + id]: e.target.value }), ip: cajas[caja][1],
     cajaEstado: sin ? 'El look solo se ve por el monitor de la tarjeta' : '● Conectada', cajaColor: sin ? '#f2d27a' : '#6fd38f',
     rangos: [
@@ -124,7 +126,7 @@ const puesto = (id, color) => {
     nota: sin ? '' : suya ? 'El rango es el que tenga puesto la caja. El programa lo lee, pero no lo cambia.' : doble ? 'Las dos cámaras en una BoxIO: el LUT baja de 33 a 17 puntos.' : ''
   };
 };
-return { puestos: [puesto('A', '#7fb3f0'), puesto('B', '#f0c27f')] };
+return { salidas: st.sal.map((o, i) => { const cambia = (k, v) => this.setState({ sal: st.sal.map((q, j) => j === i ? (k ? [q[0], v] : [v, q[1]]) : q) }); return { n: 'Monitor ' + (i + 1), toma: o[0], lay: o[1], libres: SDI.filter(x => x === o[0] || libre.indexOf(x) >= 0), setToma: e => cambia(0, e.target.value), setLay: e => cambia(1, e.target.value), quita: i ? () => this.setState({ sal: st.sal.filter((q, j) => j !== i) }) : false }; }), masSalida: () => { if (libre.length) this.setState({ sal: st.sal.concat([[libre[0], 'Solo B']]) }); }, puestos: [puesto('A', '#7fb3f0'), puesto('B', '#f0c27f')] };
 }
 }
 </script>
