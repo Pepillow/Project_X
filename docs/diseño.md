@@ -33,7 +33,7 @@ El orden y los nombres de los pasos están por validar con tu forma de trabajar.
 
 ## Arquitectura: núcleo común con Rotato y señal compartida
 
-El programa nuevo y Rotato son dos aplicaciones con interfaz propia sobre un mismo núcleo, en el mismo repositorio; lo que se arregla en el núcleo llega a los dos.
+El programa nuevo y Rotato son dos aplicaciones independientes. El programa nuevo parte de una copia de las piezas de Rotato que ya funcionan, y desde ahí sigue su camino: ninguno depende del otro.
 
 *Diagram: Los dos programas comparten núcleo y señal; solo cambia la interfaz (arquitectura · dos programas sobre un núcleo común)*
 

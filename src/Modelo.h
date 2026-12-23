@@ -1,0 +1,152 @@
+// Datos del programa: looks y nodos, clips, grupos inteligentes, columnas y etiquetas. Código portable, sin interfaz.
+#pragma once
+#include <array>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "ColorGpu.h"
+
+// ---- look
+struct Mandos {  // lo que se toca; el CDL sale de aquí (MandosACdl) y se guardan los dos
+    double exp = 0, con = 1, temp = 0, tinte = 0;
+    double gain[3] = {1, 1, 1}, lift[3] = {0, 0, 0}, gamma[3] = {1, 1, 1}, sat = 1;
+    bool Cero() const;
+};
+enum class Nodo { Idt, Cdl, Hue, Curvas, Lut, Odt };
+struct NodoColor {
+    Nodo t = Nodo::Cdl;
+    std::string nombre;                // CDL: su nombre. IDT, ODT y LUT: cuál es
+    Mandos g;
+    std::map<std::string, std::vector<double>> c;  // curvas: hh hs hl ls ss, o m r g b
+    std::string salida;                // en qué salida va ("" = en todas)
+    bool principal = false;            // sin ACES: el LUT que hace de ODT
+    bool EsSalida() const { return t == Nodo::Odt || principal; }
+};
+enum class Pipe { Aces2, Aces13, Log };
+struct Look {
+    Pipe p = Pipe::Aces2;
+    bool cdlEnAces = true;             // en qué espacio se hizo el CDL
+    std::string nombre;
+    std::vector<std::string> salidas = {"s1"};
+    std::vector<NodoColor> nodos;
+    bool Aces() const { return p != Pipe::Log; }
+};
+enum class Destino { Nada, Cdl, Amf, SoloLut };  // dónde viaja cada nodo al exportar
+
+const char* PipeNombre(Pipe p);
+NodoColor NodoNuevo(Nodo t, const std::string& nombre = "");
+std::vector<int> Secuencia(const Look& l, const std::string& sal);               // índices de los nodos de una salida
+std::vector<Destino> Destinos(const Look& l, const std::string& sal);
+Cdl MandosACdl(const Mandos& g, bool aces);
+Cdl Une(const Cdl& a, const Cdl& b);                                            // a y después b
+Cdl CdlDelClip(const Look& l, const std::string& sal);                          // el CDL que se exporta
+int NumCdls(const Look& l);                                                     // 1, o uno por salida si no coinciden
+const NodoColor* NodoDeSalida(const Look& l, const std::string& sal);
+std::string SalidaCorta(const NodoColor* n);                                    // "SDR · Rec 709"
+Look Ordena(const Look& l, const std::string& sal);
+void PonPipeline(Look& l, Pipe p);
+int AnadeNodo(Look& l, Nodo t);                                                 // devuelve dónde ha quedado
+int MueveNodo(Look& l, const std::string& sal, int de, int a);
+int NodoEnSalida(Look& l, int nodo, const std::string& sal, const std::string& activa);
+std::string AnadeSalida(Look& l);
+void QuitaSalida(Look& l, const std::string& sal);
+void ResetColor(Look& l);
+bool TieneCurvasOLut(const Look& l);                                            // no cabe entero en un CDL
+// Pasos de la GPU para una salida. vista: 0 con look, 1 sin CDL, 2 limpio. lut(nombre) da el LUT cargado (-1 = no está).
+template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::string& sal, int vista, F lut);
+
+extern const std::vector<std::string> kIdt, kOdt2, kOdt1;
+extern const char* kLutArri;
+
+// ---- clips
+struct Campo { const char* id; const char* nombre; bool editable; };
+extern const std::vector<Campo> kCampos;
+const Campo* BuscaCampo(const std::string& id);
+
+struct Clip {
+    std::string id;                          // nombre del clip
+    std::map<std::string, std::string> d;    // datos por campo ("sc", "sh", "tk", "cam"...)
+    Look look;
+    bool falso = false, bandera = false, modificado = false;
+    int etiqueta = -1;
+    int fpsTc = 25;                          // base del timecode
+    // Señal simulada: de dónde sale la imagen
+    std::string archivo;
+    double in = 0, out = 0;
+    int mini = -1, miniW = 160;              // miniatura en la GPU (sin look) y su ancho
+    char Cam() const { return id.empty() ? 'A' : id[0]; }
+    std::string D(const std::string& k) const { auto i = d.find(k); return i == d.end() ? std::string() : i->second; }
+};
+
+struct Etiqueta { unsigned color; std::string nombre, davinci; };
+struct Filtro { std::string campo = "look"; int op = 0; std::string valor; };  // op: es, no es, contiene
+struct Grupo { std::string id, nombre; std::vector<std::string> niveles; Filtro f; };
+struct ReglaCorta { int escena = 0, toma = 0; };  // 0 poner «-», 1 vacío, 2 como estaba
+
+struct Proyecto {
+    std::string nombre, carpeta;
+    std::vector<Clip> clips;
+    std::vector<Look> looks;
+    std::vector<Grupo> grupos;
+    std::vector<Etiqueta> etiquetas;
+    std::map<std::string, std::vector<std::string>> vistas;
+    int cortoSeg = 3, cortoEs = 0;           // 0 clip falso, 1 claqueta de una serie
+    ReglaCorta reglaFalso{0, 0}, reglaClaqueta{2, 2};
+    std::map<std::string, std::string> claqueta;  // d, sc, sh, tk, loc, ie, dn...
+    Clip* Busca(const std::string& id);
+    std::string Valor(const Clip& c, const std::string& campo) const;   // lo que se ve en la tabla y en los grupos
+    bool Cumple(const Clip& c, const Filtro& f) const;
+    std::vector<int> DeRuta(const std::string& ruta) const;             // "g1/3/42" -> clips
+    std::string NombreRuta(const std::string& ruta) const;
+    const Grupo* GrupoDe(const std::string& ruta) const;
+    std::vector<std::string> Juntos(const std::string& clip) const;     // grabados a la vez, uno por cámara
+};
+std::string EtiquetaNivel(const std::string& campo, const std::string& valor);
+bool MenorNatural(const std::string& a, const std::string& b);          // "2" antes que "10"
+bool ContieneTexto(const std::string& texto, const std::string& busca); // sin mirar mayúsculas
+Proyecto ProyectoDePrueba();                                            // datos inventados
+std::string TcMas(const std::string& tc, long fotogramas, int fps);
+long TcAFotogramas(const std::string& tc, int fps);
+std::string FotogramasATc(long f, int fps);
+std::string ConComa(double v, int decimales);                           // 1,05 con el signo − tipográfico
+
+template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::string& sal, int vista, F lut) {
+    std::vector<PasoColor> r;
+    if (vista == 2) return r;
+    const std::vector<Destino> de = Destinos(l, sal);
+    Cdl junto;
+    bool hay = false;
+    auto suelta = [&] {
+        if (hay && !junto.Neutro()) { PasoColor p; p.tipo = PasoColor::CdlP; p.cdl = junto; p.recorta = !l.Aces(); r.push_back(p); }
+        junto = Cdl();
+        hay = false;
+    };
+    bool despues = false;
+    for (int i : Secuencia(l, sal)) {
+        const NodoColor& n = l.nodos[i];
+        if (n.t == Nodo::Cdl) {
+            if (vista == 1) continue;
+            junto = Une(junto, MandosACdl(n.g, l.Aces() && !despues));
+            hay = true;
+            continue;
+        }
+        if (n.t == Nodo::Hue || n.t == Nodo::Curvas) continue;  // aún sin imagen (se avisa en la interfaz)
+        suelta();
+        PasoColor p;
+        if (n.t == Nodo::Lut) {
+            const int k = lut(n.nombre);
+            if (k < 0) continue;
+            p.tipo = PasoColor::Lut;
+            p.lut = k;
+        } else {
+            p.tipo = PasoColor::Transforma;
+            p.id = (n.t == Nodo::Idt ? "idt/" : "odt/") + n.nombre;
+        }
+        if (n.EsSalida()) despues = true;
+        r.push_back(p);
+    }
+    suelta();
+    return r;
+}

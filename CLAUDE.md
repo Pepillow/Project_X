@@ -11,7 +11,7 @@ Programa de etalonaje en directo en set, separado de Rotato. Lo usa un DIT de ci
 - Interfaz limpia, pocos botones, etiqueta gris pequeña sobre cada control y explicaciones en tooltips.
 - Nunca enseñar una imagen congelada cuando se pierde la señal.
 - Los LUT de fabricante no se tocan.
-- Compilaciones de prueba: Windows y Mac Intel.
+- Compilaciones de prueba: de momento solo Windows; el código se escribe siempre para Windows y macOS. Más adelante, también Mac Intel.
 - No nombrar programas de la competencia en la interfaz, el código, los commits ni los textos del repositorio.
 
 ## Equipo
@@ -42,7 +42,7 @@ Mac Studio, un Mac Intel para pruebas y un PC (Ryzen 9 7950X3D, RTX 3070). AJA K
 - El look se guarda en la memoria fija al cerrar el programa o a mano, nunca por toma. En modo privado, nunca.
 - Modo privado por cámara: el DIT ve sus pruebas en su monitor y la LUT box sigue con el look enviado, hasta que lo envía o las descarta.
 - Grupos inteligentes: varios a la vez, cada uno con su árbol. Cada grupo tiene niveles ordenables (por defecto día, escena, plano, toma y cámara) y una condición opcional. El árbol y la tabla siguen ese orden.
-- Exportar: uno o varios clips (Mayúsculas, Cmd/Ctrl, Cmd/Ctrl + A) o un grupo entero con clic derecho. Ventana con CDL (.cdl, .cc, .ccc), AMF con sus CLF, imagen de referencia (fotograma aleatorio, primero o central), LUT 3D, EDL para ColorTrace, ALE e informe. El EDL lleva los CDL dentro (ASC_SOP y ASC_SAT como comentarios, con el rollo, el timecode y `FROM CLIP NAME`), por defecto uno por cámara y rollo; en DaVinci se carga con «ColorTrace from CDL», que según su manual admite EDL, CCC y CDL, no ALE. Sin probar con DaVinci. Si DaVinci pide después un CCC, se cancela, porque los valores van en el EDL. El ALE es sobre todo para Avid. El CSV de metadatos es para DaVinci (File → Import Metadata To → Media Pool): una fila por clip con el nombre de archivo y el timecode de entrada y salida para emparejar, y escena, plano, toma, día, localización, look, LUT u ODT, filtros, comentario, bandera y etiqueta; EI y lente solo si se pide «Todo». Muestras reales en el zip privado (`muestras/`, con nombres y proyectos: no subirlas). **La referencia es el CSV de 89 clips**, que él ya usa para llevar metadatos a DaVinci: 150 columnas, UTF-8, separadas por punto y coma, valores entre comillas, TC con punto en los fotogramas y salida exclusiva. Columnas útiles: `Name` (sin extensión), `Reel/Tape`, `TC Start`, `TC End`, `Scene`, `Shot`, `Take`, `Camera`, `Flag/Circled`, `Rating`, `Comment`, `Label`, `Int/Ext`, `Day/Night`, `Location`, `Crew Unit`, `Shooting Day`, `EI/ISO (clip)`, `WB (clip)`, `Lens Model`, `Lens Filter`, `ND Filter`, `Look Info`, `LUT Nodes`, `ACES Output Transform`, `CDL Nodes`, `SAT Nodes`. Se le añade `Clip Color` con el color de la etiqueta, nombre tomado del CSV exportado de DaVinci (UTF-16, comas; otros nombres: `File Name`, `Reel Name`, `Start TC`, `End TC`, `LUT Used`). Probar pronto en DaVinci que `Clip Color` entra dentro de ese formato. El look entra como metadato personalizado.
+- Exportar: uno o varios clips (Mayúsculas, Cmd/Ctrl, Cmd/Ctrl + A) o un grupo entero con clic derecho. Ventana con CDL (.cdl, .cc, .ccc), AMF con sus CLF, imagen de referencia (fotograma aleatorio, primero o central), LUT 3D, EDL para ColorTrace, ALE e informe. El EDL lleva los CDL dentro (ASC_SOP y ASC_SAT como comentarios, con el rollo, el timecode y `FROM CLIP NAME`), por defecto uno por cámara y rollo; en DaVinci se carga con «ColorTrace from CDL», que según su manual admite EDL, CCC y CDL, no ALE. **Probado con DaVinci el 23/12/2026.** Si DaVinci pide después un CCC, se cancela, porque los valores van en el EDL. El ALE es sobre todo para Avid. El CSV de metadatos es para DaVinci (File → Import Metadata To → Media Pool): una fila por clip con el nombre de archivo y el timecode de entrada y salida para emparejar, y escena, plano, toma, día, localización, look, LUT u ODT, filtros, comentario, bandera y etiqueta; EI y lente solo si se pide «Todo». Muestras reales en el zip privado (`muestras/`, con nombres y proyectos: no subirlas). **El CSV va en el formato propio de DaVinci, probado con él el 23/12/2026**: UTF-16 con BOM, comas, CRLF, `File Name` con extensión, `Reel Name` con el nombre entero del clip, `Start TC` y `End TC` con dos puntos y salida exclusiva, `Clip Color`, `Shot`, `Scene`, `Take`, `Day / Night`, `Location`, `Unit Name` y `Comments`. Las columnas que DaVinci no conoce entran como metadatos personalizados. El primer intento, con las columnas del CSV de 89 clips (150 columnas, punto y coma, `Name`, `TC Start`), no emparejó ningún clip («No matching media pool entries were found»): ese archivo sirve solo para saber qué campos usa él en rodaje. El look entra como metadato personalizado.
 - Al importar en DaVinci usa estas opciones: emparejar por nombre, por timecode y por Reel Name, e «Import additional metadata fields as custom metadata». Se puede exportar también solo las columnas de la vista elegida.
 - CSV, si DaVinci ya tiene el dato: «Sobrescribir» (la opción por defecto de DaVinci, que respeta lo que llega vacío) o «Solo rellenar vacíos». DaVinci no tiene esta segunda: se le pide el CSV actual de DaVinci y el programa deja fuera los campos que allí ya están puestos. El nombre de los archivos se monta con campos que se añaden y se ordenan (clip, día, escena, plano, toma, cámara, look, LUT u ODT, pipeline, EI, lente, filtros, timecode, fecha, proyecto, texto libre) y un separador; los repetidos se numeran. El nombre del clip va siempre dentro del CDL y del AMF.
 - Los CDL y AMF solo se crean al exportar. Los looks viven en el archivo del proyecto; para pasarlo a otra persona se copia la carpeta, con clips o sin ellos.
@@ -68,8 +68,26 @@ Mac Studio, un Mac Intel para pruebas y un PC (Ryzen 9 7950X3D, RTX 3070). AJA K
 - Mesas de color: Tangent manda incrementos de los parámetros que define la aplicación, así que el LGG y su conversión a CDL son cosa del programa. Blackmagic Micro Color Panel: sin soporte oficial para terceros, pero hay protocolo USB y Bluetooth documentado por la comunidad (github.com/Bipedal/BMD-MicroColorPanel-Tools, CC0; probado por su autor solo en Windows). Mini Panel y Micro Panel antigua: sin documentación conocida.
 - Precisión medida en la carta LogC4, error medio sobre 1023: 33 puntos, 2 a 4; 26 puntos, 3 a 5; 17 puntos, 6 a 11. Pendiente: probar el LUT 1D de entrada de la BoxIO para mejorar los 17.
 
+## Pruebas hechas con DaVinci (23/12/2026)
+Con 11 clips de ALEXA 35 y ACES 2.0 · Rec 709. Diferencias sobre 1023 entre lo que exporta DaVinci y lo calculado con OpenColorIO:
+- EDL para ColorTrace, CDL en log: 11 de 11, error medio de 0,5 o menos. Con ASC CDL v1.2, recortado a 0..1 y luma Rec 709.
+- AMF v2 con CDL en ACEScct: 8 de 8, error medio de 0,5 a 1,1. Con LUT 3D como CLF detrás del CDL: 3 de 3, de 0,8 a 0,9.
+- AMF de vuelta, exportado por DaVinci: mismos CDL (redondea a 6 cifras), mismo CLF byte a byte, mismos identificadores.
+- El CLF: `urn:AMPAS:CLF:v3.0`, de ACES2065-1 a ACEScct, LUT 3D tetraédrico y vuelta a ACES2065-1.
+- CSV de metadatos: entran escena, plano, toma, localización, unidad, comentario con acentos, `Clip Color` (nombres de color de DaVinci) y campos personalizados.
+- Falta: AMF en ACES 1.3 y HDR, y repasar qué otros campos de DaVinci interesan.
+
 ## Relación con Rotato
-https://github.com/Pepillow/Rotato, C++17, Dear ImGui, CMake, D3D11 y Metal. Reutilizable: `Compositor*`, `Shaders*`, `VideoIO`, `DeckLinkIO`, `AjaIO`, `FileInput` y decodificadores, `Scopes`, `FalseColor`, `Levels`, `Lut`, `Platform*`, y sus workflows de GitHub Actions. `App.cpp` (7.000 líneas) mezcla interfaz y lógica: no copiarlo, sacar de ahí solo lo necesario. Lo que se arregle en piezas comunes debe llegar a los dos programas; falta decidir cómo se comparten.
+Son dos programas independientes. Rotato puede acabar simplificado o desapareciendo, así que Project X no depende de él: las piezas que ya funcionan allí se copiaron a `src/nucleo/` y desde entonces son código de Project X, que se cambia con libertad. En `src/nucleo/LEEME.md` pone de qué versión salió cada una y qué se le ha cambiado. No tocar Rotato sin preguntar; si un arreglo también le afecta, avisar y que Edu decida. Faltan por traer `DeckLinkIO` y `AjaIO`, con su propio registro de canales para que ninguno libere los del otro.
+
+## El programa
+- `Modelo`: looks, nodos, clips, grupos y campos, sin interfaz. `Motor`: cámaras, playback, grabación y monitores. `Exportar`: CDL, EDL, AMF y CSV. `Interfaz` y `Ui`: pantallas y piezas visuales. `ColorGpu`: cadena de color (`ColorD3D11.cpp`, `ColorMetal.mm`).
+- Color: OpenColorIO no va dentro del programa. `herramientas/color/hacer.py` saca de él los shaders de cada IDT y ODT, para Direct3D y Metal, y los guarda en `recursos/color.pak` con valores de referencia calculados en la CPU. La autoprueba compara la GPU con esos valores (menos de 1 sobre 1023). Al cambiar IDT u ODT, volver a ejecutarlo.
+- LogC3 está solo a EI 800, que es lo que trae OpenColorIO.
+- Señal simulada: un archivo de vídeo o la carta hacen de cámara, y el botón del trigger crea clips con el tramo que dure. Es solo para probar el flujo sin tarjeta ni LUT boxes; se quitará en la versión final.
+- En la versión final se podrán importar archivos de vídeo como clips y poner los metadatos a mano; el programa solo rellenará el nombre del clip.
+- Todo lo que aún no funciona se dice en pantalla («Aún no»), nunca se deja un botón que no haga nada sin avisar.
+- Compilar: un commit en `main` con `[compilar]` en el mensaje, o a mano desde Actions.
 
 ## Cambiar el boceto
 - Es un artefacto de tipo Design: archivos `project/Main`, `Puestos` (Montaje), `Proyectos` y `Ajustes` `.dc.html`, y `canvas.json`. Leer la versión viva antes de editar, porque él también lo toca; publicar solo los archivos cambiados y copiarlos a `diseño/`.
@@ -77,18 +95,17 @@ https://github.com/Pepillow/Rotato, C++17, Dear ImGui, CMake, D3D11 y Metal. Reu
 - Decirle «actualizado», no «publicado».
 
 ## Por decidir
-- Cómo se comparte el código común con Rotato.
 - Dónde vive el código de las LUT boxes: aquí, en público, enseñaría los protocolos.
 - Si tiene o puede pedir prestado un panel de Blackmagic.
 
-## Por dónde empezar (fase 1)
-1. Ventana con la interfaz del boceto y datos de prueba, sin tarjeta.
-2. Cadena de color LogC4 → ACEScct → CDL → salida, en GPU, comparada con OpenColorIO.
-3. Entradas y salidas SDI con el núcleo de Rotato, una transformación por salida.
+## Fase 1
+1. Ventana con la interfaz del boceto y datos de prueba, sin tarjeta. **Primera versión hecha.** Faltan: curvas en la imagen, scopes, guardar el proyecto, cargar CDL/ALE/EDL/AMF, exportar CLF, LUT, ALE, imágenes e informe.
+2. Cadena de color LogC4 → ACEScct → CDL → salida, en GPU, comparada con OpenColorIO. **Hecha en Windows; en macOS, escrita sin probar.**
+3. Entradas y salidas SDI, una transformación por salida.
 4. LUT boxes, cuando lleguen los registros de las pruebas reales.
 
 ## Herramientas
 - `herramientas/cartas/hacer.py`: genera las cartas TIFF y las tablas ACES (pip: opencolorio numpy tifffile pillow). Ejecutar desde su carpeta, con `out/` creada.
 
 ## GitHub Actions
-Compilar a mano (`workflow_dispatch`) o al terminar un bloque de trabajo, no en cada cambio pequeño.
+Compilar a mano (`workflow_dispatch`) o al terminar un bloque de trabajo (`[compilar]` en el mensaje del commit), no en cada cambio pequeño. La autoprueba deja sus capturas en `autoprueba-windows`.

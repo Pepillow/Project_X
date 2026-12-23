@@ -1,0 +1,5 @@
+// Generado por CMake a partir de project(... VERSION ...)
+#pragma once
+#define PROJECTX_VERSION "@PROJECT_VERSION@"
+#define PROJECTX_VERSION_RC @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+#define PROJECTX_COPYRIGHT "© Edu Pepillow 2027"
