@@ -121,7 +121,7 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 <div style="flex:1;overflow:auto;padding:4px 12px 12px;display:flex;flex-direction:column;gap:12px">
 
 <sc-if value="{{rColor}}" hint-placeholder-val="{{ true }}">
-<sc-if value="{{priv}}" hint-placeholder-val="{{ false }}"><div style="padding:8px;border-radius:6px;background:#3d3214;color:#f2d27a;font-size:12px;line-height:1.4">Privado: este grade solo sale por tu monitor. Las LUT boxes siguen con el último look enviado.</div></sc-if>
+<sc-if value="{{privLive}}" hint-placeholder-val="{{ false }}"><div style="padding:8px;border-radius:6px;background:#3d3214;color:#f2d27a;font-size:12px;line-height:1.4">Privado: este grade solo sale por tu monitor. Las LUT boxes siguen con el último look enviado.</div></sc-if>
 <div style="display:flex;align-items:center;gap:8px;padding:8px;border-radius:6px;background:{{tgtBg}}"><div style="flex:1;min-width:0"><div style="font-size:11px;color:#b4babf">{{tgtKind}}</div><div style="font-weight:600">{{tgtName}}</div></div><sc-if value="{{isClip}}" hint-placeholder-val="{{ false }}"><button onClick="{{goLive}}" style="border:0;border-radius:4px;padding:6px 10px;background:#34383c">Volver a directo</button></sc-if></div>
 <label style="font-size:11px;color:#a7adb3" title="Se guarda con cada clip. Al cargarlo vuelve con el pipeline con el que se grabó">Pipeline
 <select value="{{pipe}}" onChange="{{setPipe}}" style="display:block;width:100%;height:32px;margin-top:4px;border:0;border-radius:4px;background:#2a2d30;padding:0 8px;font:inherit;font-size:13px;color:#e3e3e3"><option value="acescdl">ACES CDL</option><option value="acesadv">ACES avanzado</option><option value="cdllut">CDL + LUT</option><option value="cdladv">CDL avanzado</option><option value="libre">Libre</option></select></label>
@@ -202,7 +202,7 @@ const salida = tgt !== 'live' ? 'PLAYBACK' : priv ? 'PRIVADO' : 'DIRECTO';
 const espacio = k => aces(k) ? 'ACEScct' : 'LogC4';
 return {
 priv,
-isClip: tgt !== 'live', tgtKind: tgt === 'live' ? 'Directo' : 'Playback', tgtName: tgt === 'live' ? 'Cámara A' : tgt, tgtBg: tgt === 'live' ? '#263428' : '#2c3e52',
+isClip: tgt !== 'live', privLive: priv && tgt === 'live', tgtKind: tgt === 'live' ? 'Directo' : 'Playback', tgtName: tgt === 'live' ? 'Cámara A' : tgt, tgtBg: tgt === 'live' ? '#263428' : '#2c3e52',
 goLive: () => this.setState({ tgt: 'live' }),
 pipe: cur.pipe, setPipe: e => put(Object.assign({}, cur, { pipe: e.target.value })),
 warn: aces(cur.pipe) !== aces(cur.from) && cur.cdl !== Z, warnFrom: espacio(cur.from),
@@ -227,7 +227,7 @@ signals: [
 { kind: 'ENTRADA', name: 'B · ALEXA 35', sub: 'SDI 2 · 23,98', tag: '● REC', tagColor: '#ff6b5c', border: '1px solid transparent' },
 { kind: 'LUT BOX', name: 'A · ColorBox', sub: '172.16.10.2 · legal', tag: priv ? 'LOOK ANTERIOR' : 'OK', tagColor: priv ? '#f2b84b' : '#6fd38f', border: '1px solid transparent' },
 { kind: 'LUT BOX', name: 'B · BoxIO', sub: '172.16.10.3 · legal', tag: priv ? 'LOOK ANTERIOR' : 'OK', tagColor: priv ? '#f2b84b' : '#6fd38f', border: '1px solid transparent' },
-{ kind: 'SALIDA', name: 'Tu monitor', sub: tgt !== 'live' ? 'KONA 5 · SDI 4 · ' + tgt : 'KONA 5 · SDI 4 · cámara A', tag: salida, tagColor: salida === 'PLAYBACK' ? '#9cc4ff' : salida === 'PRIVADO' ? '#f2b84b' : '#6fd38f', border: '1px solid transparent' },
+{ kind: 'SALIDA', name: 'Tu monitor', sub: tgt !== 'live' ? 'SDI 4 · ' + tgt : 'SDI 4 · cámara A', tag: salida, tagColor: salida === 'PLAYBACK' ? '#9cc4ff' : salida === 'PRIVADO' ? '#f2b84b' : '#6fd38f', border: '1px solid transparent' },
 { kind: 'COMPARTIDA', name: 'Rotato', sub: 'Quad A B C ref', tag: 'OK', tagColor: '#6fd38f', border: '1px solid transparent' }
 ],
 shots: [
