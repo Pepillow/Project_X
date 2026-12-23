@@ -57,14 +57,14 @@ tangent: ['Tangent', 'Sensibilidad y asignación del panel Ripple.', [['Panel', 
 deck: ['Stream Deck', 'Cada botón hace una acción: salidas, layouts, grade, grabación.', [['Dispositivo', 'Stream Deck MK.2 · 15 botones'], ['Página', '1 · Rodaje']]],
 atajos: ['Atajos de teclado', 'Los mismos mandos que el Stream Deck, desde el teclado.', [['Privado', 'P'], ['Enviar look', 'Mayús + Intro'], ['Puesto anterior · siguiente', '↑ · ↓'], ['Layout 1 a 9 a la salida activa', '1 … 9'], ['Captura', 'S']]],
 proyecto: ['Proyecto', 'Se fija al crear el proyecto, de acuerdo con laboratorio y postproducción.', [['Nombre', '[NOMBRE DEL RODAJE]'], ['Versión de ACES', 'ACES 2.0'], ['Modo de etalonaje por defecto', 'ACES CDL'], ['FPS del proyecto', '23,976'], ['Unidad', 'Principal']]],
-grabacion: ['Grabación', 'Dónde y cómo se graban los clips de este proyecto.', [['Carpeta de clips', '/Volumes/RAID/[RODAJE]/Clips · 2,1 TB libres'], ['Códec', 'ProRes 422'], ['Timecode', 'El de la cámara'], ['Trigger', 'Graba y para todos los puestos armados'], ['Al acabar la toma', 'Subir el número de toma'], ['Cargar el clip para reproducir', 'No'], ['Si la cámara graba durante el playback', 'Volver a directo']]],
+grabacion: ['Grabación', 'Dónde y cómo se graban los clips de este proyecto.', [['Carpeta de clips', '/Volumes/RAID/[RODAJE]/Clips · 2,1 TB libres'], ['Códec', 'ProRes 422'], ['Timecode', 'El de la cámara'], ['Trigger', 'Graba y para todos los puestos armados'], ['Al acabar la toma', 'Subir el número de toma'], ['Cargar el clip para reproducir', 'No'], ['Con trigger, si graba durante el playback', 'Volver a directo']]],
 exportar: ['Exportar', 'Lo que se entrega cada día.', [['CDL', 'Un .cdl por clip, en ACEScct'], ['AMF', 'Uno por clip'], ['LUT 3D', '.cube de 33 puntos, Rec 709'], ['ALE', 'Uno por día, para el laboratorio'], ['Informe', 'PDF con capturas y metadatos']]]
 };
 const p = P[cur];
 const deck = [
 { l: 'PRIVADO', bg: '#3d3214', color: '#f2d27a' }, { l: 'Enviar look', bg: '#2c3e52', color: '#fff' }, { l: 'Grabar todos', bg: '#3a1f1c', color: '#ff9b90' }, { l: 'Captura', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Sin grade', bg: '#2a2d30', color: '#e3e3e3' },
 { l: 'Puesto A', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Puesto B', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Puesto C', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Copiar look A → B', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Referencia', bg: '#2a2d30', color: '#e3e3e3' },
-{ l: 'A grande → Mi monitor', bg: '#263428', color: '#a8e0b4' }, { l: 'A | B → Mi monitor', bg: '#263428', color: '#a8e0b4' }, { l: 'Quad → Rotato', bg: '#263428', color: '#a8e0b4' }, { l: 'A + ref → Mi monitor', bg: '#263428', color: '#a8e0b4' }, { l: 'Siguiente página', bg: '#2a2d30', color: '#a7adb3' }
+{ l: 'A → Monitor A', bg: '#263428', color: '#a8e0b4' }, { l: 'B → Monitor B', bg: '#263428', color: '#a8e0b4' }, { l: 'Quad → Rotato', bg: '#263428', color: '#a8e0b4' }, { l: 'A + ref → Monitor A', bg: '#263428', color: '#a8e0b4' }, { l: 'Siguiente página', bg: '#2a2d30', color: '#a7adb3' }
 ];
 return {
 appTabs: mk([['general', 'General'], ['dispositivos', 'Dispositivos'], ['tangent', 'Tangent'], ['deck', 'Stream Deck'], ['atajos', 'Atajos de teclado']]),

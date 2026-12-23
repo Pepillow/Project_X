@@ -23,8 +23,11 @@ Mac Studio, un Mac Intel para pruebas y un PC (Ryzen 9 7950X3D, RTX 3070). AJA K
 
 ## Decisiones tomadas
 - Montaje habitual: dos cámaras y un monitor del DIT por cámara. La señal con look sale de la LUT box, entra en un router (AJA Kumo o Videohub) y desde ahí se reparte a monitores y video assist. El programa no configura salidas de reparto. La LUT box es el camino principal; la tarjeta captura la entrada de cámara.
-- Montaje por cámara (`diseño/Puestos.dc.html`): por qué SDI entra, elegido viendo la imagen de cada toma, y su LUT box con IP y rango de entrada y salida.
-- Una sola salida de tarjeta para el monitor del DIT, y enseña según el modo: directo, playback (al cargar un clip sustituye al directo) o las pruebas en privado. No hay salidas aparte para cada cosa. Durante el playback las LUT boxes siguen con el look del directo, y los cambios al clip no les llegan. La grabación no se para por estar en playback; si la cámara empieza a grabar, el programa vuelve a directo (ajuste).
+- Montaje por cámara (`diseño/Puestos.dc.html`): por qué SDI entra, elegido viendo la imagen de cada toma; modelo, curva y EI puestos a mano, porque la señal muchas veces no trae metadatos (si los trae, solo confirman o avisan de que no cuadran); LUT box con IP y rango; y su salida a monitor. En ACES, la IDT sale sola del modelo y la curva.
+- Una salida de tarjeta por cámara, siempre. Cada una enseña el directo, el playback de esa cámara o sus pruebas en privado.
+- Playback: doble clic en la miniatura del clip, nunca con un clic, porque el DIT edita metadatos mientras mira el directo. Un clic selecciona; doble clic en un campo lo edita. Si el clip se grabó con el trigger junto al de la otra cámara, salen los dos en sync por timecode, cada uno en su salida. Si solo hay uno, la otra cámara sigue en directo.
+- En playback se carga el pipeline del clip para modificar su look y dar continuidad a la secuencia. Los cambios se guardan en el clip y no llegan a las LUT boxes, que siguen con el look del directo.
+- Con el trigger activado, si la cámara graba durante el playback, se graba el clip y el programa vuelve a directo (ajuste).
 - El pipeline de color (ACES CDL, ACES avanzado, CDL + LUT, CDL avanzado, libre) pertenece al clip, no a la cámara ni al montaje. El puesto en directo tiene uno activo; al grabar, el clip se lo queda, y al cargarlo vuelve con él. Se cambia en un desplegable o pegando el look de otro clip, que trae pipeline, CDL y LUT. Al pasar entre ACEScct y log se conserva el CDL y se avisa de que no se verá igual.
 - ACES con CDL en ACEScct por defecto (1.3 o 2.0 por proyecto); CDL en log como alternativa. OpenColorIO 2.5 o posterior.
 - En la tarjeta la cadena se calcula exacta por píxel; a la caja se le manda cocinada en un LUT 3D.

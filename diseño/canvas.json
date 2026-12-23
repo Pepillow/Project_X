@@ -54,7 +54,7 @@
    "x": 1520,
    "y": 1020,
    "w": 420,
-   "text": "Montaje: en cada cámara eliges por qué SDI entra viendo la imagen, y su LUT box con IP y rango. El reparto a monitores y video assist lo hace el router.\n\nEl pipeline no está aquí: va con cada clip, en la pantalla principal. Pulsa un clip de la biblioteca, cambia su pipeline o copia el look de uno a otro.",
+   "text": "Montaje: por cámara eliges la entrada viendo la imagen, el modelo y la curva (de ahí sale la IDT en ACES), su LUT box con IP y rango, y su salida a monitor. El reparto lo hace el router.\n\nEn la pantalla principal, doble clic en la miniatura de un clip lanza el playback de las dos cámaras en sync, cada una en su salida. Doble clic en un campo lo edita. Un clic solo selecciona.",
    "fill": "blue"
   }
  },

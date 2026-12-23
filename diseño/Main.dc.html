@@ -46,7 +46,7 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 <div style="flex:1;min-width:0;display:flex;flex-direction:column">
 
 <!-- señales: comprobar que entra y sale -->
-<div style="flex-shrink:0;display:grid;grid-template-columns:repeat(6, minmax(0, 1fr));gap:8px;padding:10px 12px;border-bottom:1px solid #2e3134">
+<div style="flex-shrink:0;display:grid;grid-template-columns:repeat(7, minmax(0, 1fr));gap:8px;padding:10px 12px;border-bottom:1px solid #2e3134">
 <sc-for list="{{signals}}" as="s" hint-placeholder-count="8">
 <div style="min-width:0;display:flex;flex-direction:column;gap:3px">
 <div style="height:54px;border-radius:4px;background:#2a2f34;border:{{s.border}};position:relative"><span style="position:absolute;left:5px;top:4px;font-size:10px;color:#c4c9ce">{{s.kind}}</span><span style="position:absolute;right:5px;bottom:4px;font-size:10px;font-weight:600;color:{{s.tagColor}}">{{s.tag}}</span></div>
@@ -63,11 +63,12 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 <div style="flex:1;min-height:0;padding:10px 12px;overflow:auto">
 
 <sc-if value="{{midLib}}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{enPlay}}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;padding:8px 10px;border-radius:6px;background:#24303d"><button onClick="{{togglePlay}}" style="border:0;border-radius:4px;padding:6px 12px;background:#3a5a80;color:#fff">{{playLabel}}</button><div style="min-width:0"><div style="font-weight:600;white-space:pre">{{playTitle}}</div><div style="font-size:11px;color:#b4babf">{{playNote}}</div></div><div aria-hidden="true" style="flex:1;height:4px;border-radius:2px;background:#3f4c5a;position:relative"><div style="position:absolute;left:0;top:0;height:4px;width:34%;border-radius:2px;background:#9cc4ff"></div></div><button onClick="{{goLive}}" style="border:0;border-radius:4px;padding:6px 12px;background:#34383c">Volver a directo</button></div></sc-if>
 <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span style="color:#a7adb3">Día 3 › Escena 42 · 34 clips</span><div style="flex:1"></div><input placeholder="Buscar en todos los campos" aria-label="Buscar" style="width:240px;height:28px;border:0;border-radius:4px;background:#2a2d30;color:#e3e3e3;padding:0 8px;font:inherit"></div>
 <table style="width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;background:#1c1e20;border-radius:6px">
 <thead><tr style="color:#a7adb3;text-align:left"><th style="padding:6px 8px;font-weight:500">Captura</th><th style="padding:6px 8px;font-weight:500">Esc.</th><th style="padding:6px 8px;font-weight:500">Plano</th><th style="padding:6px 8px;font-weight:500">Toma</th><th style="padding:6px 8px;font-weight:500">Cám.</th><th style="padding:6px 8px;font-weight:500">Clip</th><th style="padding:6px 8px;font-weight:500">TC entrada</th><th style="padding:6px 8px;font-weight:500">EI</th><th style="padding:6px 8px;font-weight:500">Lente</th><th style="padding:6px 8px;font-weight:500">Filtros</th><th style="padding:6px 8px;font-weight:500">Look</th></tr></thead>
 <tbody><sc-for list="{{shots}}" as="t" hint-placeholder-count="6">
-<tr style="border-top:1px solid #2a2d30;background:{{t.bg}}"><td style="padding:4px 8px"><div style="width:56px;height:30px;border-radius:3px;background:#30353a"></div></td><td style="padding:4px 8px">{{t.sc}}</td><td style="padding:4px 8px">{{t.sh}}</td><td style="padding:4px 8px">{{t.tk}}</td><td style="padding:4px 8px">{{t.cam}}</td><td style="padding:4px 8px"><button onClick="{{t.load}}" title="Cargar el clip con su look" style="border:0;background:transparent;padding:4px 0;color:#9cc4ff">{{t.clip}}</button></td><td style="padding:4px 8px">{{t.tc}}</td><td style="padding:4px 8px">{{t.ei}}</td><td style="padding:4px 8px">{{t.lens}}</td><td style="padding:4px 8px">{{t.filt}}</td><td style="padding:4px 8px"><div>{{t.look}}</div><div style="font-size:11px;color:#a7adb3">{{t.pn}}</div></td></tr>
+<tr onClick="{{t.sel}}" style="border-top:1px solid #2a2d30;background:{{t.bg}}"><td style="padding:4px 8px"><button onDoubleClick="{{t.load}}" title="{{t.ayuda}}" style="display:block;width:60px;height:34px;border-radius:4px;background:#30353a;border:2px solid {{t.th}};padding:0;font-size:10px;font-weight:600;color:#9cc4ff">{{t.tv}}</button></td><sc-for list="{{t.cells}}" as="c" hint-placeholder-count="9"><td onDoubleClick="{{c.go}}" title="{{c.t}}" style="padding:4px 8px;cursor:{{c.cur}}"><sc-if value="{{c.ver}}" hint-placeholder-val="{{ true }}"><span>{{c.v}}</span></sc-if><sc-if value="{{c.ed}}" hint-placeholder-val="{{ false }}"><input autoFocus="{{ true }}" onFocus="{{c.todo}}" aria-label="Editar" defaultValue="{{c.v}}" onBlur="{{c.save}}" onKeyDown="{{c.key}}" style="width:60px;height:24px;box-sizing:border-box;border:1px solid #5b9be6;border-radius:3px;background:#161718;color:#e3e3e3;padding:0 5px;font:inherit"></sc-if></td></sc-for><td style="padding:4px 8px"><div>{{t.look}}</div><div style="font-size:11px;color:#a7adb3">{{t.pn}}</div></td></tr>
 </sc-for></tbody>
 </table>
 </sc-if>
@@ -80,7 +81,7 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 <sc-for list="{{y.cells}}" as="c" hint-placeholder-count="2"><div style="border-radius:2px;background:#30353a;font-size:10px;color:#c4c9ce;display:flex;align-items:center;justify-content:center">{{c}}</div></sc-for>
 </div>
 <div style="display:flex;justify-content:space-between"><span style="font-weight:600">{{y.name}}</span><span style="font-size:11px;color:#6fd38f">{{y.on}}</span></div>
-<div style="display:flex;gap:4px;flex-wrap:wrap"><button style="border:0;border-radius:4px;padding:4px 8px;background:#2a2d30">→ Mi monitor</button><button style="border:0;border-radius:4px;padding:4px 8px;background:#2a2d30">→ Rotato</button></div>
+<div style="display:flex;gap:4px;flex-wrap:wrap"><button style="border:0;border-radius:4px;padding:4px 8px;background:#2a2d30">→ Monitor A</button><button style="border:0;border-radius:4px;padding:4px 8px;background:#2a2d30">→ Monitor B</button><button style="border:0;border-radius:4px;padding:4px 8px;background:#2a2d30">→ Rotato</button></div>
 </div>
 </sc-for>
 <button style="min-height:150px;border:1px dashed #3a3e42;border-radius:8px;background:transparent;color:#a7adb3">+ Nuevo layout</button>
@@ -121,8 +122,8 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 <div style="flex:1;overflow:auto;padding:4px 12px 12px;display:flex;flex-direction:column;gap:12px">
 
 <sc-if value="{{rColor}}" hint-placeholder-val="{{ true }}">
-<sc-if value="{{privLive}}" hint-placeholder-val="{{ false }}"><div style="padding:8px;border-radius:6px;background:#3d3214;color:#f2d27a;font-size:12px;line-height:1.4">Privado: este grade solo sale por tu monitor. Las LUT boxes siguen con el último look enviado.</div></sc-if>
-<div style="display:flex;align-items:center;gap:8px;padding:8px;border-radius:6px;background:{{tgtBg}}"><div style="flex:1;min-width:0"><div style="font-size:11px;color:#b4babf">{{tgtKind}}</div><div style="font-weight:600">{{tgtName}}</div></div><sc-if value="{{isClip}}" hint-placeholder-val="{{ false }}"><button onClick="{{goLive}}" style="border:0;border-radius:4px;padding:6px 10px;background:#34383c">Volver a directo</button></sc-if></div>
+<sc-if value="{{privLive}}" hint-placeholder-val="{{ false }}"><div style="padding:8px;border-radius:6px;background:#3d3214;color:#f2d27a;font-size:12px;line-height:1.4">Privado: este grade solo sale por tus monitores. Las LUT boxes siguen con el último look enviado.</div></sc-if>
+<div style="display:flex;gap:6px"><sc-for list="{{slots}}" as="o" hint-placeholder-count="2"><button onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}"><span style="display:block;font-weight:600">{{o.name}}</span><span style="display:block;font-size:11px;color:#c4c9ce;overflow:hidden;text-overflow:ellipsis">{{o.sub}}</span></button></sc-for></div>
 <label style="font-size:11px;color:#a7adb3" title="Se guarda con cada clip. Al cargarlo vuelve con el pipeline con el que se grabó">Pipeline
 <select value="{{pipe}}" onChange="{{setPipe}}" style="display:block;width:100%;height:32px;margin-top:4px;border:0;border-radius:4px;background:#2a2d30;padding:0 8px;font:inherit;font-size:13px;color:#e3e3e3"><option value="acescdl">ACES CDL</option><option value="acesadv">ACES avanzado</option><option value="cdllut">CDL + LUT</option><option value="cdladv">CDL avanzado</option><option value="libre">Libre</option></select></label>
 <sc-if value="{{warn}}" hint-placeholder-val="{{ false }}"><div style="padding:8px;border-radius:6px;background:#33301f;color:#f2d27a;font-size:12px;line-height:1.4">Este CDL se hizo en {{warnFrom}}. Con el pipeline nuevo no se verá igual. <button onClick="{{resetCdl}}" style="border:0;border-radius:4px;padding:3px 8px;margin-top:6px;background:#4a4426;color:#f2d27a">Poner el CDL a cero</button></div></sc-if>
@@ -143,13 +144,13 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 </sc-if>
 
 <sc-if value="{{rOut}}" hint-placeholder-val="{{ false }}">
-<div style="font-weight:600">Salida de la tarjeta · KONA 5, SDI 4</div>
+<div style="font-weight:600">{{outName}}</div>
 <sc-for list="{{outFields}}" as="f" hint-placeholder-count="4"><div><div style="font-size:11px;color:#a7adb3;margin-bottom:4px">{{f.k}}</div><div style="min-height:30px;border-radius:4px;background:#2a2d30;display:flex;align-items:center;padding:0 8px">{{f.v}}</div></div></sc-for>
-<div style="font-size:12px;color:#a7adb3;line-height:1.45">Es la misma salida para todo: directo, playback y privado. Durante el playback, las LUT boxes siguen con el look del directo.</div>
+<div style="font-size:12px;color:#a7adb3;line-height:1.45">Cada cámara tiene su salida, y enseña el directo, el playback o el privado. Durante el playback, las LUT boxes siguen con el look del directo.</div>
 </sc-if>
 
 <sc-if value="{{rSlot}}" hint-placeholder-val="{{ false }}">
-<div style="font-weight:600">Puesto A</div>
+<div style="font-weight:600">{{slotName}}</div>
 <sc-for list="{{slotFields}}" as="f" hint-placeholder-count="5"><div><div style="font-size:11px;color:#a7adb3;margin-bottom:4px">{{f.k}}</div><div style="min-height:30px;border-radius:4px;background:#2a2d30;display:flex;align-items:center;padding:0 8px">{{f.v}}</div></div></sc-for>
 <div style="display:flex;background:#202224;border-radius:6px;padding:2px"><button style="flex:1;border:0;border-radius:4px;padding:5px;background:#3a5a80">Directo</button><button style="flex:1;border:0;border-radius:4px;padding:5px;background:transparent;color:#a7adb3">Reproducción</button><button style="flex:1;border:0;border-radius:4px;padding:5px;background:transparent;color:#a7adb3">Referencia</button></div>
 <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" checked="">Armado para grabar</label>
@@ -164,7 +165,7 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 <div style="flex:1"></div>
 <button onClick="{{togglePriv}}" style="{{privStyle}}"><span style="width:10px;height:10px;border-radius:5px;background:{{privDot}}"></span>{{privLabel}}</button>
 <sc-if value="{{priv}}" hint-placeholder-val="{{ false }}"><button style="height:34px;padding:0 14px;border:0;border-radius:6px;background:#3a5a80">Enviar look a las LUT boxes</button></sc-if>
-<button style="height:34px;padding:0 14px;border:1px solid #c0392b;border-radius:6px;background:#3a1f1c;display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:#ff5a4a"></span>Grabando A · B</button>
+<button style="height:34px;padding:0 14px;border:1px solid {{recB}};border-radius:6px;background:{{recBg}};display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:{{recDot}}"></span>{{recTxt}}</button>
 <span style="padding:5px 10px;border-radius:12px;background:#26292c;color:#c4c9ce">Stream Deck ●</span>
 <span style="padding:5px 10px;border-radius:12px;background:#26292c;color:#c4c9ce">Tangent ●</span>
 <a href="Puestos.dc.html" title="Cámaras, salidas, cajas y rangos" style="height:34px;box-sizing:border-box;padding:8px 12px;border-radius:6px;background:#2a2d30;color:#c4c9ce">Montaje</a>
@@ -192,18 +193,36 @@ cdladv: [n('CDL', 'Balance', 'LogC4', 1), n('CDL', 'Look', 'LogC4'), n('CRV', 'C
 libre: [n('CDL', 'Balance', '', 1), n('LUT', 'LUT propio', '.cube')] };
 const Z = { s: '1,00 1,00 1,00', o: '0,00 0,00 0,00', p: '1,00 1,00 1,00', sat: '1,00' };
 const D1 = { s: '1,02 1,00 0,97', o: '−0,01 0,00 0,01', p: '1,00 1,00 1,00', sat: '1,05' }, D2 = { s: '0,96 1,00 1,06', o: '0,00 0,00 0,02', p: '1,04 1,00 0,98', sat: '0,92' };
-const BASE = { live: { pipe: 'acescdl', from: 'acescdl', cdl: D1, look: 'Interior día' } };
+const BASE = { liveA: { pipe: 'acescdl', from: 'acescdl', cdl: D1, look: 'Interior día' } };
+BASE.liveB = BASE.liveA;
 ['A012C007', 'B008C007', 'A012C006', 'B008C006'].forEach(c => { BASE[c] = { pipe: 'acescdl', from: 'acescdl', cdl: D1, look: 'Interior día' }; });
 ['B008C005', 'A012C004'].forEach(c => { BASE[c] = { pipe: 'cdllut', from: 'cdllut', cdl: D2, look: 'Contraplano' }; });
-const looksNow = Object.assign({}, BASE, st.ed), tgt = st.tgt || 'live', cur = looksNow[tgt], clip = st.clip;
+const looksNow = Object.assign({}, BASE, st.ed), clip = st.clip;
+const SH = [
+{ sc: '42', sh: '7', tk: '3', cam: 'A', clip: 'A012C007', tc: '10:58:52:09', ei: '800', lens: '32 mm', filt: 'ND 0.6' },
+{ sc: '42', sh: '7', tk: '3', cam: 'B', clip: 'B008C007', tc: '10:58:52:11', ei: '800', lens: '75 mm', filt: '—' },
+{ sc: '42', sh: '7', tk: '2', cam: 'A', clip: 'A012C006', tc: '10:55:32:08', ei: '800', lens: '32 mm', filt: 'ND 0.6' },
+{ sc: '42', sh: '7', tk: '2', cam: 'B', clip: 'B008C006', tc: '10:55:32:10', ei: '800', lens: '75 mm', filt: '—' },
+{ sc: '42', sh: '6', tk: '3', cam: 'B', clip: 'B008C005', tc: '10:41:07:02', ei: '800', lens: '50 mm', filt: 'Pola' },
+{ sc: '42', sh: '6', tk: '2', cam: 'A', clip: 'A012C004', tc: '10:37:20:16', ei: '800', lens: '25 mm', filt: 'ND 0.6' }];
+const LINK = [['A012C007', 'B008C007'], ['A012C006', 'B008C006'], ['B008C005'], ['A012C004']];
+const play = st.play || {}, slot = st.slot || 'A', tgt = play[slot] || 'live' + slot, cur = looksNow[tgt], enPlay = !!(play.A || play.B);
+const nClips = (play.A ? 1 : 0) + (play.B ? 1 : 0);
+const modo = id => play[id] ? 'PLAYBACK' : priv ? 'PRIVADO' : 'DIRECTO';
+const load = c => { const p = {}; LINK.find(x => x.indexOf(c) >= 0).forEach(x => { p[x[0]] = x; }); this.setState({ play: p, slot: c[0], paused: false, right: 'color', sel: c }); };
+const isLive = !play[slot];
 const put = v => this.setState({ ed: Object.assign({}, st.ed, { [tgt]: v }) });
 const aces = k => k.indexOf('aces') === 0;
-const salida = tgt !== 'live' ? 'PLAYBACK' : priv ? 'PRIVADO' : 'DIRECTO';
+
 const espacio = k => aces(k) ? 'ACEScct' : 'LogC4';
 return {
 priv,
-isClip: tgt !== 'live', privLive: priv && tgt === 'live', tgtKind: tgt === 'live' ? 'Directo' : 'Playback', tgtName: tgt === 'live' ? 'Cámara A' : tgt, tgtBg: tgt === 'live' ? '#263428' : '#2c3e52',
-goLive: () => this.setState({ tgt: 'live' }),
+recTxt: enPlay ? 'Trigger armado A · B' : 'Grabando A · B', recB: enPlay ? '#3a3e42' : '#c0392b', recBg: enPlay ? '#26292c' : '#3a1f1c', recDot: enPlay ? '#8d949a' : '#ff5a4a',
+enPlay, paused: !!st.paused, playLabel: st.paused ? 'Reproducir' : 'Pausa', togglePlay: () => this.setState({ paused: !st.paused }),
+playTitle: [play.A, play.B].filter(Boolean).join('  +  '), playNote: nClips === 2 ? 'En sync por timecode' : 'Solo cámara ' + (play.A ? 'A' : 'B') + ' · la otra sigue en directo',
+slots: ['A', 'B'].map(id => ({ id, on: slot === id ? 'true' : 'false', name: 'Cámara ' + id, sub: play[id] ? 'Playback · ' + play[id] : priv ? 'Directo · privado' : 'Directo', pick: () => this.setState({ slot: id }), style: 'flex:1;min-width:0;border-radius:6px;padding:8px;text-align:left;border:2px solid ' + (slot === id ? '#5b9be6' : 'transparent') + ';background:' + (play[id] ? '#2c3e52' : '#263428') })),
+privLive: priv && isLive,
+goLive: () => this.setState({ play: {}, paused: false }),
 pipe: cur.pipe, setPipe: e => put(Object.assign({}, cur, { pipe: e.target.value })),
 warn: aces(cur.pipe) !== aces(cur.from) && cur.cdl !== Z, warnFrom: espacio(cur.from),
 resetCdl: () => put(Object.assign({}, cur, { from: cur.pipe, cdl: Z })),
@@ -211,7 +230,7 @@ lookName: cur.look, sat: cur.cdl.sat,
 copyLook: () => this.setState({ clip: cur, copied: tgt }), copyLabel: clip && st.copied === tgt ? 'Copiado' : 'Copiar look',
 pasteLook: () => { if (clip) put(clip); }, pasteBg: clip ? '#3a5a80' : '#232527', pasteColor: clip ? '#fff' : '#8d949a',
 togglePriv: () => this.setState({ priv: !priv }),
-privLabel: priv ? 'Privado: solo tu monitor' : 'Privado',
+privLabel: priv ? 'Privado: solo tus monitores' : 'Privado',
 privDot: priv ? '#f2b84b' : '#5c6166',
 privStyle: 'height:34px;padding:0 14px;border-radius:6px;display:flex;align-items:center;gap:8px;' + (priv ? 'border:1px solid #f2b84b;background:#3d3214;color:#f2d27a' : 'border:1px solid #3a3e42;background:#26292c'),
 leftTabs: tabs([['grupos', 'Grupos'], ['looks', 'Looks']], left, 'left'),
@@ -223,23 +242,22 @@ rColor: right === 'color', rOut: right === 'salida', rSlot: right === 'puesto',
 groups: [g('Todos los clips', 0, '236'), g('Por día', 0, '', false, true), g('Día 1', 1, '48'), g('Día 2', 1, '96'), g('Día 3', 1, '92'), g('Escena 41', 2, '22'), g('Escena 42', 2, '34', true), g('Plano 6', 3, '10'), g('Plano 7', 3, '12'), g('Escena 43', 2, '36'), g('Por cámara', 0, '', false, true), g('A · ALEXA 35', 1, '118'), g('B · ALEXA 35', 1, '118'), g('Por look', 0, '', false, true), g('Interior día', 1, '64'), g('Noche ventana', 1, '30'), g('Referencias', 0, '18'), g('Media importada', 0, '7')],
 looks: [{ n: 'Interior día', m: 'ACES CDL', sw: '#5d5446' }, { n: 'Contraplano', m: 'ACES CDL', sw: '#4f5560' }, { n: 'Noche ventana', m: 'ACES avanzado', sw: '#2c3a52' }, { n: 'Exterior atardecer', m: 'ACES CDL', sw: '#6b4a36' }, { n: 'Neutro', m: 'ACES CDL', sw: '#555' }],
 signals: [
-{ kind: 'ENTRADA', name: 'A · ALEXA 35', sub: 'SDI 1 · 23,98', tag: '● REC', tagColor: '#ff6b5c', border: '1px solid #4a90e2' },
-{ kind: 'ENTRADA', name: 'B · ALEXA 35', sub: 'SDI 2 · 23,98', tag: '● REC', tagColor: '#ff6b5c', border: '1px solid transparent' },
-{ kind: 'LUT BOX', name: 'A · ColorBox', sub: '172.16.10.2 · legal', tag: priv ? 'LOOK ANTERIOR' : 'OK', tagColor: priv ? '#f2b84b' : '#6fd38f', border: '1px solid transparent' },
-{ kind: 'LUT BOX', name: 'B · BoxIO', sub: '172.16.10.3 · legal', tag: priv ? 'LOOK ANTERIOR' : 'OK', tagColor: priv ? '#f2b84b' : '#6fd38f', border: '1px solid transparent' },
-{ kind: 'SALIDA', name: 'Tu monitor', sub: tgt !== 'live' ? 'SDI 4 · ' + tgt : 'SDI 4 · cámara A', tag: salida, tagColor: salida === 'PLAYBACK' ? '#9cc4ff' : salida === 'PRIVADO' ? '#f2b84b' : '#6fd38f', border: '1px solid transparent' },
+...['A', 'B'].map((id, i) => ({ kind: 'ENTRADA', name: id + ' · ALEXA 35', sub: 'SDI ' + (i + 1) + ' · 23,98', tag: enPlay ? 'OK' : '● REC', tagColor: enPlay ? '#6fd38f' : '#ff6b5c', border: '1px solid ' + (slot === id ? '#4a90e2' : 'transparent') })),
+...['A', 'B'].map((id, i) => ({ kind: 'LUT BOX', name: id + ' · ' + ['ColorBox', 'BoxIO'][i], sub: ['172.16.10.2', '172.16.10.3'][i] + ' · legal', tag: priv ? 'LOOK ANTERIOR' : 'OK', tagColor: priv ? '#f2b84b' : '#6fd38f', border: '1px solid transparent' })),
+...['A', 'B'].map((id, i) => ({ kind: 'SALIDA', name: 'Monitor ' + id, sub: 'SDI ' + (i + 3) + ' · ' + (play[id] || 'cámara ' + id), tag: modo(id), tagColor: { PLAYBACK: '#9cc4ff', PRIVADO: '#f2b84b', DIRECTO: '#6fd38f' }[modo(id)], border: '1px solid transparent' })),
 { kind: 'COMPARTIDA', name: 'Rotato', sub: 'Quad A B C ref', tag: 'OK', tagColor: '#6fd38f', border: '1px solid transparent' }
 ],
-shots: [
-{ sc: '42', sh: '7', tk: '3', cam: 'A', clip: 'A012C007', tc: '10:58:52:09', ei: '800', lens: '32 mm', filt: 'ND 0.6' },
-{ sc: '42', sh: '7', tk: '3', cam: 'B', clip: 'B008C007', tc: '10:58:52:11', ei: '800', lens: '75 mm', filt: '—' },
-{ sc: '42', sh: '7', tk: '2', cam: 'A', clip: 'A012C006', tc: '10:55:32:08', ei: '800', lens: '32 mm', filt: 'ND 0.6' },
-{ sc: '42', sh: '7', tk: '2', cam: 'B', clip: 'B008C006', tc: '10:55:32:10', ei: '800', lens: '75 mm', filt: '—' },
-{ sc: '42', sh: '6', tk: '3', cam: 'B', clip: 'B008C005', tc: '10:41:07:02', ei: '800', lens: '50 mm', filt: 'Pola' },
-{ sc: '42', sh: '6', tk: '2', cam: 'A', clip: 'A012C004', tc: '10:37:20:16', ei: '800', lens: '25 mm', filt: 'ND 0.6' }
-].map(t => Object.assign(t, { look: looksNow[t.clip].look, pn: PN[looksNow[t.clip].pipe], bg: t.clip === tgt ? '#24303d' : 'transparent', load: () => this.setState({ tgt: t.clip, right: 'color' }) })),
+shots: SH.map(t => {
+  const v = (st.meta || {})[t.clip] || {}, L = looksNow[t.clip], jug = play[t.cam] === t.clip;
+  const cell = (k, edit) => { const key = t.clip + k, val = v[k] !== undefined ? v[k] : t[k]; return { v: val, ver: st.edit !== key, ed: st.edit === key, cur: edit ? 'text' : 'default', t: edit ? 'Doble clic para cambiarlo' : 'Viene de la señal', go: () => { if (edit) this.setState({ edit: key, sel: t.clip }); },
+    todo: e => e.target.select(),
+    key: e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') this.setState({ edit: '' }); },
+    save: e => this.setState({ edit: '', meta: Object.assign({}, st.meta, { [t.clip]: Object.assign({}, v, { [k]: e.target.value }) }) }) }; };
+  return { cells: [cell('sc', 1), cell('sh', 1), cell('tk', 1), cell('cam'), cell('clip'), cell('tc'), cell('ei', 1), cell('lens', 1), cell('filt', 1)], look: L.look, pn: PN[L.pipe], sel: () => { if (st.sel !== t.clip) this.setState({ sel: t.clip }); }, load: () => load(t.clip),
+    bg: jug ? '#2c3e52' : st.sel === t.clip ? '#26292c' : 'transparent', th: jug ? '#9cc4ff' : 'transparent', tv: jug ? 'PLAY' : '', ayuda: LINK.find(x => x.indexOf(t.clip) >= 0).length === 2 ? 'Doble clic: playback de las dos cámaras en sync' : 'Doble clic: playback en el monitor ' + t.cam };
+}),
 layouts: [
-{ name: 'A grande', cols: '1fr', cells: ['A'], on: 'En: mi monitor' },
+{ name: 'A grande', cols: '1fr', cells: ['A'], on: 'En: monitor A' },
 { name: 'A | B', cols: '1fr 1fr', cells: ['A', 'B'], on: '' },
 { name: 'Quad A B C ref', cols: '1fr 1fr', cells: ['A', 'B', 'C', 'Ref'], on: 'En: Rotato' },
 { name: 'A + referencia', cols: '2fr 1fr', cells: ['A', 'Ref'], on: '' },
@@ -250,8 +268,10 @@ metaCam: [{ k: 'Clip', v: 'A012C007', bg: '#202224' }, { k: 'FPS sensor', v: '23
 slate: [{ k: 'Día', v: '3', w: '40px' }, { k: 'Escena', v: '42', w: '48px' }, { k: 'Plano', v: '7', w: '40px' }, { k: 'Toma', v: '3', w: '40px' }, { k: 'Localización', v: '[LOCALIZACIÓN]', w: '150px' }, { k: 'INT/EXT', v: 'INT', w: '48px' }, { k: 'Día/Noche', v: 'DÍA', w: '56px' }],
 nodes: NODES[cur.pipe],
 wheels: [{ name: 'Slope', vals: cur.cdl.s, x: '36px', y: '28px' }, { name: 'Offset', vals: cur.cdl.o, x: '30px', y: '34px' }, { name: 'Power', vals: cur.cdl.p, x: '32px', y: '32px' }],
-outFields: [{ k: 'Ahora muestra', v: salida === 'PLAYBACK' ? 'Playback · ' + tgt : salida === 'PRIVADO' ? 'Directo, con tus pruebas en privado' : 'Directo · cámara A' }, { k: 'Pantalla', v: 'SDR · Rec 709 100 nits' }, { k: 'Rango', v: 'Legal' }],
-slotFields: [{ k: 'Entrada', v: 'KONA 5 · SDI 1' }, { k: 'Cámara (de la señal)', v: 'ARRI ALEXA 35 · LogC4 · EI 800' }, { k: 'LUT box', v: 'ColorBox · 172.16.10.2' }, { k: 'Rango', v: 'Manda el programa · legal → legal' }]
+outName: 'Monitor ' + slot + ' · KONA 5, SDI ' + (slot === 'A' ? 3 : 4),
+outFields: [{ k: 'Ahora muestra', v: play[slot] ? 'Playback · ' + play[slot] : priv ? 'Directo, con tus pruebas en privado' : 'Directo · cámara ' + slot }, { k: 'Pantalla', v: 'SDR · Rec 709 100 nits' }, { k: 'Rango', v: 'Legal' }],
+slotName: 'Cámara ' + slot,
+slotFields: [{ k: 'Entrada', v: 'KONA 5 · SDI ' + (slot === 'A' ? 1 : 2) }, { k: 'Modelo y curva', v: 'ALEXA 35 · LogC4 · EI 800' }, { k: 'IDT en ACES', v: 'ARRI LogC4' }, { k: 'LUT box', v: slot === 'A' ? 'ColorBox · 172.16.10.2' : 'BoxIO · 172.16.10.3' }, { k: 'Rango', v: 'Manda el programa · legal → legal' }]
 };
 }
 }
