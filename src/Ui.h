@@ -48,6 +48,10 @@ bool Texto(const char* id, std::string& v, float w, float h = 28, const char* pi
 bool Casilla(const char* id, const char* texto, bool& v, const char* tip = nullptr);
 // Etiqueta a la izquierda, valor a la derecha y barra debajo. Doble clic: 'cero'.
 bool Barra(const char* nombre, double& v, double min, double max, double cero, const std::string& valor, const char* tip);
+// En una fila: nombre, barra, valor y ↺ para restablecer
+bool BarraFila(const char* nombre, double& v, double min, double max, double cero, const std::string& valor, const char* tip, float anNombre = 88, float anValor = 56);
+bool Restablece(const char* id, const char* tip, bool cambiado, float w = 22, float h = 24);  // la flecha ↺, apagada si no hay nada que restablecer
+void Estrella(ImVec2 c, float r, ImU32 col);
 bool BarraSola(const char* id, double& v, double min, double max, float w);  // devuelve true si cambia
 int Segmentos(const char* id, const std::vector<std::string>& op, int sel, const std::vector<const char*>& tips = {}, float h = 28, bool activo = true, float w = 0);
 int Pestanas(const char* id, const std::vector<std::string>& op, int sel);

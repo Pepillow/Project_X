@@ -10,6 +10,7 @@
 <helmet>
 <style>
 body{margin:0}
+*{scrollbar-width:thin;scrollbar-color:#2e3236 transparent}*:hover{scrollbar-color:#3a3f44 transparent}
 a{color:#9cc4ff;text-decoration:none}a:hover{color:#c7ddff}
 button,select,input{font:inherit;color:inherit}
 button{cursor:pointer;white-space:nowrap}
@@ -79,7 +80,7 @@ button{cursor:pointer;white-space:nowrap}
 <div title="{{r.t}}" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:#141516;opacity:{{r.op}}"><sc-for list="{{r.o}}" as="o" hint-placeholder-count="2"><button onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.l}}</button></sc-for></div></div>
 </sc-for>
 </div>
-<div style="display:flex;align-items:center;gap:8px;min-height:30px"><span style="font-size:12px;color:#a7adb3" title="Si el look tiene SDR y HDR, cuál de las dos recibe esta caja. Si solo tiene una, recibe esa">Recibe</span><select aria-label="Salida del look que recibe" style="height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><option>SDR</option><option>HDR</option></select>
+<div style="display:flex;align-items:center;gap:8px;min-height:30px"><sc-if value="{{p.dos}}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;color:#a7adb3" title="La caja recibe siempre el log de la cámara. Con dos cajas, una lleva el LUT de SDR y la otra el de HDR">LUT que se le manda</span><select aria-label="Salida del look que recibe" style="height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><option>SDR</option><option>HDR</option></select></sc-if>
 <sc-if value="{{p.dos}}" hint-placeholder-val="{{ false }}"><span style="width:1px;height:20px;background:#3a3e42"></span><select aria-label="Segunda caja" style="height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><option>TVLogic IS-mini</option><option>AJA ColorBox</option><option>FSI BoxIO · canal 2</option></select><input aria-label="IP de la segunda caja" defaultValue="172.16.10.5" style="width:96px;height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><select aria-label="Salida del look que recibe la segunda caja" style="height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><option>HDR</option><option>SDR</option></select></sc-if>
 <div style="flex:1"></div><button onClick="{{p.otra}}" title="Para sacar SDR y HDR a la vez de la misma cámara hace falta una caja, o un canal, para cada uno" style="height:28px;padding:0 10px;border:1px dashed #4a5056;border-radius:5px;background:transparent;color:#b4babf">{{p.otraL}}</button></div>
 <div style="font-size:12px;color:#a7adb3;min-height:16px">{{p.nota}}</div>

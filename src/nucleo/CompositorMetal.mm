@@ -47,6 +47,22 @@ class CompositorMetal final : public Compositor {
 public:
     bool Init(std::string& err) override;
     const char* ApiName() const override { return "Metal"; }
+    void SelectOutput(int i) override {
+        if (i == outSel_) return;
+        outs_[outSel_] = {outW_, outH_, outTen_, comp_, enc_, preview_, readback_, readbackRow_};
+        const Out o = outs_[i];
+        outs_.erase(i);
+        outSel_ = i;
+        outW_ = o.w; outH_ = o.h; outTen_ = o.ten;
+        comp_ = o.comp; enc_ = o.enc; preview_ = o.preview;
+        readback_ = o.readback; readbackRow_ = o.row;
+    }
+    void DropOutput(int i) override {
+        if (i != outSel_) { outs_.erase(i); return; }
+        comp_ = enc_ = preview_ = nil;
+        readback_ = nil;
+        outW_ = outH_ = 0;
+    }
     bool SetOutputSize(int w, int h, bool ten, std::string& err) override;
     bool OutputTenBit() const override { return outTen_; }
     bool UploadInput(int slot, const uint8_t* data, int w, int h, int rowBytes, bool interlaced, int fmt,
@@ -139,6 +155,15 @@ private:
     std::map<std::tuple<int, int, int>, Graded> graded_;
     id<MTLTexture> mid_;
     int midW_ = 0, midH_ = 0;
+    struct Out {  // lo que cambia de una salida a otra
+        int w = 0, h = 0;
+        bool ten = false;
+        id<MTLTexture> comp = nil, enc = nil, preview = nil;
+        id<MTLBuffer> readback = nil;
+        size_t row = 0;
+    };
+    std::map<int, Out> outs_;  // las que no están elegidas
+    int outSel_ = 0;
     int outW_ = 0, outH_ = 0;
     bool outTen_ = false;
     id<MTLTexture> comp_, enc_, preview_;
@@ -653,7 +678,7 @@ bool CompositorMetal::Render(const std::vector<LayerDraw>& layers, const RenderO
         ComposeLayers(cb, layers, comp_, outW_, outH_);
 
         // 2) RGB -> UYVY / v210
-        EncodeCB ec = {{outW_, outH_}, opt.sharpen, 0};
+        EncodeCB ec = {{outW_, outH_}, opt.sharpen, opt.rec2020 ? 1.0f : 0.0f};
         id<MTLRenderCommandEncoder> ee = [cb renderCommandEncoderWithDescriptor:Pass(enc_, false)];
         [ee setFragmentTexture:comp_ atIndex:0];
         [ee setFragmentBytes:&ec length:sizeof(ec) atIndex:0];

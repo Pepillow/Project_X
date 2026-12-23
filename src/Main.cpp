@@ -4,6 +4,7 @@
 #include <cmath>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -12,11 +13,14 @@
 #include "ColorGpu.h"
 #include "Exportar.h"
 #include "Interfaz.h"
+#include "Layouts.h"
 #include "Motor.h"
 #include "Platform.h"
+#include "Simulada.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "nucleo/Compositor.h"
+#include "nucleo/VideoIO.h"
 
 namespace {
 struct Prueba {
@@ -176,17 +180,34 @@ void PruebaDatos(Prueba& p) {
 }
 
 // Una pantalla de la autoprueba: cómo se pone y, si acaso, un clic (en puntos del boceto; botón -1 = solo pasar por encima)
-struct Escena { const char* nombre; std::function<void(Interfaz&, Motor&)> pon; float x = -1, y = -1; int boton = -1; };
+struct Escena {
+    const char* nombre;
+    std::function<void(Interfaz&, Motor&)> pon;
+    float x = -1, y = -1;
+    int boton = -1;
+    float x2 = -1, y2 = -1;                             // si no son -1, arrastra hasta ahí
+    double segundos = 0;                                // lo que tiene que pasar, además de unos cuadros
+    std::function<void(Interfaz&, Motor&)> mira;        // al acabar
+};
 int erroresUi = 0;
+
+// Luma y croma (códigos de 10 bits) de un píxel de una línea v210
+int Y210(const std::vector<uint8_t>& d, int fila, int x, int y) {
+    static const int w[6] = {0, 1, 1, 2, 3, 3}, sh[6] = {10, 0, 20, 10, 0, 20};
+    uint32_t v;
+    memcpy(&v, &d[(size_t)y * fila + x / 6 * 16 + w[x % 6] * 4], 4);
+    return (v >> sh[x % 6]) & 1023;
+}
 }  // namespace
 
 int ProjectXMain(int argc, char** argv) {
-    std::string prueba, video, video2, logo;
+    std::string prueba, video, video2, logo, solo;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--selftest" && i + 1 < argc) prueba = argv[++i];
         else if (a == "--video" && i + 1 < argc) video = argv[++i];
         else if (a == "--video2" && i + 1 < argc) video2 = argv[++i];
+        else if (a == "--solo" && i + 1 < argc) solo = "," + std::string(argv[++i]) + ",";  // solo esas pantallas, para probar rápido
         else if (a == "--logo" && i + 1 < argc) logo = argv[++i];
     }
     const bool test = !prueba.empty();
@@ -209,7 +230,7 @@ int ProjectXMain(int argc, char** argv) {
     if (!paq.Carga(plat::BundledPath("color.pak"), err)) return falla(err);
     auto color = CreaColorGpu();
     if (!color->Init(paq, comp->NativeDevice(), comp->NativeQueue(), err)) return falla(err);
-    if (test) { PruebaDatos(pr); PruebaColor(pr, *color, paq); }
+    if (test && solo.empty()) { PruebaDatos(pr); PruebaColor(pr, *color, paq); }
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -228,42 +249,128 @@ int ProjectXMain(int argc, char** argv) {
     ui::Estilo();
 
     Motor motor;
+    motor.prueba = test;
     if (!motor.Init(*comp, *color, err)) return falla(err);
-    if (!test) motor.CargaFicha();
+    if (!test) {
+        AjaLog("arranque");
+        plat::StartGuardian();
+        motor.CargaFicha();
+        motor.CargaMontaje();
+        motor.BuscaTarjetas();
+    }
     Interfaz ventana(motor);
-    if (!video.empty() && !motor.cams[0].vivo.Abre(video)) motor.error = motor.cams[0].vivo.error;
-    if (!video2.empty() && !motor.cams[1].vivo.Abre(video2)) motor.error = motor.cams[1].vivo.error;
+    for (int i = 0; i < 2 && i < (int)motor.cams.size(); ++i) {
+        const std::string& v = i ? video2 : video;
+        if (!v.empty() && !motor.PonEntrada(motor.cams[i], v, false)) motor.error = motor.cams[i].vivo.error;
+    }
 
-    static const Escena esc[] = {
-        {"01_principal", [](Interfaz&, Motor&) {}},
-        {"02_ajustes_color", [](Interfaz& v, Motor& m) { v.modo = 1; Look l = m.cams[0].look; l.nodos[1].g.exp = .6; l.nodos[1].g.con = 1.15; l.nodos[1].g.temp = .3; m.PonLook(m.cams[0], l); v.sel = {"A012C007", "B008C007", "A012C006"}; }},
-        {"03_sdr_hdr", [](Interfaz& v, Motor& m) { v.modo = 0; Look l = m.cams[0].look; AnadeNodo(l, Nodo::Hue); v.rama = AnadeSalida(l); m.PonLook(m.cams[0], l); v.nodo = (int)l.nodos.size() - 1; }},
-        {"04_playback", [](Interfaz& v, Motor& m) { m.Reproduce("A012C007"); v.cam = 'A'; v.nodo = -1; Look l = m.LookDe(m.cams[0]); l.nodos[1].g.gain[0] = 1.15; m.PonLook(m.cams[0], l); }},
-        {"05_sin_aces", [](Interfaz& v, Motor& m) { m.VuelveADirecto(); v.cam = 'B'; v.nodo = -1; Look l = m.cams[1].look; PonPipeline(l, Pipe::Log); m.PonLook(m.cams[1], l); m.cams[1].privado = true; }},
-        {"06_exportar", [](Interfaz& v, Motor& m) { m.perdido.clear(); m.cams[1].privado = false; v.sel.clear(); for (const auto& c : m.pr.clips) v.expClips.push_back(c.id); v.expTitulo = "Rodaje"; v.op.edl = v.op.csv = true; v.op.carpeta = "Exportar"; v.exportando = true; }},
-        {"07_montaje", [](Interfaz& v, Motor&) { v.exportando = false; v.pantalla = Interfaz::Montaje; }},
-        {"08_proyectos", [&](Interfaz& v, Motor& m) { v.pantalla = Interfaz::Proyectos; m.pr.claqueta["prod"] = "Productora de prueba"; m.pr.claqueta["dir"] = "Nombre Apellido"; m.pr.claqueta["dit"] = "Nombre Apellido"; if (!logo.empty()) { int w = 0, h = 0; pr.Di(m.PonLogo(logo) && m.Logo(w, h) && w == 600 && h == 300, "el logo se carga de un PNG"); } }},
-        {"09_ajustes", [](Interfaz& v, Motor&) { v.pantalla = Interfaz::Ajustes; v.ajuste = "etiquetas"; }},
-        {"10_grabando", [](Interfaz& v, Motor& m) { v.pantalla = Interfaz::Principal; v.cam = 'A'; m.Graba(true); }},
-        {"11_grabado", [](Interfaz& v, Motor& m) { m.pr.cortoSeg = 0; m.Graba(false); v.foco = "g1"; }},
-        {"12_playback_grabado", [](Interfaz& v, Motor& m) { m.Reproduce(m.pr.clips[0].id); v.sel = {m.pr.clips[0].id}; }},
-        {"13_metadatos", [](Interfaz& v, Motor& m) { m.VuelveADirecto(); v.centro = 2; }},
-        {"14_menu_clip", [](Interfaz& v, Motor&) { v.centro = 0; v.nodo = -1; v.foco = "g1\x1f" "3\x1f" "42"; }, 640, 330, 1},
-        {"15_menu_fuera", [](Interfaz&, Motor&) {}, 640, 780, 0},
-        {"16_desplegable", [](Interfaz&, Motor&) {}, 1430, 172, 0},
-        {"17_desplegable_fuera", [](Interfaz&, Motor&) {}, 640, 780, 0},
-        {"18_tooltip", [](Interfaz&, Motor&) {}, 1320, 118, -1},
-        {"19_menu_grupo", [](Interfaz&, Motor&) {}, 100, 60, 1},
-        {"20_fuera", [](Interfaz&, Motor&) {}, 640, 780, 0},
-        {"21_grupo", [](Interfaz&, Motor&) {}, 120, 359, 0},
+    using V = Interfaz;
+    using M = Motor;
+    static const std::vector<Escena> esc = {
+        {"01_principal", [](V&, M&) {}},
+        {"02_ajustes_color", [](V& v, M& m) { Look l = m.cams[0].look; l.nodos[1].g.exp = .6; l.nodos[1].g.con = 1.15; l.nodos[1].g.temp = .3; m.PonLook(m.cams[0], l); v.sel = {"A012C007", "B008C007", "A012C006"}; v.capa = 0; v.escAbierto = true; }},
+        {"03_sdr_hdr", [](V& v, M& m) { Look l = m.cams[0].look; AnadeNodo(l, Nodo::Hue); v.rama = AnadeSalida(l); m.PonLook(m.cams[0], l); v.nodo = (int)l.nodos.size() - 1; }},
+        {"04_playback", [](V& v, M& m) { m.Reproduce("A012C007"); v.cam = 'A'; v.nodo = -1; Look l = m.LookDe(m.cams[0]); l.nodos[1].g.gain[0] = 1.15; m.PonLook(m.cams[0], l); }},
+        {"05_privado", [](V& v, M& m) { m.VuelveADirecto(); v.cam = 'B'; v.nodo = -1; m.cams[1].privado = true; Look l = m.cams[1].look; PonPipeline(l, Pipe::Log); m.PonLook(m.cams[1], l); },
+         -1, -1, -1, -1, -1, 0, [&](V&, M& m) { pr.Di(!IgualLook(m.cams[1].look, m.cams[1].enviado), "en privado, lo enviado no cambia"); }},
+        {"06_exportar", [](V& v, M& m) { m.perdido.clear(); m.cams[1].privado = false; m.cams[1].enviado = m.cams[1].look; v.sel.clear(); for (const auto& c : m.pr.clips) v.expClips.push_back(c.id); v.expTitulo = "Rodaje"; v.op.edl = v.op.csv = true; v.op.carpeta = "Exportar"; v.exportando = true; }},
+        {"07_scopes", [](V& v, M& m) { v.exportando = false; v.cam = 'A'; for (int i = 0; i < (int)m.cfg.layouts.size(); ++i) if (m.cfg.layouts[i].name == "A y B + scopes") v.layout = i; v.capa = (int)m.cfg.layouts[v.layout].layers.size() - 1; }},
+        {"08_proyectos", [&](V& v, M& m) { v.pantalla = V::Proyectos; m.pr.claqueta["prod"] = "Productora de prueba"; m.pr.claqueta["dir"] = "Nombre Apellido"; m.pr.claqueta["dit"] = "Nombre Apellido"; if (!logo.empty()) { int w = 0, h = 0; pr.Di(m.PonLogo(logo) && m.Logo(w, h) && w == 600 && h == 300, "el logo se carga de un PNG"); } }},
+        {"09_ajustes", [](V& v, M&) { v.pantalla = V::Ajustes; v.ajuste = "etiquetas"; }},
+        {"10_grabando", [](V& v, M& m) { v.pantalla = V::Principal; v.cam = 'A'; v.layout = 0; v.capa = -1; m.Graba(true); }, -1, -1, -1, -1, -1, 1.5},
+        {"11_grabado", [](V& v, M& m) { m.pr.cortoSeg = 0; m.Graba(false); v.foco = "g1"; }},
+        {"12_playback_grabado", [](V& v, M& m) { m.Reproduce(m.pr.clips[0].id); v.sel = {m.pr.clips[0].id}; }},
+        {"13_false_color", [](V& v, M& m) { m.VuelveADirecto(); v.sel.clear(); v.nodo = -1; v.foco = "g1\x1f" "3\x1f" "42"; LayoutConfig l = LayoutsDeFabrica()[0]; l.name = "Prueba"; l.layers[0].fc = "auto"; l.layers[0].cropOn = true; l.layers[0].cropMode = 1; l.layers[0].crop[0] = l.layers[0].crop[1] = .1f; l.layers[0].crop[2] = l.layers[0].crop[3] = .8f; l.layers[0].pins = {.5f, .5f}; m.cfg.layouts.push_back(l); v.layout = (int)m.cfg.layouts.size() - 1; v.capa = 0; }},
+        // tarjetas de mentira: una cámara C por SDI y dos salidas a la vez, de distinto tamaño
+        {"14_sdi", [&](V& v, M& m) {
+             for (int i = 1; i <= 4; ++i) m.AnadeToma(TomaSimulada("sim:" + std::to_string(i), "Tarjeta de prueba SDI " + std::to_string(i)));
+             Camara* c = m.AnadeCamara();
+             pr.Di(c && c->id == 'C' && m.PonEntrada(*c, "sim:1", true), "una tercera cámara entra por una toma SDI");
+             pr.Di(m.QuienUsa("sim:1") != "" && m.Libres(true, "").size() == 3, "la toma en uso no se ofrece a las salidas");
+             LayoutConfig l;
+             l.name = "C limpia";
+             LayerConfig k;
+             k.id = 1; k.input = 2; k.vista = 2;
+             k.cell[0] = k.cell[1] = 0; k.cell[2] = k.cell[3] = 1;
+             l.layers = {k};
+             m.cfg.layouts.push_back(l);
+             l.name = "C reducida";
+             l.layers[0].cell[2] = l.layers[0].cell[3] = .5f;
+             m.cfg.layouts.push_back(l);
+             m.salidas[0].toma = "sim:2"; m.salidas[0].layout = "C limpia"; m.salidas[0].formato = "2160p25"; m.salidas[0].reinicia = true;
+             Salida& s = m.AnadeSalida();
+             s.toma = "sim:3"; s.layout = "C reducida";
+             v.layout = (int)m.cfg.layouts.size() - 1; v.capa = 0; v.cam = 'C';
+         }, -1, -1, -1, -1, -1, 4, [&](V&, M& m) {
+             pr.Di(m.salidas[0].out && m.salidas[1].out, "las dos salidas SDI están en marcha: " + m.salidas[0].modo + " y " + m.salidas[1].modo + (m.salidas[0].error + m.salidas[1].error));
+             const SalidaSimulada a = UltimoCuadro("sim:2"), b = UltimoCuadro("sim:3");
+             pr.Di(a.w == 3840 && b.w == 1920 && a.cuadros > 1 && b.cuadros > 1, "cada una con su tamaño y su ritmo: " + std::to_string(a.cuadros) + " y " + std::to_string(b.cuadros) + " cuadros");
+             int peor = 0, peor2 = 0;
+             auto rampa = [](double p) { const int i = (int)p; const double f = p - i; auto v = [](int q) { return 64 + q * 876 / 1919; }; return (int)std::lround(v(i) * (1 - f) + v(i + 1) * f); };  // la señal ya viene en códigos enteros
+             if (a.w == 3840 && b.w == 1920) {
+                 for (int x = 40; x < 3800; x += 97) peor = std::max(peor, std::abs(Y210(a.datos, a.fila, x, 1000) - rampa(x / 2.0 - .25)));
+                 for (int x = 20; x < 940; x += 37) peor2 = std::max(peor2, std::abs(Y210(b.datos, b.fila, x, 270) - rampa(x * 2 + .5)));
+                 pr.Di(peor <= 1, "la señal limpia ampliada a UHD conserva los niveles: diferencia máxima de " + std::to_string(peor) + " sobre 1023");
+                 pr.Di(peor2 <= 1, "reducida a la mitad, también: " + std::to_string(peor2) + " sobre 1023");
+                 pr.Di(Y210(b.datos, b.fila, 1500, 800) == 64, "fuera de la capa, la salida va en negro");
+             }
+             m.salidas[0].formato = "auto";
+             m.salidas[0].reinicia = true;
+         }},
+        {"15_sin_senal", [](V&, M&) { SenalSimulada(false); }, -1, -1, -1, -1, -1, 3, [&](V&, M& m) {
+             const SalidaSimulada a = UltimoCuadro("sim:3");
+             int mx = 0;
+             if (a.w) for (int x = 0; x < 1920; x += 50) mx = std::max(mx, Y210(a.datos, a.fila, x, 270));
+             pr.Di(a.w && mx <= 64, "al perder la señal, la salida se queda en negro, no con la imagen congelada (luma " + std::to_string(mx) + ")");
+             int w, h;
+             pr.Di(!m.TamanoEntrada(2, w, h), "y la cámara sale sin señal");
+         }},
+        {"16_entrada", [](V& v, M&) { SenalSimulada(true); v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, 1},
+        {"17_montaje_guardado", [](V& v, M& m) { v.entradaDe = 0; }, -1, -1, -1, -1, -1, 0, [&](V&, M& m) {
+             const std::string t = m.TextoMontaje();
+             m.LeeMontaje(t);
+             pr.Di(m.TextoMontaje() == t && m.cams.size() == 3 && m.salidas.size() == 2, "cámaras y salidas se guardan y se recuperan");
+             std::string e;
+             AppConfig c;
+             const std::string f = prueba + "/layouts.ini";
+             SaveConfig(f, m.cfg);
+             pr.Di(LoadConfig(f, c, e) && c.layouts.size() == m.cfg.layouts.size() && c.layouts.back().name == "C reducida" && c.layouts.back().layers[0].vista == 2, "y los layouts, con lo que enseña cada capa");
+             m.QuitaSalida(1);
+             m.QuitaCamara('C');
+             m.salidas[0].toma.clear();
+             m.salidas[0].reinicia = true;
+             m.salidas[0].layout = m.cfg.layouts[0].name;
+         }},
+        {"privado_1", [](V& v, M& m) { m.aviso.clear(); v.layout = 0; v.capa = -1; v.cam = 'A'; v.nodo = -1; }, 1727, 120, 0, -1, -1, 0, [&](V&, M& m) {
+             pr.Di(m.cams[0].privado, "el botón «Privado» lo activa");
+             Look l = m.cams[0].look; l.nodos[1].g.exp = -.5; m.PonLook(m.cams[0], l);
+         }},
+        {"privado_2", [](V&, M&) {}, 1650, 120, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.cams[0].privado && m.cams[0].enviado.nodos[1].g.exp == -.5, "al volver a pulsarlo se desactiva y se envía lo cambiado"); m.aviso.clear(); }},
+        {"ancho", [](V&, M&) {}, 449, 98, 0, 509, 98, 0, [&](V& v, M&) { pr.Di(v.anchos["clip"] > 125 && v.ordenCol.empty(), "las columnas se ensanchan arrastrando su borde: " + N(v.anchos["clip"]) + " puntos"); }},
+        {"ordena_1", [](V&, M&) {}, 535, 98, 0, -1, -1, 0, [&](V& v, M&) { pr.Di(v.ordenCol == "sc" && !v.ordenAsc, "un clic en la cabecera ordena de mayor a menor"); }},
+        {"ordena_2", [](V&, M&) {}, 537, 98, 0, -1, -1, 0, [&](V& v, M&) { pr.Di(v.ordenCol == "sc" && v.ordenAsc, "otro clic, de menor a mayor"); v.ordenCol.clear(); }},
+        {"mueve_capa", [](V&, M&) {}, 650, 770, 0, 720, 790, 0, [&](V& v, M& m) {
+             const auto& l = m.cfg.layouts[0];
+             pr.Di(v.capa >= 0 && !l.autoLayout && l.layers[v.capa].cell[0] > .05f, "una capa se coge y se mueve con el ratón");
+             m.cfg.layouts[0] = LayoutsDeFabrica()[0]; v.capa = -1;
+         }},
+        {"18_menu_clip", [](V& v, M&) { v.layout = 0; v.cam = 'A'; v.nodo = -1; }, 640, 200, 1},
+        {"19_menu_fuera", [](V&, M&) {}, 1400, 66, 0},
+        {"20_ordenar", [](V& v, M&) { v.ordenCol = "clip"; }},
+        {"21_columnas", [](V& v, M&) { v.ordenCol.clear(); }, 1490, 62, 0},
+        {"22_columnas_fuera", [](V&, M&) {}, 700, 62, 0},
+        {"23_desplegable", [](V&, M&) {}, 1700, 205, 0},
+        {"24_desplegable_fuera", [](V&, M&) {}, 700, 62, 0},
+        {"25_menu_archivo", [](V&, M&) {}, 36, 21, 0},
+        {"26_menu_archivo_fuera", [](V&, M&) {}, 700, 62, 0},
     };
-    const int nEsc = (int)(sizeof(esc) / sizeof(esc[0]));
+    const int nEsc = (int)esc.size();
     int escena = -1, cuadro = 0;
-    std::mutex gpu;
-    if (test) plat::SetWindowSize(1600, 960);
+    auto tEsc = std::chrono::steady_clock::now();
+    if (test) plat::SetWindowSize(1920, 1080);
     const auto t0 = std::chrono::steady_clock::now();
     long cuadros = 0;
-    while (plat::PumpEvents()) {
+    while (plat::PumpEvents() && !ventana.salir) {
         const float d = plat::TakeDpiChange();
         if (d > 0) { ui::S = d; ui::Estilo(); }
         std::vector<std::string> sueltos;
@@ -271,38 +378,33 @@ int ProjectXMain(int argc, char** argv) {
         std::string foto;
         if (test) {
             if (cuadro == 0) {
-                if (++escena >= nEsc) break;
+                do ++escena; while (escena < nEsc && !solo.empty() && solo.find("," + std::string(esc[escena].nombre) + ",") == std::string::npos);
+                if (escena >= nEsc) break;
+                tEsc = std::chrono::steady_clock::now();
                 esc[escena].pon(ventana, motor);
             }
-            // Unos cuadros para que todo se coloque; la grabación necesita que pase el tiempo
-            const int espera = std::string(esc[escena].nombre) == "10_grabando" ? 45 : 12;
+            // Unos cuadros para que todo se coloque; la grabación y las salidas necesitan que pase el tiempo
             const Escena& es = esc[escena];
             if (es.x >= 0) {
                 if (cuadro == 1) io.AddMousePosEvent(es.x * ui::S, es.y * ui::S);
                 if (cuadro == 3 && es.boton >= 0) io.AddMouseButtonEvent(es.boton, true);
-                if (cuadro == 5 && es.boton >= 0) io.AddMouseButtonEvent(es.boton, false);
+                if (cuadro == 4 && es.x2 >= 0) io.AddMousePosEvent((es.x + es.x2) / 2 * ui::S, (es.y + es.y2) / 2 * ui::S);
+                if (cuadro == 5 && es.x2 >= 0) io.AddMousePosEvent(es.x2 * ui::S, es.y2 * ui::S);
+                if (cuadro == 7 && es.boton >= 0) io.AddMouseButtonEvent(es.boton, false);
                 if (es.boton < 0) std::this_thread::sleep_for(std::chrono::milliseconds(80));
             }
-            if (++cuadro >= espera) { foto = prueba + "/" + esc[escena].nombre + ".ppm"; cuadro = 0; }
-            if (escena == 9) std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            if (++cuadro >= 14 && std::chrono::duration<double>(std::chrono::steady_clock::now() - tEsc).count() >= es.segundos) { foto = prueba + "/" + es.nombre + ".ppm"; cuadro = 0; }
         }
         motor.Cuadro();
-        for (int i = 0; i < plat::kExtWindows; ++i) {
-            const bool quiere = i < (int)motor.monitores.size() && ventana.monitorAbierto[i];
-            static bool abierta[plat::kExtWindows] = {};
-            if (quiere && !abierta[i]) abierta[i] = plat::ExtWindowOpen(i, ("Monitor " + std::to_string(i + 1)).c_str());
-            else if (!quiere && abierta[i]) { plat::ExtWindowClose(i); abierta[i] = false; }
-            else if (abierta[i] && !plat::ExtWindowIsOpen(i)) abierta[i] = ventana.monitorAbierto[i] = false;  // cerrada con su botón
-            int w = 0, h = 0;
-            if (abierta[i]) plat::ExtWindowSize(i, w, h);
-            if (w > 0 && h > 0) { motor.DibujaMonitor(i, w, h); plat::ExtWindowPresent(i, comp->ViewNativeTexture(), w, h); }
-        }
-        plat::BeginFrame(gpu);
+        motor.Ventanas();
+        plat::BeginFrame(motor.gpu);
         ImGui::NewFrame();
         if (plat::TakeDroppedFiles(sueltos, x, y)) ventana.Suelta(sueltos, x, y);
         ventana.Dibuja();
         ImGui::Render();
-        plat::EndFrame(gpu, foto);
+        plat::EndFrame(motor.gpu, foto);
+        motor.FinCuadro();
+        if (!foto.empty() && esc[escena].mira) esc[escena].mira(ventana, motor);
         ++cuadros;
     }
     int cod = 0;
@@ -313,19 +415,19 @@ int ProjectXMain(int argc, char** argv) {
         pr.Di(motor.hayImagen && motor.error.empty(), "la imagen pasa por la cadena de color" + (motor.error.empty() ? std::string() : ": " + motor.error));
         pr.Di(motor.pr.clips.size() == 14, "la grabación simulada crea un clip por cámara");
         pr.Di(motor.pr.clips[0].D("dir") == "Nombre Apellido" && motor.pr.clips[1].D("prod") == "Productora de prueba", "los clips nuevos heredan la ficha del rodaje");
+        pr.Di(AjaRegistryTest(), "el registro de canales de AJA no toca los de otros programas");
         if (!video.empty()) {
             const Clip& c = motor.pr.clips[0];
             pr.Di(!c.archivo.empty() && c.out > c.in, "el clip grabado del archivo tiene su tramo: " + N(c.in) + " a " + N(c.out) + " s, TC " + c.D("tc") + " a " + c.D("tco"));
             const CaptureStatus s = motor.cams[0].vivo.cap ? motor.cams[0].vivo.cap->GetStatus() : CaptureStatus();
             pr.Di(s.signal && s.frames > 5, "el archivo hace de cámara: " + s.modeName + ", " + s.note + ", TC " + s.timecode);
         }
-        motor.DibujaMonitor(0, 1280, 720);
-        pr.Di(comp->ViewNativeTexture() != nullptr, "el monitor A | B se dibuja");
         const double seg = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         fprintf(pr.f, "      %ld cuadros en %.1f s\n\n%s\n", cuadros, seg, pr.mal ? "HAY FALLOS" : "TODO BIEN");
         fclose(pr.f);
         cod = pr.mal ? 1 : 0;
     }
+    if (!test) motor.GuardaMontaje();
     if (!test) motor.GuardaFicha();
     motor.Cierra();
     plat::DestroyMainWindow();

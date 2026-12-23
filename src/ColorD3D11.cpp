@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstring>
 #include <map>
+#include <set>
+#include <mutex>
 
 #include "ColorGpu.h"
 #include "nucleo/Lut.h"
@@ -81,6 +83,7 @@ public:
         for (auto& t : trans_) { Suelta(t.second.ps); for (auto*& s : t.second.srv) Suelta(s); }
         for (auto& l : luts_) Suelta(l.second.srv);
         for (auto& d : dest_) d.second.Fuera();
+        for (auto& v : viejas_) Suelta(v.first);
         tmp_[0].Fuera(); tmp_[1].Fuera();
         Suelta(vs_); Suelta(psCdl_); Suelta(psCopia_); Suelta(psLut_); Suelta(cb_); Suelta(lin_); Suelta(pto_); Suelta(rs_);
     }
@@ -115,6 +118,12 @@ public:
         return true;
     }
     bool Prepara(const std::string& id, std::string& err) override { return Pide(id, err) != nullptr; }
+    bool Lista(const std::string& id) override { std::lock_guard<std::mutex> l(mTrans_); return trans_.count(id) || malas_.count(id); }
+    void Recicla() override {
+        for (auto i = viejas_.begin(); i != viejas_.end();)
+            if (--i->second <= 0) { Suelta(i->first); i = viejas_.erase(i); }
+            else ++i;
+    }
 
     int CreaLut(const Lut3D& l, std::string& err) override {
         const int n = l.size;
@@ -263,13 +272,17 @@ public:
     }
     void Libera(int d) override {
         auto i = dest_.find(d);
-        if (i != dest_.end()) { i->second.Fuera(); dest_.erase(i); }
+        if (i != dest_.end()) { Aparta(i->second); dest_.erase(i); }
     }
     bool Hay(int d) const override { auto i = dest_.find(d); return i != dest_.end() && i->second.srv; }
     void* Textura(int d) const override { auto i = dest_.find(d); return i == dest_.end() ? nullptr : i->second.srv; }
     void* Nativa(int d) const override { auto i = dest_.find(d); return i == dest_.end() ? nullptr : i->second.t; }
 
 private:
+    void Aparta(Tex& t) {  // la interfaz puede estar dibujándola: se suelta unos cuadros después
+        if (t.srv) { viejas_.push_back({t.srv, 3}); t.srv = nullptr; }
+        t.Fuera();
+    }
     static float Medio(uint16_t v) {
         const uint32_t s = (uint32_t)(v >> 15) << 31, e = (v >> 10) & 31, m = v & 1023;
         if (e == 0) { const float f = m / 16777216.0f; return s ? -f : f; }
@@ -299,7 +312,7 @@ private:
     }
     bool Asegura(Tex& t, int w, int h, DXGI_FORMAT f) {
         if (t.t && t.w == w && t.h == h) return true;
-        t.Fuera();
+        Aparta(t);
         D3D11_TEXTURE2D_DESC d = {};
         d.Width = w; d.Height = h; d.MipLevels = d.ArraySize = 1;
         d.Format = f; d.SampleDesc.Count = 1;
@@ -311,8 +324,11 @@ private:
         return t.rtv && t.srv;
     }
     const Trans* Pide(const std::string& id, std::string& err) {
-        auto i = trans_.find(id);
-        if (i != trans_.end()) return &i->second;
+        {
+            std::lock_guard<std::mutex> l(mTrans_);
+            auto i = trans_.find(id);
+            if (i != trans_.end()) return &i->second;
+        }
         std::string s = paq_->Texto(id + "/hlsl");
         if (s.empty()) { err = "no existe la transformación " + id; return nullptr; }
         Trans t;
@@ -348,7 +364,10 @@ private:
         s = "Texture2D<float4> gSrc : register(t0);\n" + s +
             "\nfloat4 PSMain(float4 pos : SV_Position) : SV_Target { return float4(PxColor(float4(gSrc.Load(int3(pos.xy, 0)).rgb, 1)).rgb, 1); }\n";
         t.ps = Ps(s, "PSMain", err);
-        if (!t.ps) { for (auto*& v : t.srv) Suelta(v); return nullptr; }
+        std::lock_guard<std::mutex> l(mTrans_);
+        if (!t.ps) { for (auto*& v : t.srv) Suelta(v); malas_.insert(id); return nullptr; }
+        auto i = trans_.find(id);
+        if (i != trans_.end()) { Suelta(t.ps); for (auto*& v : t.srv) Suelta(v); return &i->second; }  // la preparó otro hilo a la vez
         return &(trans_[id] = t);
     }
 
@@ -360,7 +379,10 @@ private:
     ID3D11Buffer* cb_ = nullptr;
     ID3D11SamplerState *lin_ = nullptr, *pto_ = nullptr;
     ID3D11RasterizerState* rs_ = nullptr;
+    std::mutex mTrans_;
     std::map<std::string, Trans> trans_;
+    std::set<std::string> malas_;
+    std::vector<std::pair<ID3D11ShaderResourceView*, int>> viejas_;
     std::map<int, LutT> luts_;
     int sig_ = 0;
     std::map<int, Tex> dest_;

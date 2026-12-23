@@ -411,17 +411,18 @@ float3 Sharpened(int2 p) {
 }
 
 static const float3 kLuma = float3(0.2126, 0.7152, 0.0722);
+static const float3 kLuma2020 = float3(0.2627, 0.6780, 0.0593);  // HDR en Rec 2020: el monitor espera su propia matriz
 
 float4 PSEncode(float4 pos : SV_Position) : SV_Target {
     int2 p = int2(pos.xy);
     int2 p0 = int2(p.x * 2, p.y);
     float3 c0 = Sharpened(p0);
     float3 c1 = Sharpened(p0 + int2(1, 0));
-    float y0 = dot(c0, kLuma), y1 = dot(c1, kLuma);
+    float y0 = dot(c0, (gPad2 > 0.5 ? kLuma2020 : kLuma)), y1 = dot(c1, (gPad2 > 0.5 ? kLuma2020 : kLuma));
     float3 a = 0.5 * (c0 + c1);
-    float ya = dot(a, kLuma);
-    float cb = (a.b - ya) / 1.8556;
-    float cr = (a.r - ya) / 1.5748;
+    float ya = dot(a, (gPad2 > 0.5 ? kLuma2020 : kLuma));
+    float cb = (a.b - ya) / (gPad2 > 0.5 ? 1.8814 : 1.8556);
+    float cr = (a.r - ya) / (gPad2 > 0.5 ? 1.4746 : 1.5748);
     // códigos 0 y 255 están reservados en SDI: se limita a 1..254
     float Y0 = clamp(16.0 + 219.0 * y0, 1.0, 254.0) / 255.0;
     float Y1 = clamp(16.0 + 219.0 * y1, 1.0, 254.0) / 255.0;
@@ -438,14 +439,14 @@ float4 PSEncodeV210(float4 pos : SV_Position) : SV_Target {
     float3 c[6];
     [unroll] for (int k = 0; k < 6; ++k) {
         c[k] = Sharpened(int2(min(x0 + k, gOutSize.x - 1), y));
-        Yc[k] = clamp(64.0 + 876.0 * dot(c[k], kLuma), 4.0, 1019.0);
+        Yc[k] = clamp(64.0 + 876.0 * dot(c[k], (gPad2 > 0.5 ? kLuma2020 : kLuma)), 4.0, 1019.0);
     }
     float Cb[3], Cr[3];
     [unroll] for (int j = 0; j < 3; ++j) {
         float3 a = 0.5 * (c[2 * j] + c[2 * j + 1]);
-        float ya = dot(a, kLuma);
-        Cb[j] = clamp(512.0 + 896.0 * (a.b - ya) / 1.8556, 4.0, 1019.0);
-        Cr[j] = clamp(512.0 + 896.0 * (a.r - ya) / 1.5748, 4.0, 1019.0);
+        float ya = dot(a, (gPad2 > 0.5 ? kLuma2020 : kLuma));
+        Cb[j] = clamp(512.0 + 896.0 * (a.b - ya) / (gPad2 > 0.5 ? 1.8814 : 1.8556), 4.0, 1019.0);
+        Cr[j] = clamp(512.0 + 896.0 * (a.r - ya) / (gPad2 > 0.5 ? 1.4746 : 1.5748), 4.0, 1019.0);
     }
     float3 v;
     if (w == 0) v = float3(Cb[0], Yc[0], Cr[0]);

@@ -4,8 +4,11 @@ Copiadas de https://github.com/Pepillow/Rotato en el commit `7b9be78`. Desde ent
 
 | Piezas | Cambios respecto a Rotato |
 | --- | --- |
-| `Compositor*` | `SetExternalInput`: usa como entrada una imagen ya hecha en la GPU |
+| `Compositor*`, `Shaders*` | `SetExternalInput`: usa como entrada una imagen ya hecha en la GPU. Varias salidas a la vez, cada una con su tamaño (`SelectOutput`, `DropOutput`), y matriz de Rec 2020 para una ODT en ese espacio |
+| `DeckLinkIO`, `DeckLinkCompat`, `LevelTracker` | Ninguno |
+| `AjaIO` | Firma y registro de canales propios, para no liberar nunca los de Rotato |
+| `Config` | `vista` en cada capa: con look, sin CDL o limpia |
 | `FileInput`, `FileDecoder*` | Reproduce solo un tramo (`SetRange`) y lee el timecode de inicio del archivo (de momento, solo en Windows) |
-| `Shaders*`, `Lut`, `Scopes`, `FalseColor`, `Config`, `Levels`, `VideoIO` | Ninguno |
+| `Lut`, `Scopes`, `FalseColor`, `Levels`, `VideoIO` | Ninguno |
 
-`../PlatformWin.cpp` y `../PlatformMac.mm` también salen de Rotato, con nombre, carpeta de ajustes y clases de ventana propios. Aún no están traídas `DeckLinkIO` ni `AjaIO`: llegarán con el SDI. El registro de canales de AJA tendrá que ser propio, para no liberar los de Rotato.
+`../PlatformWin.cpp` y `../PlatformMac.mm` también salen de Rotato, con nombre, carpeta de ajustes y clases de ventana propios. El vigilante que deja las tarjetas AJA en negro si el programa muere también viene de allí. `../Layouts.cpp` (capas, scopes, false color y leyendas) y `../InterfazLayouts.cpp` (editor de capas, recorte y reescalado) están reescritos a partir de su `App.cpp`.

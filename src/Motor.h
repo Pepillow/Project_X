@@ -1,71 +1,118 @@
-// Cámaras, playback, grabación simulada y cadena de color. Sin tarjeta: la señal de cada cámara es la carta de prueba o un
-// archivo de vídeo que hace de SDI. Aquí entrará la tarjeta más adelante, con las mismas interfaces (VideoIO.h).
+// Cámaras, playback, grabación simulada, cadena de color y salidas. La señal de cada cámara llega de una toma de la tarjeta, de un
+// archivo de vídeo que hace de SDI o de la carta de prueba. Las salidas SDI dibujan en su propio hilo, a partir de una foto
+// (struct Foto) de lo que hay que enseñar: así siguen aunque la interfaz esté ocupada.
 #pragma once
+#include <atomic>
 #include <chrono>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "ColorGpu.h"
+#include "Layouts.h"
 #include "Modelo.h"
 #include "nucleo/Compositor.h"
 #include "nucleo/FileInput.h"
 #include "nucleo/Lut.h"
+#include "nucleo/VideoIO.h"
 
-struct Senal {  // una señal abierta: la carta o un archivo
-    std::string ruta;               // "" = carta de prueba
+constexpr int kMaxCams = 8;
+
+struct Toma {  // una toma física de la tarjeta (o dos, según el equipo)
+    std::unique_ptr<IConnector> con;
+    std::string id;
+    DeviceInfo info;
+};
+
+struct Senal {  // una señal abierta: la carta, un archivo o una toma
+    std::string ruta;               // "" = carta de prueba; si no, el archivo o el id de la toma
+    bool sdi = false;
     ICapture* cap = nullptr;
     IFilePlayer* rep = nullptr;
-    uint64_t seq = 0;
     std::string error;
+    double reintento = 0, tCuadro = 0, sinSenal = 0, reabierta = 0;  // vigilancia de la captura
+    uint64_t llamadas = 0;
     bool Abre(const std::string& r);
+    bool AbreToma(Toma& t, int n);
     void Cierra();
+    bool Hay() const;               // llega imagen ahora
     std::string Tc(int& fps) const;
 };
 
 struct Camara {
     char id = 'A';
-    std::string modelo = "ALEXA 35", curva = "LogC4 · AWG4", ei = "800", formato = "Auto";
-    int toma = 0;                   // conector elegido en Montaje (de mentira, sin tarjeta)
+    std::string modelo = "ALEXA 35", curva = "LogC4 · AWG4", ei = "800";
     Senal vivo, clip;
     Look look, enviado;             // el look del directo y el último enviado (modo privado)
     bool privado = false;
     int vista = 0;                  // 0 con look, 1 sin CDL, 2 limpio
     std::string play;               // clip en playback, "" = directo
-    std::string caja = "cb", ip = "172.16.10.2", manda = "Programa", entra = "Legal", sale = "Legal", recibe = "SDR";
-    bool dosCajas = false;
+    std::string caja = "no", ip = "172.16.10.2", manda = "Programa", entra = "Legal", sale = "Legal", recibe = "SDR";
     // grabación en curso
     std::string tcIni;
     double posIni = 0;
+    // para la interfaz, después de Cuadro: la imagen del directo con su look (nullptr sin señal)
+    void* tex = nullptr;
+    int w = 0, h = 0;
+    int N() const { return id - 'A'; }
+    InputConfig Entrada() const;    // curva, EI y rango, para medir la señal
 };
-struct Monitor { std::string layout = "A | B", rango = "SDR"; int toma = 2; };
+
+struct Salida {  // un monitor: por una toma de la tarjeta o en una ventana
+    std::string nombre = "Monitor 1", toma, layout = "A | B", rango = "SDR", formato = "auto";
+    bool abierta = false;           // la ventana (si no va por una toma)
+    // en marcha
+    int uid = 0, ventana = -1;
+    IPlayout* out = nullptr;
+    std::string modo, error, nota;
+    int w = 1920, h = 1080, cola = 2;
+    bool reinicia = true;
+    double t0 = 0, cambio = 0;
+    uint64_t base = ~0ull;
+    std::vector<double> tarde;
+};
 
 const std::vector<std::pair<std::string, std::vector<std::string>>>& Modelos();
 std::string IdtDe(const Camara& c);
 
 class Motor {
 public:
+    ~Motor();
     bool Init(Compositor& comp, ColorGpu& color, std::string& err);
     void Cierra();
     void Cuadro();                                   // una vez por cuadro de la interfaz, antes de dibujar
-    void DibujaMonitor(int i, int w, int h);         // en Compositor::ViewNativeTexture
+    void FinCuadro();                                // después de presentar la interfaz
+    void Ventanas();                                 // las salidas que van en una ventana
+
+    std::mutex gpu;                                  // el contexto de la GPU: lo comparten la interfaz y los hilos de salida
+    bool prueba = false;                             // autoprueba: los shaders se preparan sin esperar a otro hilo
 
     Proyecto pr;
     std::vector<Camara> cams;
-    std::vector<Monitor> monitores = {Monitor()};
+    std::vector<Salida> salidas;
+    std::vector<Toma> tomas;
+    std::string driverBmd, driverAja;
+    AppConfig cfg;                                   // layouts, presets de escalado y escalas de false color
+    std::string soloLayout;                          // una capa a toda la salida
+    int soloId = 0;
     std::map<std::string, Look> borrador, perdido;   // looks de playback sin guardar, y los que se dejaron sin guardar
     Look portapapeles;
     bool hayPortapapeles = false;
 
-    Camara& Cam(char id) { return cams[id == 'B' ? 1 : 0]; }
-    // El look que se está tocando: el del directo o el del clip en playback (con lo no guardado)
-    Look LookDe(const Camara& c) const;
+    Camara* Busca(char id);
+    Camara& Cam(char id);                            // la primera si no existe
+    Camara* AnadeCamara();
+    void QuitaCamara(char id);
+    Look LookDe(const Camara& c) const;              // el que se está tocando: el del directo o el del clip en playback
     void PonLook(Camara& c, const Look& l);          // directo: al momento; playback: queda sin guardar
     void PonLookClip(const std::string& clip, const Look& l);
     void Reproduce(const std::string& clip, const std::map<std::string, Look>* conBorrador = nullptr);
     void VuelveADirecto();
-    bool EnPlayback() const { return !cams[0].play.empty() || !cams[1].play.empty(); }
+    bool EnPlayback() const;
     void Pausa(bool si);
     bool pausado = false;
     double Progreso() const;                         // 0..1 del clip en playback
@@ -74,9 +121,23 @@ public:
     std::string aviso;                               // para la interfaz
     std::string error;
 
-    void* Textura(const Camara& c, const std::string& salida) const;  // imagen ya con el look, para la interfaz
-    void Tamano(const Camara& c, int& w, int& h) const;
-    void* TexturaVivo(const Camara& c, int& w, int& h) const;         // el directo, aunque la cámara esté en playback
+    // tomas y salidas
+    void BuscaTarjetas();
+    void AnadeToma(std::unique_ptr<IConnector> c);
+    Toma* BuscaToma(const std::string& id);
+    std::string QuienUsa(const std::string& toma) const;  // "" si está libre
+    std::vector<std::pair<std::string, std::string>> Libres(bool salida, const std::string& propia) const;  // id y nombre
+    bool PonEntrada(Camara& c, const std::string& ruta, bool sdi);
+    Salida& AnadeSalida();
+    void QuitaSalida(int i);
+    void TamanoLayout(const std::string& layout, int& w, int& h) const;  // al que sale, para calcular el escalado
+    LayoutConfig* Layout(const std::string& nombre);
+    void* Editor(const std::string& layout, int& w, int& h);  // la composición, para la interfaz
+    bool TamanoEntrada(int n, int& w, int& h);       // de la imagen de una cámara, 0 sin señal
+    bool Muestra(int n, float u, float v, float rgb[3], float& y, bool& full);  // códigos de 10 bits de un punto de la señal
+    std::string NotaFc(const LayerConfig& l);
+    bool preparando = false;                         // hay una transformación compilándose
+
     void* Miniatura(const Clip& c) const;
     const std::vector<std::string>& Luts() const { return listaLut_; }
     bool CargaCube(const std::string& ruta, std::string& nombre, std::string& err);
@@ -84,30 +145,80 @@ public:
     bool hayImagen = false;
     void CargaFicha();                               // la ficha del rodaje se guarda entre sesiones
     void GuardaFicha();
+    void CargaMontaje();                             // cámaras, salidas y layouts, también
+    void GuardaMontaje();
+    std::string TextoMontaje() const;
+    void LeeMontaje(const std::string& t);
     bool PonLogo(const std::string& ruta);           // "" lo quita
     void* Logo(int& w, int& h) const;
 
     static std::vector<uint8_t> Carta(int w, int h, int variante, int& rowBytes);  // r210, LogC4, niveles de vídeo
 
 private:
-    int SlotCrudo(const Camara& c) const { return (c.id == 'B' ? 1 : 0) + (c.play.empty() ? 0 : 2); }
-    static int Destino(const Camara& c, int k) { return 10 + (c.id == 'B' ? 4 : 0) + k; }
-    static int SlotLook(const Camara& c, int k) { return 4 + (c.id == 'B' ? 4 : 0) + k; }
-    void Lee(Senal& s, int slot, int variante);
-    int SalidaPara(const Look& l, const std::string& rango) const;
-    void Mini(Clip& c);
+    struct FotoCam {
+        int n = 0, vista = 0;
+        bool play = false, full = false;
+        ICapture* cap[2] = {};                       // directo y clip
+        bool carta[2] = {};
+        InputConfig in;
+        std::vector<std::string> rangos;             // "SDR...", "HDR..." de cada salida del look
+        std::vector<bool> rec2020;
+        std::vector<std::vector<PasoColor>> pasos[2];  // [con look, sin CDL][salida]
+        std::vector<PasoColor> pasosVivo;
+        std::vector<std::string> clave[2];
+        std::string claveVivo;
+    };
+    struct FotoSalida { std::string layout, rango; double fps = 25; };
+    struct Foto {  // lo que hace falta para dibujar, sin tocar nada de la interfaz
+        std::vector<FotoCam> cams;
+        AppConfig cfg;
+        std::map<int, FotoSalida> salidas;
+        std::string soloLayout;
+        int soloId = 0;
+        ~Foto();
+    };
+    std::shared_ptr<const Foto> LaFoto();
+    void Publica();
+    bool Preparados(const std::vector<PasoColor>& p);
+    void Recibe(const Foto& f);                                                    // imágenes nuevas (con 'gpu')
+    int Imagen(const Foto& f, int n, int vista, const std::string& rango, bool vivo, bool cruda, bool* r2020 = nullptr);  // su ranura (con 'gpu')
+    std::vector<LayerDraw> Capas(const Foto& f, const std::string& layout, const std::string& rango, int w, int h, bool hd, bool& r2020);
+    void DibujaSalida(int uid, uint8_t* dst, int fila);
+    void Vigila();
+    void Arranca(Salida& s);
+    void Para(Salida& s);
+    std::string ModoAuto() const;
+    void Latencia(Salida& s);
+    double Ahora() const;
+    bool Mini(Clip& c);
+
     Compositor* comp_ = nullptr;
     ColorGpu* color_ = nullptr;
+    std::unique_ptr<PintorCapas> pintor_;
     std::vector<uint8_t> carta_[2];
     int cartaFila_ = 0, logoW_ = 0, logoH_ = 0;
-    std::string fichaGuardada_;
+    std::string fichaGuardada_, montajeGuardado_;
+    double tMontaje_ = 0, tInfo_ = -10;
+    std::mutex mFoto_;
+    std::shared_ptr<const Foto> foto_;
+    std::atomic<bool> scopesLo_{false};
+    // con 'gpu'
     std::map<int, std::string> hecho_;               // destino -> qué se calculó (para no repetirlo)
-    std::map<int, unsigned> version_;                // slot -> imágenes recibidas
+    std::map<int, unsigned> version_;                // ranura -> imágenes recibidas
+    std::map<int, uint64_t> seq_;
+    std::map<int, const void*> origen_;              // qué señal hay en cada ranura
+    std::map<int, double> ema_;                      // lo que tarda en dibujarse cada salida
+    std::vector<void*> prestadas_;                   // texturas que está usando la interfaz
+    std::string errorGpu_;
+    // transformaciones que se compilan aparte
+    std::mutex mPide_;
+    std::set<std::string> pidiendo_;
+    std::vector<std::thread> hilos_;
     std::map<std::string, std::string> rutaLut_;
     std::map<std::string, int> idLut_;
     std::vector<std::string> listaLut_;
     std::map<std::string, std::string> hechoMini_;
     std::map<std::string, int> destMini_;
-    int sigMini_ = 0;
-    std::chrono::steady_clock::time_point t0_, tCarta_;
+    int sigMini_ = 0, sigUid_ = 1;
+    std::chrono::steady_clock::time_point t0_, t00_ = std::chrono::steady_clock::now();
 };

@@ -241,6 +241,18 @@ std::string AnadeSalida(Look& l) {
     return id;
 }
 
+bool IgualLook(const Look& a, const Look& b) {
+    if (a.p != b.p || a.salidas != b.salidas || a.nodos.size() != b.nodos.size()) return false;
+    for (size_t i = 0; i < a.nodos.size(); ++i) {
+        const NodoColor &x = a.nodos[i], &y = b.nodos[i];
+        const Mandos &g = x.g, &h = y.g;
+        if (x.t != y.t || x.salida != y.salida || x.c != y.c || (x.t != Nodo::Cdl && x.nombre != y.nombre)) return false;
+        if (g.exp != h.exp || g.con != h.con || g.temp != h.temp || g.tinte != h.tinte || g.sat != h.sat) return false;
+        for (int k = 0; k < 3; ++k) if (g.gain[k] != h.gain[k] || g.lift[k] != h.lift[k] || g.gamma[k] != h.gamma[k]) return false;
+    }
+    return true;
+}
+
 void QuitaSalida(Look& l, const std::string& sal) {
     if (l.salidas.size() < 2) return;
     l.salidas.erase(std::remove(l.salidas.begin(), l.salidas.end(), sal), l.salidas.end());
@@ -276,6 +288,14 @@ const std::vector<Campo> kCampos = {{"th", "Thumbnail", false}, {"ban", "Bandera
     {"ope", "Operador", true}, {"foq", "Foquista", true}, {"aux", "Auxiliar de cámara", true}, {"maq", "Maquinista", true}, {"son", "Sonido", true},
     {"scr", "Script", true}, {"dm", "Data manager", true}, {"col", "Colorista", true}};
 const std::vector<std::string> kPuestos = {"dir", "ayd", "pror", "dop", "ope", "foq", "aux", "maq", "dit", "dm", "son", "scr", "col"};
+
+const std::vector<std::pair<std::string, unsigned>> kColoresDaVinci = {{"Red", 0xd8433c}, {"Orange", 0xe8752a}, {"Apricot", 0xf2a65a}, {"Yellow", 0xe0b93a}, {"Lime", 0x9cc13c},
+    {"Olive", 0x6f8a2e}, {"Green", 0x4a9a4f}, {"Teal", 0x2f9c95}, {"Navy", 0x2f5f9c}, {"Blue", 0x5b8fd0}, {"Purple", 0x9b6fc0}, {"Violet", 0xc065a8}, {"Pink", 0xe58fb0},
+    {"Tan", 0xc2b08a}, {"Beige", 0xc4a27c}, {"Brown", 0x93622f}, {"Chocolate", 0x7a5a44}};
+unsigned ColorDaVinci(const std::string& n) {
+    for (const auto& c : kColoresDaVinci) if (c.first == n) return c.second;
+    return 0x7d848a;
+}
 
 const Campo* BuscaCampo(const std::string& id) {
     for (const auto& c : kCampos)
@@ -503,8 +523,9 @@ Proyecto ProyectoDePrueba() {
     l3.nodos[2].c["hs"] = {0.3, 0, 0, 0, -0.4, 0};
     Proyecto p;
     p.nombre = "Rodaje de prueba";
-    p.etiquetas = {{0xe5534b, "Clip falso", "Chocolate"}, {0xe8913a, "Revisar", "Orange"}, {0xe6c84a, "Referencia", "Yellow"},
-                   {0x57b868, "Toma buena", "Green"}, {0x5b9be6, "Look base", "Blue"}, {0xa478e0, "VFX", "Purple"}, {0x9aa0a6, "Claqueta", "Beige"}};
+    p.etiquetas = {{0, "Clip falso", "Red"}, {0, "Revisar", "Orange"}, {0, "Referencia", "Yellow"},
+                   {0, "Toma buena", "Green"}, {0, "Look base", "Blue"}, {0, "VFX", "Purple"}, {0, "Claqueta", "Beige"}};
+    for (auto& e : p.etiquetas) e.color = ColorDaVinci(e.davinci);
     struct F { const char *d, *sc, *sh, *tk, *clip, *tc, *lens, *filt; const Look* l; };
     const F f[] = {{"3", "42", "7", "3", "A012C007", "10:58:52:09", "32 mm", "ND 0.6", &l1}, {"3", "42", "7", "3", "B008C007", "10:58:52:11", "75 mm", "", &l1},
                    {"3", "42", "7", "2", "A012C006", "10:55:32:08", "32 mm", "ND 0.6", &l1}, {"3", "42", "7", "2", "B008C006", "10:55:32:10", "75 mm", "", &l1},
@@ -538,7 +559,7 @@ Proyecto ProyectoDePrueba() {
     l5.nodos[1].g = Mandos();
     p.looks = {l1, l2, l3, l4, l5};
     p.grupos = {{"g1", "Rodaje", {"d", "sc", "sh", "tk", "cam"}, {}}, {"g2", "Por look", {"look", "d", "sc"}, {}}, {"g3", "Por cámara", {"cam", "d"}, {}}};
-    p.vistas = {{"Rodaje", {"th", "ban", "et", "sc", "sh", "tk", "cam", "clip", "tc", "tco", "lens", "filt", "lut", "odt", "look", "com"}},
+    p.vistas = {{"Rodaje", {"th", "clip", "sc", "sh", "tk", "val", "et", "ban", "tc", "tco", "lens", "filt", "lut", "odt", "look", "com"}},
                 {"Cámara", {"th", "cam", "clip", "reel", "tc", "tco", "dur", "ei", "wb", "tint", "obt", "fps", "nd", "lens", "stop", "foco"}},
                 {"Color", {"th", "et", "sc", "sh", "tk", "clip", "ei", "wb", "lut", "odt", "look", "com"}}};
     p.claqueta = {{"d", "3"}, {"sc", "42"}, {"sh", "7"}, {"tk", "4"}, {"loc", "Localización de prueba"}, {"ie", "INT"}, {"dn", "DÍA"}, {"uni", "Principal"}};

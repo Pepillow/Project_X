@@ -43,7 +43,11 @@ public:
     virtual ~ColorGpu() = default;
     virtual bool Init(const ColorPaquete& p, void* dev, void* cola, std::string& err) = 0;
     // Prepara (compila) una IDT u ODT; Procesa lo hace solo la primera vez que se usa.
+    // Se puede llamar desde otro hilo: compilar una ODT tarda, y mientras tanto la salida tiene que seguir.
     virtual bool Prepara(const std::string& id, std::string& err) = 0;
+    virtual bool Lista(const std::string& id) = 0;   // ya preparada (o no se puede preparar)
+    // Una vez por cuadro de la interfaz: suelta las imágenes que ya no se usan (la interfaz pudo quedarse con ellas).
+    virtual void Recicla() = 0;
     virtual int CreaLut(const Lut3D& l, std::string& err) = 0;
     virtual void BorraLut(int id) = 0;
     // Aplica los pasos a 'src' (textura de la interfaz: ImTextureID de la plataforma) y deja el resultado en 'destino'

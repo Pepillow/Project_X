@@ -8,16 +8,17 @@
    "title": "Ajustes",
    "w": 980,
    "x": 1520,
-   "y": 0
+   "y": 0,
+   "page": "page-1"
   },
   "Main.dc.html": {
-   "expand": "fill",
-   "h": 900,
-   "is_interactive": true,
+   "x": -480,
+   "y": -180,
+   "w": 1920,
+   "h": 1080,
    "title": "Pantalla principal",
-   "w": 1440,
-   "x": 0,
-   "y": 0
+   "is_interactive": true,
+   "page": "page-1"
   },
   "Proyectos.dc.html": {
    "x": 0,
@@ -26,7 +27,8 @@
    "h": 900,
    "title": "Proyectos",
    "expand": "fill",
-   "is_interactive": true
+   "is_interactive": true,
+   "page": "page-1"
   },
   "Puestos.dc.html": {
    "expand": "fill",
@@ -35,7 +37,18 @@
    "title": "Montaje",
    "w": 1440,
    "x": 0,
-   "y": 1020
+   "y": 1020,
+   "page": "page-1"
+  },
+  "Anterior.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Pantalla principal · versión anterior",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "anterior"
   }
  },
  "createdOnFiles": {
@@ -44,12 +57,13 @@
  },
  "designSystems": [],
  "launch": {
-  "view": "canvas"
+  "view": "focused",
+  "file": "Main.dc.html"
  },
  "notes": {
   "n1": {
    "fill": "blue",
-   "text": "Pantalla principal. A la izquierda, varios grupos inteligentes, cada uno con su árbol: clic derecho para editar el orden, o exportar.\n\nEn la biblioteca, Mayúsculas o Cmd/Ctrl eligen varios clips y Cmd/Ctrl + A todos. Clic derecho para exportar o usar un look en el directo.\n\nLos nodos se arrastran. A la derecha de cada uno se ve dónde viaja: CDL, AMF o solo LUT.",
+   "text": "Pantalla principal. Biblioteca arriba; debajo, entradas, layouts con sus capas y salidas. Los menús van arriba.\n\nEn la biblioteca: clic en la cabecera para ordenar, y arrastra su borde para cambiar el ancho.\n\nLa versión anterior está en la página «Versión anterior».",
    "w": 420,
    "x": 1520,
    "y": 760
@@ -73,12 +87,17 @@
   "Main.dc.html",
   "Ajustes.dc.html",
   "Proyectos.dc.html",
-  "Puestos.dc.html"
+  "Puestos.dc.html",
+  "Anterior.dc.html"
  ],
  "pages": [
   {
    "id": "page-1",
    "name": "Page 1"
+  },
+  {
+   "id": "anterior",
+   "name": "Versión anterior"
   }
  ],
  "title": "Programa de color en set · pantalla principal"

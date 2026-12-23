@@ -33,7 +33,7 @@ jobs:
         run: cmake --build build --config Release
       - name: Autoprueba (renderizador por software)
         shell: pwsh
-        timeout-minutes: 10
+        timeout-minutes: 25
         run: |
           $v = "$PWD\pruebas\senal_logc4.mov"
           $p = Start-Process -FilePath build/Release/ProjectX.exe -ArgumentList '--selftest','autoprueba','--video',$v,'--video2',$v,'--logo',"$PWD\pruebas\logo.png" -PassThru -Wait
@@ -43,8 +43,8 @@ jobs:
           python -c "import glob; from PIL import Image; [Image.open(f).save(f[:-4] + '.png') for f in glob.glob('autoprueba/*.ppm')]"
           Remove-Item autoprueba/*.ppm -ErrorAction SilentlyContinue
           python -c "import base64, io; from PIL import Image
-          for n in ('01_principal', '07_montaje', '08_proyectos', '12_playback_grabado', '14_menu_clip'):  # copias pequeñas en el registro
-              b = io.BytesIO(); Image.open('autoprueba/' + n + '.png').resize((1060, 618)).save(b, 'JPEG', quality=70)
+          for n in ('01_principal', '07_scopes', '13_false_color', '14_sdi', '16_entrada', '21_columnas'):  # copias pequeñas en el registro
+              b = io.BytesIO(); Image.open('autoprueba/' + n + '.png').resize((1200, 656)).save(b, 'JPEG', quality=70)
               print('BEGIN_IMG ' + n); print(base64.encodebytes(b.getvalue()).decode()); print('END_IMG')"
           if ($p.ExitCode -ne 0) { Write-Host "La autoprueba ha fallado (código $($p.ExitCode))"; exit 1 }
       - uses: actions/upload-artifact@v4
@@ -62,6 +62,7 @@ jobs:
           Copy-Item -Recurse build/Release/ffmpeg "$d/ffmpeg"
           if (Test-Path "$env:FFMPEG_DIR/LICENSE.txt") { Copy-Item "$env:FFMPEG_DIR/LICENSE.txt" "$d/ffmpeg/LICENCIA-FFmpeg.txt" }
           Copy-Item recursos/Inter-LICENSE.txt $d
+          Copy-Item build/_deps/ajantv2-src/LICENSE "$d/LICENCIA-libajantv2.txt"
           Copy-Item pruebas/senal_logc4.mov "$d/Vídeo de prueba LogC4.mov"
       - uses: actions/upload-artifact@v4
         with:

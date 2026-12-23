@@ -146,6 +146,7 @@ struct LayerConfig {
     bool hidden = false;           // capa deshabilitada (no se dibuja, pero no se borra); en una capa con subcapas, solo su imagen
     ScopeConfig scope;             // kind == 2
     bool scopeHiRes = true;        // sus scopes (o este, si es una capa de scope) a resolución completa
+    int vista = 0;                 // qué imagen de la cámara: 0 con look, 1 sin CDL, 2 limpio (la señal log)
     bool gamut = false;            // aviso fuera de rango: rayas sobre lo que se sale de 0-100 %
     std::vector<float> pins;       // marcadores fijos: pares u v en la imagen de la entrada (0..1), hasta 8
 };

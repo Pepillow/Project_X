@@ -10,7 +10,9 @@
 #include <GLFW/glfw3native.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <csignal>
+#include <spawn.h>
 #include <vector>
 #include <cstdio>
 #include <string>
@@ -26,6 +28,7 @@
 
 #include "Compositor.h"
 #include "Platform.h"
+#include "VideoIO.h"
 
 namespace {
 
@@ -88,9 +91,34 @@ void SaveDrawable(const std::string& path, id<MTLCommandBuffer> cb, id<MTLTextur
     }];
 }
 
+// Vigilante: espera a que la copia principal termine y, si terminó sin parar las salidas (Forzar salida, fallo),
+// deja la salida en negro y los canales libres (VideoIO).
+int RunGuardian(pid_t pid) {
+    while (kill(pid, 0) == 0 || errno == EPERM) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    AjaLog("vigilante: el programa ha terminado, limpieza");
+    CleanStaleAja();
+    return 0;
+}
+
+void LaunchGuardian(pid_t pid) {
+    const std::string exe = ExePath();
+    if (exe.empty()) return;
+    const std::string arg = std::to_string((long)pid);
+    char* argv[] = {(char*)exe.c_str(), (char*)"--vigilante", (char*)arg.c_str(), nullptr};
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);  // grupo propio: no muere con la app
+    posix_spawnattr_setpgroup(&attr, 0);
+    pid_t child = 0;
+    posix_spawn(&child, exe.c_str(), nullptr, &attr, argv, environ);
+    posix_spawnattr_destroy(&attr);
+}
+
 }  // namespace
 
 namespace plat {
+
+void StartGuardian() { LaunchGuardian(getpid()); }
 
 // ~/Library/Application Support/Project X (la carpeta estándar de ajustes de cada usuario en macOS)
 std::string ConfigPath(const char* file) {
@@ -420,6 +448,8 @@ void DestroyMainWindow() {
 }  // namespace plat
 
 int main(int argc, char** argv) {
+    for (int i = 1; i + 1 < argc; ++i)
+        if (std::string(argv[i]) == "--vigilante") return RunGuardian((pid_t)strtol(argv[i + 1], nullptr, 10));
     signal(SIGPIPE, SIG_IGN);
     @autoreleasepool {
         [NSApplication sharedApplication];

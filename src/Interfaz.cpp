@@ -44,26 +44,29 @@ void Interfaz::Dibuja() {
     ImGui::Begin("px", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse);
     switch (pantalla) {
         case Principal: PantallaPrincipal(); break;
-        case Montaje: PantallaMontaje(); break;
         case Proyectos: PantallaProyectos(); break;
         case Ajustes: PantallaAjustes(); break;
     }
     if (exportando) DialogoExportar();
     if (editaGrupo) DialogoGrupo();
+    if (entradaDe) DialogoEntrada();
     ImGui::End();
     ImGui::PopFont();
 }
 
 // ------------------------------------------------------------------ principal
 void Interfaz::PantallaPrincipal() {
-    const ImVec2 z = ImGui::GetContentRegionAvail();
-    const float alto = z.y - P(52), li = P(250), ld = P(320);
+    const float menuAlto = P(42);
+    BarraMenus(menuAlto);
+    const ImVec2 z = ImGui::GetContentRegionAvail(), o = ImGui::GetCursorScreenPos();
+    const float alto = z.y, li = std::floor(std::clamp(z.x * .142f, P(216), P(270))), ld = std::floor(std::clamp(z.x * .194f, P(316), P(372)));
     ImDrawList* d = ImGui::GetWindowDrawList();
-    const ImVec2 o = ImGui::GetCursorScreenPos();
     d->AddRectFilled(o, o + ImVec2(li, alto), C(kPanel));
     d->AddRectFilled(o + ImVec2(z.x - ld, 0), o + ImVec2(z.x, alto), C(kPanel));
+    // izquierda: grupos o looks y, debajo, la claqueta
+    const float altoClaq = P(280 + 51 * (float)((std::min<size_t>(m.cams.size(), 4) + 1) / 2 - 1));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(P(8), P(8)));
-    ImGui::BeginChild("izq", ImVec2(li, alto), ImGuiChildFlags_AlwaysUseWindowPadding);
+    ImGui::BeginChild("izq", ImVec2(li, alto - altoClaq), ImGuiChildFlags_AlwaysUseWindowPadding);
     const int p = Pestanas("izq", {"Grupos", "Looks"}, izq);
     if (p >= 0) izq = p;
     Hueco(1, 2);
@@ -71,34 +74,50 @@ void Interfaz::PantallaPrincipal() {
     else Looks();
     ImGui::EndChild();
     ImGui::PopStyleVar();
-    ImGui::SetCursorScreenPos(o + ImVec2(li, 0));
+    d->AddRectFilled(o + ImVec2(0, alto - altoClaq), o + ImVec2(li, alto), C(kBarra));
+    d->AddLine(o + ImVec2(0, alto - altoClaq), o + ImVec2(li, alto - altoClaq), C(kLinea));
+    ImGui::SetCursorScreenPos(o + ImVec2(0, alto - altoClaq));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(P(12), P(10)));
-    ImGui::BeginChild("centro", ImVec2(z.x - li - ld, alto), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    Senales();
-    const float altoClaq = P(43);
-    ImGui::BeginChild("trabajo", ImVec2(0, ImGui::GetContentRegionAvail().y - altoClaq), ImGuiChildFlags_AlwaysUseWindowPadding);
-    const int q = Pestanas("centro", {"Biblioteca", "Layouts", "Metadatos", "Scopes"}, centro);
-    if (q >= 0) centro = q;
-    Hueco(1, 2);
-    if (centro == 0) Biblioteca();
-    else LayoutsYDemas();
-    ImGui::EndChild();
-    ImGui::SetCursorPosY(ImGui::GetWindowHeight() - altoClaq);
+    ImGui::BeginChild("claq", ImVec2(li, altoClaq), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
     Claqueta();
     ImGui::EndChild();
+    // centro: arriba la biblioteca; abajo, entradas, layouts con sus capas y salidas
+    const float wc = z.x - li - ld, div = P(9), hb = std::floor(std::clamp(reparto, .16f, .8f) * alto);
+    ImGui::SetCursorScreenPos(o + ImVec2(li, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(P(12), P(8)));
+    ImGui::BeginChild("bib", ImVec2(wc, hb), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    Biblioteca();
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::SetCursorScreenPos(o + ImVec2(li, hb));
+    ImGui::InvisibleButton("reparto", ImVec2(wc, div));
+    if (ImGui::IsItemHovered() || ImGui::IsItemActive()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+    if (ImGui::IsItemActive()) reparto = std::clamp((ImGui::GetIO().MousePos.y - o.y) / alto, .16f, .8f);
+    Tip("Arrastra para dar más sitio a la biblioteca o a los layouts");
+    d->AddLine(o + ImVec2(li, hb), o + ImVec2(li + wc, hb), C(kLinea));
+    d->AddRectFilled(o + ImVec2(li + wc / 2 - P(22), hb + P(3)), o + ImVec2(li + wc / 2 + P(22), hb + P(6)), C(0x4a5056), P(2));
+    const float y = hb + div + P(3), h = alto - y - P(10), g = P(12), an = wc - 2 * g;
+    const float we = std::floor(std::clamp(an * .178f, P(168), P(228))), wk = std::floor(std::clamp(an * .172f, P(184), P(216))), ws = std::floor(std::clamp(an * .185f, P(190), P(236))), wl = an - we - wk - ws - 3 * g;
+    float x = li + g;
+    ImGui::SetCursorScreenPos(o + ImVec2(x, y));
+    Entradas(we, h);
+    x += we + g;
+    ImGui::SetCursorScreenPos(o + ImVec2(x, y));
+    Layouts(wl, h);
+    x += wl + g;
+    ImGui::SetCursorScreenPos(o + ImVec2(x, y));
+    Capas(wk, h);
+    x += wk + g;
+    ImGui::SetCursorScreenPos(o + ImVec2(x, y));
+    Salidas(ws, h);
+    // derecha: el color
     ImGui::SetCursorScreenPos(o + ImVec2(z.x - ld, 0));
     ImGui::BeginChild("der", ImVec2(ld, alto), ImGuiChildFlags_AlwaysUseWindowPadding);
-    const int r = Pestanas("der", {"Color", "Salida"}, der);
-    if (r >= 0) der = r;
-    Hueco(1, 2);
-    if (der == 0) PanelColor();
-    else PanelSalida();
+    PanelColor();
     ImGui::EndChild();
     ImGui::PopStyleVar();
     d->AddLine(o + ImVec2(li, 0), o + ImVec2(li, alto), C(kLinea));
     d->AddLine(o + ImVec2(z.x - ld, 0), o + ImVec2(z.x - ld, alto), C(kLinea));
-    ImGui::SetCursorScreenPos(o + ImVec2(0, alto));
-    BarraInferior();
     Menus();
 }
 
@@ -139,7 +158,7 @@ void Interfaz::Grupos() {
             const bool flecha = f.hay && ImGui::GetIO().MousePos.x < x + P(20), estaba = abiertos.count(f.ruta) != 0;
             if (flecha || (f.ruta == foco && f.hay)) { if (estaba) abiertos.erase(f.ruta); else abiertos.insert(f.ruta); }
             else if (f.hay) abiertos.insert(f.ruta);
-            if (!flecha) { foco = f.ruta; sel.clear(); centro = 0; }
+            if (!flecha) { foco = f.ruta; sel.clear(); }
         }
         if (enc && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) { menu = "grupo"; menuId = f.ruta; abreMenu = true; }
         if (enc && f.nivel == 0) {
@@ -212,83 +231,6 @@ void Interfaz::Looks() {
     ImGui::EndChild();
 }
 
-void Interfaz::Senales() {
-    const ImVec2 o = ImGui::GetCursorScreenPos();
-    const float ancho = ImGui::GetContentRegionAvail().x, g = P(8), cada = (ancho - P(24) - 3 * g) / 4;
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    auto modoDe = [&](const Camara& c) { return !c.play.empty() ? "PLAYBACK" : c.privado ? "PRIVADO" : "DIRECTO"; };
-    for (int i = 0; i < 4; ++i) {
-        const ImVec2 p = o + ImVec2(P(12) + i * (cada + g), P(10)), q = p + ImVec2(cada, P(54));
-        ImGui::SetCursorScreenPos(p);
-        ImGui::PushID(i);
-        ImGui::InvisibleButton("s", ImVec2(cada, P(88)));
-        const bool enc = ImGui::IsItemHovered();
-        d->AddRectFilled(p, q, C(0x101112), P(4));
-        std::string tipo, etq, nom, sub;
-        unsigned col = kVerde;
-        if (i < 2) {
-            Camara& c = m.cams[i];
-            tipo = "ENTRADA";
-            nom = std::string(1, c.id) + " · " + c.modelo;
-            const bool arch = c.vivo.cap != nullptr;
-            int fps;
-            sub = !c.vivo.error.empty() ? c.vivo.error : (arch ? MediaFileName(c.vivo.ruta) : "Carta de prueba") + " · " + c.vivo.Tc(fps);
-            etq = !c.vivo.error.empty() ? "ERROR" : m.grabando ? "● REC" : "OK";
-            if (m.grabando || !c.vivo.error.empty()) col = 0xff6b5c;
-            int w, h;
-            void* t = m.TexturaVivo(c, w, h);  // siempre el directo, también durante el playback
-            Imagen(t, w, h, p, q);
-            Tip("Doble clic: elegir un archivo de vídeo que haga de cámara. También puedes soltarlo encima");
-            if (enc && ImGui::IsMouseDoubleClicked(0)) EligeArchivo(c);
-        } else if (i == 2) {
-            const Monitor& mo = m.monitores[0];
-            tipo = "SALIDA";
-            nom = "Monitor 1 · " + mo.layout;
-            const std::string a = modoDe(m.cams[0]), b = modoDe(m.cams[1]);
-            etq = a == b ? a : "A Y B";
-            col = m.EnPlayback() ? kAzulClaro : m.cams[0].privado || m.cams[1].privado ? 0xf2b84b : kVerde;
-            sub = monitorAbierto[0] ? "Ventana abierta" : "Clic para abrir su ventana";
-            const bool dos = mo.layout == "A | B";
-            for (int k = 0; k < 2; ++k) {
-                if ((k == 0 && mo.layout == "Solo B") || (k == 1 && mo.layout == "Solo A")) continue;
-                int w, h;
-                m.Tamano(m.cams[k], w, h);
-                const float me = dos ? (p.x + q.x) / 2 : 0;
-                Imagen(m.Textura(m.cams[k], m.LookDe(m.cams[k]).salidas[0]), w, h, ImVec2(dos && k ? me : p.x, p.y), ImVec2(dos && !k ? me : q.x, q.y));
-            }
-            Tip("Abre el monitor en una ventana. Arrástrala a otra pantalla y haz doble clic para verla a pantalla completa");
-            if (enc && ImGui::IsMouseClicked(0)) monitorAbierto[0] = !monitorAbierto[0];
-        } else {
-            tipo = "COMPARTIDA";
-            nom = "Rotato";
-            sub = "Aún no";
-            etq = "—";
-            col = kGris2;
-            Tip(kAun);
-        }
-        d->AddRect(p, q, C(i == 2 ? 0x4a90e2 : 0x2e3134), P(4));
-        {
-            Fuente f(10);
-            const ImVec2 t = ImGui::CalcTextSize(tipo.c_str());
-            d->AddRectFilled(p + ImVec2(P(3), P(3)), p + ImVec2(P(7) + t.x, P(5) + t.y), C(0x101112, .75f), P(3));
-            d->AddText(p + ImVec2(P(5), P(4)), C(0xc4c9ce), tipo.c_str());
-        }
-        {
-            Fuente f(10, true);
-            const ImVec2 t = ImGui::CalcTextSize(etq.c_str());
-            d->AddRectFilled(q - t - ImVec2(P(8), P(6)), q - ImVec2(P(3), P(3)), C(0x101112, .75f), P(3));
-            d->AddText(q - t - ImVec2(P(5), P(4)), C(col), etq.c_str());
-        }
-        ImGui::SetCursorScreenPos(ImVec2(p.x, q.y + P(3)));
-        TxtCorto(nom, cada, kTexto, 12, true);
-        ImGui::SetCursorScreenPos(ImVec2(p.x, q.y + P(19)));
-        TxtCorto(sub, cada, kGris, 11);
-        ImGui::PopID();
-    }
-    d->AddLine(o + ImVec2(0, P(104)), o + ImVec2(ancho, P(104)), C(kLinea));
-    ImGui::SetCursorScreenPos(o + ImVec2(0, P(105)));
-}
-
 // ------------------------------------------------------------------ biblioteca
 std::vector<std::string> Interfaz::Columnas() const {
     if (!orden.empty()) return orden;
@@ -313,6 +255,17 @@ std::vector<int> Interfaz::ListaVisible() const {
             }
         return x.D("tc") < y.D("tc");
     });
+    if (!ordenCol.empty())  // la columna elegida manda; lo que está vacío, siempre al final
+        std::stable_sort(r.begin(), r.end(), [&](int a, int b) {
+            const Clip &x = m.pr.clips[a], &y = m.pr.clips[b];
+            std::string u = m.pr.Valor(x, ordenCol), v = m.pr.Valor(y, ordenCol);
+            if (ordenCol == "ban") { u = x.bandera ? "1" : "0"; v = y.bandera ? "1" : "0"; }
+            if (ordenCol == "th") { u = x.id; v = y.id; }
+            if (ordenCol == "et") { if (x.etiqueta < 0) u.clear(); if (y.etiqueta < 0) v.clear(); }
+            const bool vu = u.empty() || u == "—", vv = v.empty() || v == "—";
+            if (vu || vv) return vv && !vu;
+            return ordenAsc ? MenorNatural(u, v) : MenorNatural(v, u);
+        });
     return r;
 }
 std::vector<std::string> Interfaz::ALos(const std::string& c) const {
@@ -350,11 +303,11 @@ void Interfaz::Biblioteca() {
         ImGui::SameLine(0, P(12));
         ImGui::BeginGroup();
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-        std::string n = m.cams[0].play;
-        if (!m.cams[1].play.empty()) n += (n.empty() ? "" : "  +  ") + m.cams[1].play;
-        const bool dos = !m.cams[0].play.empty() && !m.cams[1].play.empty();
+        std::string n, cu;
+        int cuantas = 0;
+        for (const auto& c : m.cams) if (!c.play.empty()) { n += (n.empty() ? "" : "  +  ") + c.play; cu = std::string(1, c.id); ++cuantas; }
         Txt(n, kTexto, 13, true);
-        Txt(dos ? "En sync por timecode" : std::string("Solo cámara ") + (m.cams[0].play.empty() ? "B" : "A") + " · la otra sigue en directo", 0xb4babf, 11);
+        Txt(cuantas > 1 ? "En sync por timecode" : "Solo cámara " + cu + (m.cams.size() > 1 ? " · el resto sigue en directo" : ""), 0xb4babf, 11);
         ImGui::PopStyleVar();
         ImGui::EndGroup();
         ImGui::SameLine(0, P(14));
@@ -388,11 +341,13 @@ void Interfaz::Biblioteca() {
         if (hay) ++i; else sel.erase(sel.begin() + i);
     }
     // fila de herramientas
-    const float x0 = ImGui::GetCursorPosX(), total = ImGui::GetContentRegionAvail().x, der_ = P(120 + 82 + 150 + 12 + (sel.size() > 1 ? 210 : 0));
+    const float x0 = ImGui::GetCursorPosX(), total = ImGui::GetContentRegionAvail().x, der_ = P(128 + 82 + 150 + 12 + (sel.size() > 1 ? 210 : 0));
     const std::string ruta = m.pr.NombreRuta(foco), cuantos = Clips(lista.size());
-    const float tr = std::min(ImGui::CalcTextSize(ruta.c_str()).x + P(2), std::max(P(20), total - der_ - P(70)));
+    TxtFila("Biblioteca", kTexto, 13, true);
+    ImGui::SameLine(0, P(12));
+    const float ya = ImGui::GetCursorPosX() - x0, tr = std::min(ImGui::CalcTextSize(ruta.c_str()).x + P(2), std::max(P(20), total - der_ - ya - P(70)));
     TxtCorto(ruta, tr, 0xc4c9ce, 13, false, 28);
-    if (total - der_ - tr > P(60)) { ImGui::SameLine(0, P(10)); TxtFila(cuantos, kGris2); }
+    if (total - der_ - tr - ya > P(60)) { ImGui::SameLine(0, P(10)); TxtFila(cuantos, kGris2); }
     ImGui::SameLine();
     ImGui::SetCursorPosX(x0 + total - der_ + P(6));
     Bot b;
@@ -403,48 +358,74 @@ void Interfaz::Biblioteca() {
         b.texto = 0xffffff;
         if (Boton("Exportar…", b)) Exporta(sel, Clips(sel.size()));
         ImGui::SameLine();
-        ImGui::SetCursorPosX(x0 + total - P(120 + 82 + 150 + 12));
+        ImGui::SetCursorPosX(x0 + total - P(128 + 82 + 150 + 12));
     }
+    Texto("busca", busca, 150, 28, "Buscar clips");
+    ImGui::SameLine();
     std::vector<std::string> vs;
     for (const auto& v : m.pr.vistas) vs.push_back(v.first);
     const bool cambiada = !orden.empty() && orden != m.pr.vistas[vista];
-    const int e = Desplegable("vista", vista + (cambiada ? " *" : ""), vs, 120, 28, kCampo, "Vistas de columnas guardadas");
+    const int e = Desplegable("vista", vista + (cambiada ? " *" : ""), vs, 128, 28, kCampo, "Vistas de columnas guardadas");
     if (e >= 0) { vista = vs[e]; orden.clear(); nombreVista = vista; }
     ImGui::SameLine();
     b = Bot();
     b.w = 82;
-    b.fondo = editaCol ? kAzul : kCampo;
+    b.fondo = panelCol ? kAzul : kCampo;
     b.tip = "Añadir, quitar y guardar columnas";
-    if (Boton(editaCol ? "Listo" : "Columnas", b)) { editaCol = !editaCol; nombreVista = vista; }
-    ImGui::SameLine();
-    Texto("busca", busca, 150, 28, "Buscar");
-    if (editaCol) {
-        Tarjeta t("edcol", 0x24303d, 6);
-        std::vector<std::string> lib, ids;
+    if (Boton("Columnas", b)) { panelCol = true; ImGui::OpenPopup("columnas"); buscaCol.clear(); nombreVista = vista; }
+    PanelColumnas();
+    Tabla(lista);
+}
+
+// Todas las columnas, por orden alfabético. Al escribir se van acotando
+void Interfaz::PanelColumnas() {
+    const ImVec2 p = ImGui::GetItemRectMax();
+    ImGui::SetNextWindowPos(ImVec2(p.x, p.y + P(4)), ImGuiCond_Always, ImVec2(1, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(P(8), P(8)));
+    if (ImGui::BeginPopup("columnas")) {
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        Texto("bc", buscaCol, 264, 30, "Buscar columna…", kPanel);
+        auto lim = [](const std::string& t) {  // sin acentos ni mayúsculas
+            static const std::pair<const char*, char> q[] = {{"á", 'a'}, {"é", 'e'}, {"í", 'i'}, {"ó", 'o'}, {"ú", 'u'}, {"ñ", 'n'}, {"Á", 'a'}, {"É", 'e'}, {"Í", 'i'}, {"Ó", 'o'}, {"Ú", 'u'}};
+            std::string r = t;
+            for (const auto& x : q) for (size_t k; (k = r.find(x.first)) != std::string::npos;) r.replace(k, strlen(x.first), 1, x.second);
+            for (auto& c : r) if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+            return r;
+        };
+        std::vector<const Campo*> v;
+        for (const auto& c : kCampos) if (lim(c.nombre).find(lim(buscaCol)) != std::string::npos) v.push_back(&c);
+        std::sort(v.begin(), v.end(), [&](const Campo* a, const Campo* b) { return lim(a->nombre) < lim(b->nombre); });
         const auto cols = Columnas();
-        for (const auto& c : kCampos)
-            if (std::find(cols.begin(), cols.end(), c.id) == cols.end()) { lib.push_back(c.nombre); ids.push_back(c.id); }
-        const int k = Desplegable("mas", "+ Columna", lib, 120, 28);
-        if (k >= 0) { orden = cols; orden.push_back(ids[k]); }
+        ImGui::BeginChild("lc", ImVec2(P(264), P(std::min(300.f, 28.f * std::max<size_t>(v.size(), 1) + 4))));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+        for (const Campo* c : v) {
+            const bool on = std::find(cols.begin(), cols.end(), c->id) != cols.end();
+            const ImVec2 q = ImGui::GetCursorScreenPos(), z(ImGui::GetContentRegionAvail().x, P(28));
+            if (ImGui::InvisibleButton(c->id, z) && !(on && cols.size() < 2)) {
+                orden = cols;
+                if (on) orden.erase(std::find(orden.begin(), orden.end(), std::string(c->id)));
+                else orden.push_back(c->id);
+            }
+            ImDrawList* d = ImGui::GetWindowDrawList();
+            if (ImGui::IsItemHovered()) d->AddRectFilled(q, q + z, C(0x3f454b), P(4));
+            if (on) { d->PathLineTo(q + ImVec2(P(8), P(14))); d->PathLineTo(q + ImVec2(P(11.5f), P(17.5f))); d->PathLineTo(q + ImVec2(P(18), P(10))); d->PathStroke(C(kVerde), 0, S * 1.8f); }
+            d->AddText(q + ImVec2(P(28), std::floor((z.y - ImGui::GetFontSize()) / 2)), C(on ? kTexto : 0xb4babf), c->nombre);
+        }
+        ImGui::PopStyleVar();
+        if (v.empty()) Txt("Ninguna columna con ese nombre", kGris, 12);
+        ImGui::EndChild();
+        ImGui::Separator();
+        Rotulo("Guardar estas columnas como vista", "Con otro nombre crea una vista nueva");
+        Texto("nomv", nombreVista, 178);
         ImGui::SameLine();
-        TxtFila("Arrastra las cabeceras para ordenarlas", 0xb4babf, 12);
-        Derecha(P(250));
-        TxtFila("Vista", 0xb4babf, 12);
-        ImGui::SameLine();
-        Texto("nomv", nombreVista, 130);
-        ImGui::SameLine();
-        b = Bot();
+        Bot b;
         b.fondo = kAzul;
         b.texto = 0xffffff;
-        b.tip = "Con otro nombre crea una vista nueva";
-        if (Boton("Guardar", b) && !nombreVista.empty()) {
-            m.pr.vistas[nombreVista] = cols;
-            vista = nombreVista;
-            orden.clear();
-            Avisa("Vista «" + vista + "» guardada");
-        }
-    }
-    Tabla(lista);
+        b.w = 80;
+        if (Boton("Guardar", b) && !nombreVista.empty()) { m.pr.vistas[nombreVista] = cols; vista = nombreVista; orden.clear(); Avisa("Vista «" + vista + "» guardada"); ImGui::CloseCurrentPopup(); }
+        ImGui::EndPopup();
+    } else panelCol = false;
+    ImGui::PopStyleVar();
 }
 
 void Interfaz::Tabla(const std::vector<int>& lista) {
@@ -453,23 +434,48 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
     ImGui::PushStyleColor(ImGuiCol_TableRowBg, 0);
     ImGui::PushStyleColor(ImGuiCol_TableBorderLight, C(0x2a2d30));
     ImGui::PushFont(normal, 12 * S);
-    std::string quita, reproduce;
+    std::string reproduce;
     // El nombre lleva las columnas: al cambiarlas, la tabla empieza de nuevo con sus anchos
     std::string idt = "t";
     for (const auto& c : cols) idt += c;
-    if (ImGui::BeginTable(idt.c_str(), (int)cols.size(), ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX,
+    if (ImGui::BeginTable(idt.c_str(), (int)cols.size(), ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_NoBordersInBody | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX,
                           ImVec2(0, ImGui::GetContentRegionAvail().y))) {
-        for (const auto& c : cols) ImGui::TableSetupColumn(BuscaCampo(c)->nombre, ImGuiTableColumnFlags_WidthFixed);
+        static const std::map<std::string, float> kAncho = {{"th", 62}, {"ban", 62}, {"et", 96}, {"val", 86}, {"sc", 56}, {"sh", 52}, {"tk", 50}, {"cam", 58}, {"clip", 78}, {"tc", 84}, {"tco", 84}, {"dur", 66},
+            {"lens", 62}, {"filt", 72}, {"lut", 118}, {"odt", 150}, {"look", 120}, {"com", 170}, {"loc", 120}, {"mod", 120}, {"codec", 140}};
+        for (const auto& c : cols) {
+            const std::string k = c;
+            if (!anchos.count(k)) { const auto q = kAncho.find(k); anchos[k] = std::max(q == kAncho.end() ? 70.f : q->second, ImGui::CalcTextSize(BuscaCampo(k)->nombre).x / S + 14); }
+            ImGui::TableSetupColumn(BuscaCampo(k)->nombre, ImGuiTableColumnFlags_WidthFixed, P(anchos[k]));
+        }
         ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableNextRow(0, P(28));
+        ImGui::TableNextRow(ImGuiTableRowFlags_Headers, P(28));  // sin esta marca no se pueden ensanchar
         for (int i = 0; i < (int)cols.size(); ++i) {
             ImGui::TableSetColumnIndex(i);
             ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, C(kPanel));
             ImGui::PushID(i);
             const char* n = BuscaCampo(cols[i])->nombre;
-            const ImVec2 t = ImGui::CalcTextSize(n), p = ImGui::GetCursorScreenPos();
-            ImGui::InvisibleButton("h", ImVec2(t.x + P(2), P(20)));
-            ImGui::GetWindowDrawList()->AddText(p + ImVec2(0, (P(20) - t.y) / 2), C(kGris), n);
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            const float w = ImGui::GetContentRegionAvail().x;
+            anchos[cols[i]] = ImGui::GetColumnWidth() / S;
+            const bool on = ordenCol == cols[i];
+            if (ImGui::InvisibleButton("h", ImVec2(std::max(P(12), w - P(2)), P(20))) && !ImGui::IsMouseDragging(0)) {  // primero de mayor a menor; otro clic, al revés
+                if (on) ordenAsc = !ordenAsc;
+                else { ordenCol = cols[i]; ordenAsc = false; }
+            }
+            const bool encima = ImGui::IsItemHovered();
+            {
+                Fuente f(12, on);
+                const ImVec2 t = ImGui::CalcTextSize(n);
+                const float fin = p.x + w - (on ? P(12) : 0);
+                ImGui::PushStyleColor(ImGuiCol_Text, C(on || encima ? kTexto : kGris));
+                ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), p + ImVec2(0, std::floor((P(20) - t.y) / 2)), ImVec2(fin, p.y + P(20)), fin, n, nullptr, &t);
+                ImGui::PopStyleColor();
+                if (on) {
+                    const ImVec2 c(std::min(p.x + t.x + P(9), p.x + w - P(5)), p.y + P(10));
+                    const float k = P(3.5f), q = ordenAsc ? -1.f : 1.f;
+                    ImGui::GetWindowDrawList()->AddTriangleFilled(c + ImVec2(-k, -k * .6f * q), c + ImVec2(k, -k * .6f * q), c + ImVec2(0, k * .8f * q), C(kAzulClaro));
+                }
+            }
             if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) { ImGui::SetDragDropPayload("col", &i, sizeof(i)); ImGui::EndDragDropSource(); }
             if (ImGui::BeginDragDropTarget()) {
                 if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("col")) {
@@ -479,15 +485,15 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
                 }
                 ImGui::EndDragDropTarget();
             }
-            Tip("Arrastra para cambiarla de sitio");
-            if (editaCol && cols.size() > 1) { ImGui::SameLine(0, P(2)); if (Equis("q", "Quitar columna", 16, 20, 0xff9b90)) quita = cols[i]; }
+            if (encima && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) { menu = "col"; menuId = cols[i]; abreMenu = true; }
+            Tip("Clic: ordenar; otro clic, al revés. Arrastra para moverla, o su borde para el ancho. Doble clic en el borde: ancho justo");
             ImGui::PopID();
         }
         for (int idx : lista) {
             Clip& c = m.pr.clips[idx];
             ImGui::PushID(c.id.c_str());
             ImGui::TableNextRow(0, P(42));
-            const bool jug = m.Cam(c.Cam()).play == c.id, s = std::find(sel.begin(), sel.end(), c.id) != sel.end();
+            const bool jug = std::any_of(m.cams.begin(), m.cams.end(), [&](const Camara& q) { return q.play == c.id; }), s = std::find(sel.begin(), sel.end(), c.id) != sel.end();
             if (jug || s) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, C(jug ? kSel : 0x33404d));
             for (int i = 0; i < (int)cols.size(); ++i) {
                 const std::string& k = cols[i];
@@ -544,7 +550,18 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
                         d->AddText(p + (z - t) * .5f, C(kAzulClaro), "PLAY");
                     }
                     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) reproduce = c.id;
-                    Tip(m.pr.Juntos(c.id).size() == 2 ? "Doble clic: playback de las dos cámaras en sync" : "Doble clic: playback");
+                    Tip(c.sinVideo ? "Grabado de la tarjeta: de momento solo se guardan sus datos" : m.pr.Juntos(c.id).size() > 1 ? "Doble clic: playback de todas las cámaras en sync" : "Doble clic: playback");
+                } else if (k == "val") {
+                    const int n = atoi(c.D("val").c_str());
+                    int sobre = 0;
+                    ImGui::SetNextItemAllowOverlap();
+                    if (ImGui::InvisibleButton("v", ImVec2(P(76), P(34)))) {
+                        const int q = std::clamp((int)((ImGui::GetIO().MousePos.x - p.x) / P(15)) + 1, 1, 5);
+                        for (const auto& x : ALos(c.id)) m.pr.Busca(x)->d["val"] = q == n ? "" : std::to_string(q);
+                    }
+                    if (ImGui::IsItemHovered()) sobre = std::clamp((int)((ImGui::GetIO().MousePos.x - p.x) / P(15)) + 1, 1, 5);
+                    for (int q = 0; q < 5; ++q) Estrella(p + ImVec2(P(8 + q * 15.f), P(17)), P(6), C(q < n ? 0xf0c04a : q < sobre ? 0x8a7a48 : 0x43494f));
+                    Tip("De 1 a 5 estrellas. Clic en la misma para quitarlas. Con varios clips elegidos, se aplica a todos");
                 } else if (k == "ban") {
                     ImGui::SetNextItemAllowOverlap();
                     if (ImGui::InvisibleButton("b", ImVec2(P(24), P(34)))) { const bool on = !c.bandera; for (const auto& x : ALos(c.id)) m.pr.Busca(x)->bandera = on; }
@@ -573,7 +590,7 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
                     ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + P(5)));
                     if (enfocaEd) { ImGui::SetKeyboardFocusHere(); enfocaEd = false; }
                     ImGui::SetNextItemAllowOverlap();
-                    const bool intro = Texto("ed", textoEd, k == "com" ? 180.f : 70.f, 24, nullptr, kFondo, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+                    const bool intro = Texto("ed", textoEd, std::max(60.f, anchos[k] - 4), 24, nullptr, kFondo, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
                     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) editando.clear();
                     else if (intro || ImGui::IsItemDeactivated()) {
                         for (const auto& x : ALos(c.id)) m.pr.Busca(x)->d[k] = textoEd;
@@ -602,106 +619,7 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
     }
     ImGui::PopFont();
     ImGui::PopStyleColor(2);
-    if (!quita.empty()) { orden = cols; orden.erase(std::find(orden.begin(), orden.end(), quita)); }
-    if (!reproduce.empty()) { m.Reproduce(reproduce); cam = reproduce[0]; der = 0; nodo = -1; }
-}
-
-void Interfaz::LayoutsYDemas() {
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    const float w = ImGui::GetContentRegionAvail().x;
-    if (centro == 1) {
-        const char* n[] = {"A | B", "Solo A", "Solo B"};
-        const float cada = (w - 2 * P(12)) / 3;
-        for (int i = 0; i < 3; ++i) {
-            if (i) ImGui::SameLine(0, P(12));
-            Tarjeta t(n[i], kPanel, 10, 8, cada);
-            const ImVec2 p = ImGui::GetCursorScreenPos(), z(ImGui::GetContentRegionAvail().x, P(96));
-            ImGui::Dummy(z);
-            d = ImGui::GetWindowDrawList();
-            d->AddRectFilled(p, p + z, C(0x101112), P(4));
-            for (int k = 0; k < 2; ++k) {
-                if (i == 1 + (1 - k)) continue;
-                int iw, ih;
-                m.Tamano(m.cams[k], iw, ih);
-                const float me = p.x + z.x / 2;
-                Imagen(m.Textura(m.cams[k], m.LookDe(m.cams[k]).salidas[0]), iw, ih, ImVec2(i == 0 && k ? me : p.x, p.y), ImVec2(i == 0 && !k ? me : p.x + z.x, p.y + z.y));
-            }
-            Txt(n[i], kTexto, 13, true);
-            const bool on = m.monitores[0].layout == n[i];
-            if (on) { Derecha(P(80)); Txt("En: monitor 1", kVerde, 11); }
-            if (Boton("→ Monitor 1")) m.monitores[0].layout = n[i];
-        }
-        Hueco(1, 4);
-        Parrafo("Los layouts propios, la cuadrícula y la referencia llegarán más adelante.", kGris2);
-    } else if (centro == 2) {
-        const float mitad = (w - P(16)) / 2;
-        ImGui::BeginGroup();
-        TxtFila("Rodaje", kTexto, 13, true, 22);
-        struct { const char *k, *n; } g[] = {{"temp", "Temporada"}, {"ep", "Episodio"}, {"uni", "Unidad"}, {"d", "Día"}, {"sc", "Escena"}, {"sh", "Plano"}, {"tk", "Toma"},
-                                             {"loc", "Localización"}, {"ie", "INT/EXT"}, {"dn", "Día/Noche"}};
-        for (auto& x : g) {
-            const float y = ImGui::GetCursorPosX();
-            TxtFila(x.n, kGris, 13, false, 26);
-            ImGui::SameLine();
-            ImGui::SetCursorPosX(y + P(130));
-            Texto(x.k, m.pr.claqueta[x.k], (mitad - P(130)) / S, 26);
-        }
-        Parrafo("El equipo se pone una vez en la ficha del rodaje (Proyectos).", kGris2);
-        ImGui::EndGroup();
-        ImGui::SameLine(0, P(16));
-        ImGui::BeginGroup();
-        const Camara& c = m.Cam(cam);
-        TxtFila(std::string("Cámara ") + c.id + " · de la señal", kTexto, 13, true, 22);
-        CaptureStatus s;
-        if (c.vivo.cap) s = c.vivo.cap->GetStatus();
-        int fps;
-        const std::pair<const char*, std::string> f[] = {{"Señal", c.vivo.cap ? MediaFileName(c.vivo.ruta) : "Carta de prueba"}, {"Formato", c.vivo.cap ? s.modeName : "1920x1080 · carta"},
-            {"Códec", c.vivo.cap ? s.note : "—"}, {"Timecode", c.vivo.Tc(fps)}, {"Grabando", m.grabando ? "Sí" : "No"}, {"Modelo", c.modelo}, {"Curva", c.curva}, {"EI", c.ei}};
-        for (const auto& x : f) {
-            const float y = ImGui::GetCursorPosX();
-            TxtFila(x.first, kGris, 13, false, 26);
-            ImGui::SameLine();
-            ImGui::SetCursorPosX(y + P(110));
-            const ImVec2 p = ImGui::GetCursorScreenPos(), z(mitad - P(110), P(26));
-            ImGui::GetWindowDrawList()->AddRectFilled(p, p + z, C(kBarra), P(4));
-            ImGui::GetWindowDrawList()->PushClipRect(p, p + z, true);
-            ImGui::GetWindowDrawList()->AddText(p + ImVec2(P(7), (z.y - ImGui::GetFontSize()) / 2), C(kTexto), x.second.c_str());
-            ImGui::GetWindowDrawList()->PopClipRect();
-            ImGui::Dummy(z);
-        }
-        ImGui::EndGroup();
-    } else {
-        const float cada = (w - P(12)) / 2;
-        const char* n[] = {"Waveform", "Vectorscopio"};
-        for (int i = 0; i < 2; ++i) {
-            if (i) ImGui::SameLine(0, P(12));
-            const ImVec2 p = ImGui::GetCursorScreenPos(), z(cada, P(240));
-            ImGui::Dummy(z);
-            d->AddRectFilled(p, p + z, C(0x101112), P(6));
-            d->AddRect(p, p + z, C(kLinea), P(6));
-            d->AddText(p + ImVec2(P(10), P(9)), C(kGris2), (std::string(n[i]) + " · cámara " + cam).c_str());
-            const char* t = "Aún no. Las piezas de los scopes ya están traídas";
-            d->AddText(p + (z - ImGui::CalcTextSize(t)) * .5f, C(kGris2), t);
-        }
-    }
-}
-
-void Interfaz::Claqueta() {
-    const ImVec2 o = ImGui::GetCursorScreenPos(), z(ImGui::GetWindowWidth(), P(43));
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    d->AddRectFilled(o, o + z, C(kBarra));
-    d->AddLine(o, o + ImVec2(z.x, 0), C(kLinea));
-    ImGui::SetCursorScreenPos(o + ImVec2(P(12), P(8)));
-    TxtFila("Claqueta", kTexto, 13, true, 26);
-    struct { const char *k, *n; float w; } f[] = {{"d", "Día", 40}, {"sc", "Escena", 48}, {"sh", "Plano", 40}, {"tk", "Toma", 44}, {"loc", "Localización", 150}, {"ie", "INT/EXT", 48}, {"dn", "Día/Noche", 56}};
-    for (auto& x : f) {
-        const float falta = ImGui::CalcTextSize(x.n).x + P(x.w + 20);
-        ImGui::SameLine(0, P(14));
-        if (ImGui::GetCursorScreenPos().x + falta > o.x + z.x) break;
-        TxtFila(x.n, kGris, 13, false, 26);
-        ImGui::SameLine(0, P(6));
-        Texto(x.k, m.pr.claqueta[x.k], x.w, 26);
-    }
+    if (!reproduce.empty()) { m.Reproduce(reproduce); if (m.Busca(reproduce[0])) cam = reproduce[0]; nodo = -1; }
 }
 
 // ------------------------------------------------------------------ color
@@ -709,50 +627,58 @@ void Interfaz::PanelColor() {
     ImGui::BeginChild("color", ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(6), P(8)));
     // cámaras: directo o clip en playback
-    const float w = ImGui::GetContentRegionAvail().x, cada = (w - P(6)) / 2;
+    const float w = ImGui::GetContentRegionAvail().x;
+    const int nc = (int)m.cams.size(), porFila = std::min(nc, 4), nf = (nc + porFila - 1) / porFila;
+    const float cada = std::floor((w - (porFila - 1) * P(6)) / porFila);
     const ImVec2 o = ImGui::GetCursorScreenPos();
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < nc; ++i) {
         Camara& c = m.cams[i];
-        const ImVec2 p = o + ImVec2(i * (cada + P(6)), 0), z(cada, P(46));
+        const ImVec2 p = o + ImVec2((i % porFila) * (cada + P(6)), (i / porFila) * P(50)), z(cada, P(44));
         ImGui::SetCursorScreenPos(p);
         ImGui::PushID(i);
         if (ImGui::InvisibleButton("cam", z)) { cam = c.id; nodo = -1; }
         ImDrawList* d = ImGui::GetWindowDrawList();
-        const bool pl = !c.play.empty();
-        d->AddRectFilled(p, p + z, C(pl ? kSel : 0x263428), P(6));
-        if (cam == c.id) d->AddRect(p, p + z, C(kAcento), P(6), 0, P(2));
-        d->PushClipRect(p, p + z - ImVec2(P(6), 0), true);
-        {
-            Fuente f(13, true);
-            d->AddText(p + ImVec2(P(10), P(7)), C(kTexto), (pl ? "Clip " + c.play : std::string("Directo ") + c.id).c_str());
-        }
-        {
-            Fuente f(11);
-            d->AddText(p + ImVec2(P(10), P(25)), C(0xc4c9ce), (pl ? std::string("Cámara ") + c.id + " · playback" : c.privado ? "En privado" : c.modelo).c_str());
-        }
+        const bool pl = !c.play.empty(), on = cam == c.id;
+        d->AddRectFilled(p, p + z, C(on ? kAzul : kCaja), P(6));
+        d->PushClipRect(p, p + z - ImVec2(P(5), 0), true);
+        { Fuente f(13, true); d->AddText(p + ImVec2(P(9), P(6)), C(on ? 0xffffff : kTexto), (pl ? c.play : (nc > 3 ? std::string() : std::string("Directo ")) + c.id).c_str()); }
+        { Fuente f(11); d->AddText(p + ImVec2(P(9), P(24)), C(pl ? 0xc7ddff : c.privado ? kAmbar : 0xc4c9ce), (pl ? "Playback" : c.privado ? "En privado" : c.look.nombre).c_str()); }
         d->PopClipRect();
         if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) { cam = c.id; menu = pl ? "clip" : "live"; menuId = pl ? c.play : std::string(1, c.id); abreMenu = true; }
         Tip("Clic derecho para más opciones");
         ImGui::PopID();
     }
     ImGui::SetCursorScreenPos(o);
-    ImGui::Dummy(ImVec2(w, P(46)));
+    ImGui::Dummy(ImVec2(w, nf * P(50) - P(6)));
+    if (!m.Busca(cam)) cam = m.cams[0].id;
     Camara& c = m.Cam(cam);
     Bot b;
-    if (c.play.empty() && c.privado) {
-        Tarjeta t("priv", 0x3d3214, 8);
-        Parrafo("Pruebas en privado: la LUT box sigue con el look enviado.", kAmbar);
-        b.fondo = kAzul;
-        b.texto = 0xffffff;
-        b.h = 26;
-        b.margen = 10;
-        if (Boton("Enviar look", b)) { c.enviado = c.look; c.privado = false; }
-        ImGui::SameLine();
-        b.fondo = 0x4a4426;
-        b.texto = kAmbar;
-        if (Boton("Descartar pruebas", b)) { c.look = c.enviado; c.privado = false; }
-    }
-    if (!c.play.empty() && m.borrador.count(c.play)) {
+    if (c.play.empty()) {  // privado: se activa y, al volver a pulsar, se envía lo que se haya cambiado
+        const bool cambiado = c.privado && !IgualLook(c.look, c.enviado);
+        b.h = 32;
+        b.r = 6;
+        b.negrita = true;
+        b.w = cambiado ? w / S - 96 : -1;
+        b.fondo = c.privado ? 0x3d3214 : kCaja;
+        b.borde = c.privado ? 0xd9a93a : 0x3a3e42;
+        b.texto = c.privado ? kAmbar : kTexto;
+        b.tip = "Ves tus pruebas en tu monitor y la LUT box sigue con el look enviado. Al volver a pulsar, se envía lo que hayas cambiado";
+        if (Boton(cambiado ? "Privado · pulsa para enviar" : "Privado", b)) {
+            if (c.privado) Avisa(cambiado ? std::string("Look de la cámara ") + c.id + " enviado. La LUT box todavía no se conecta en esta versión" : "Fuera de privado, sin cambios");
+            c.enviado = c.look;
+            c.privado = !c.privado;
+        }
+        if (cambiado) {
+            ImGui::SameLine();
+            Bot q;
+            q.h = 32;
+            q.w = -1;
+            q.r = 6;
+            q.tip = "Vuelve al look enviado y sigue en privado";
+            if (Boton("Descartar", q)) c.look = c.enviado;
+        }
+        b = Bot();
+    } else if (m.borrador.count(c.play)) {
         Tarjeta t("sucio", 0x24303d, 8);
         TxtFila("Look sin guardar", kTexto, 12, false, 26);
         ImGui::SameLine();
@@ -766,6 +692,7 @@ void Interfaz::PanelColor() {
         b.texto = 0xffffff;
         b.w = -1;
         if (Boton("Guardar en el clip", b) && m.borrador.count(c.play)) { Clip* k = m.pr.Busca(c.play); k->look = m.borrador[c.play]; k->modificado = true; m.borrador.erase(c.play); }
+        b = Bot();
     }
     const int v = Segmentos("vista", {"Con look", "Sin CDL", "Limpio"}, c.vista, {"Pipeline entero. Solo cambia tu monitor: la LUT box sigue igual", "Solo el paso a Rec 709 o el LUT. Solo cambia tu monitor", "La señal de la cámara en log. Solo cambia tu monitor"});
     if (v >= 0) c.vista = v;
@@ -865,7 +792,9 @@ void Interfaz::PanelNodos(Look& l, bool& cambia) {
         const char* nota[] = {"", "CDL", "AMF", "solo LUT"};
         const unsigned cn[] = {kGris, kAzulClaro, 0xa8e0b4, kGris};
         const char* tn[] = {"", "Viaja en el CDL del clip, junto con los demás CDL", "No va en el CDL. Viaja en el AMF y en el LUT", "Solo para el vivo y el LUT exportado"};
-        float x = p.x + z.x - (fija ? P(8) : P(26));
+        const bool hayCurva = std::any_of(n.c.begin(), n.c.end(), [](const auto& q) { return std::any_of(q.second.begin(), q.second.end(), [](double e) { return e != 0; }); });
+        const bool rest = n.t == Nodo::Cdl || n.t == Nodo::Hue || n.t == Nodo::Curvas || (n.t == Nodo::Lut && !n.principal), tocado = n.t == Nodo::Cdl ? !n.g.Cero() : n.t == Nodo::Lut ? !n.nombre.empty() : hayCurva;
+        float x = p.x + z.x - (fija ? P(8) : P(26)) - (rest ? P(22) : 0);
         {
             Fuente f(11);
             const char* t = nota[(int)dest[i]];
@@ -888,7 +817,19 @@ void Interfaz::PanelNodos(Look& l, bool& cambia) {
         }
         const ImVec2 t = ImGui::CalcTextSize(nom.c_str());
         ImGui::RenderTextEllipsis(d, ImVec2(p.x + P(44), std::floor(p.y + (z.y - t.y) / 2)), ImVec2(x, p.y + z.y), x, nom.c_str(), nullptr, &t);
-        if (!fija) { ImGui::SetCursorScreenPos(ImVec2(p.x + z.x - P(24), p.y)); if (Equis("q", "Quitar nodo", 24, 28)) quita = i; ImGui::SetCursorScreenPos(p); ImGui::Dummy(z); }
+        if (rest) {
+            ImGui::SetCursorScreenPos(ImVec2(p.x + z.x - P(fija ? 26 : 46), p.y));
+            if (Restablece("r", n.t == Nodo::Lut ? "Quitar el LUT de este nodo" : "Restablecer este nodo", tocado, 22, 28)) {
+                NodoColor& q = l.nodos[i];
+                q.g = Mandos();
+                for (auto& cu : q.c) std::fill(cu.second.begin(), cu.second.end(), 0.0);
+                if (q.t == Nodo::Lut) q.nombre.clear();
+                cambia = true;
+            }
+        }
+        if (!fija) { ImGui::SetCursorScreenPos(ImVec2(p.x + z.x - P(24), p.y)); if (Equis("q", "Quitar nodo", 24, 28)) quita = i; }
+        ImGui::SetCursorScreenPos(p);
+        ImGui::Dummy(z);
         ImGui::PopStyleVar();
         ImGui::PopID();
     }
@@ -918,7 +859,7 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         Rotulo("IDT · de qué cámara viene");
         const int r = Desplegable("idt", n.nombre, kIdt, 0);
         if (r >= 0) { n.nombre = kIdt[r]; cambia = true; }
-        Parrafo("Sale de la cámara configurada en Montaje. Aquí se puede cambiar a mano.");
+        Parrafo("Sale de la cámara elegida en la entrada. Aquí se puede cambiar a mano.");
     } else if (n.t == Nodo::Odt) {
         Rotulo("ODT · para qué pantalla");
         std::vector<std::string> op = {"#ACES 2.0"}, id = {""};
@@ -935,16 +876,39 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         }
         if (l.nodos[nodo].nombre.find("HDR") != std::string::npos) Parrafo("Salida HDR: el monitor tiene que estar en ese modo. En la pantalla del ordenador se ve apagada.", kAmbar);
     } else if (n.t == Nodo::Lut) {
-        Rotulo("LUT 3D");
-        std::vector<std::string> op = m.Luts();
-        op.push_back("");
-        op.push_back("Cargar .cube…");
-        const int r = Desplegable("lut", n.nombre.empty() ? "Elige un LUT" : n.nombre, op, 0);
-        if (r == (int)op.size() - 1) {
-            const std::string f = plat::ChooseFile("Cargar un LUT 3D", "LUT", "cube");
+        Rotulo("LUT 3D de este nodo");
+        Bot b;
+        b.h = 30;
+        b.fondo = kAzul;
+        b.texto = 0xffffff;
+        b.w = 104;
+        b.margen = 8;
+        b.tip = "Abre el buscador de archivos. También puedes arrastrar un .cube a la ventana";
+        const float wn = ImGui::GetContentRegionAvail().x - P(110);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddRectFilled(p, p + ImVec2(wn, P(30)), C(kCampo), P(4));
+        ImGui::SetCursorScreenPos(p + ImVec2(P(8), 0));
+        TxtCorto(n.nombre.empty() ? "Ninguno" : n.nombre, wn - P(14), n.nombre.empty() ? kGris : kTexto, 13, false, 30);
+        Tip(n.nombre.c_str());
+        ImGui::SetCursorScreenPos(p + ImVec2(wn + P(6), 0));
+        if (Boton("Buscar LUT…", b)) {
+            const std::string f = plat::ChooseFile("Buscar un LUT 3D", "LUT 3D", "cube");
             std::string nom, err;
-            if (!f.empty()) { if (m.CargaCube(f, nom, err)) { n.nombre = nom; cambia = true; } else m.error = "No se puede cargar el LUT: " + err; }
-        } else if (r >= 0) { n.nombre = op[r]; cambia = true; }
+            if (!f.empty()) { if (m.CargaCube(f, nom, err)) { n.nombre = nom; cambia = true; m.error.clear(); } else m.error = "No se puede cargar el LUT: " + err; }
+        }
+        Rotulo("Ya cargados");
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, P(2)));
+        for (const auto& x : m.Luts()) {
+            Bot q;
+            q.w = -1;
+            q.h = 27;
+            q.pt = 12;
+            q.izquierda = true;
+            q.margen = 8;
+            q.fondo = x == n.nombre ? kSel : kCaja;
+            if (Boton((x + "##lut").c_str(), q)) { n.nombre = x; cambia = true; }
+        }
+        ImGui::PopStyleVar();
         if (!n.nombre.empty() && m.LutId(n.nombre) < 0) Parrafo("Este LUT no está cargado: la imagen sale sin él.", kAmbar);
         const auto sq = Secuencia(l, rama);
         bool antes = false;
@@ -964,7 +928,8 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         b.w = -1;
         std::vector<double>& v = n.c[cu];
         if (v.empty()) v.assign(hue ? 6 : 5, 0.0);
-        if (Boton("A cero", b)) { std::fill(v.begin(), v.end(), 0.0); cambia = true; }
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + P(20));
+        if (Restablece("cr", "Restablecer esta curva", std::any_of(v.begin(), v.end(), [](double e) { return e != 0; }), 28, 30)) { std::fill(v.begin(), v.end(), 0.0); cambia = true; }
         const ImVec2 p = ImGui::GetCursorScreenPos(), z(ImGui::GetContentRegionAvail().x, P(110));
         ImGui::InvisibleButton("cv", z);
         const float e = z.x / 296;
@@ -988,20 +953,17 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         for (int i = 0; i < (int)v.size(); ++i) d->AddCircleFilled(ImVec2(X(i), Y(i)), P(4.5f), C(kTexto), 20);
         Parrafo("Las curvas se guardan con el look, pero en esta versión aún no cambian la imagen.", kAmbar);
     } else {
-        const int r = Pestanas("modo", {"Lift Gamma Gain", "Ajustes"}, modo);
-        if (r >= 0) modo = r;
         Mandos& g = n.g;
         const bool era = g.Cero();
         bool c = false;
-        auto sat = [&] { c |= Barra("Saturación", g.sat, 0, 2, 1, ConComa(g.sat, 2), "Va aparte en el CDL. Doble clic para volver a cero"); };
-        if (modo == 0) {
+        {
             struct R { const char* n; double* v; double min, max, cero, z; } rs[] = {{"Lift", g.lift, -.2, .2, 0, 400}, {"Gamma", g.gamma, .5, 1.5, 1, 200}, {"Gain", g.gain, .5, 1.5, 1, 400}};
             const float w = ImGui::GetContentRegionAvail().x, cada = P(92), paso = (w - cada) / 2;
             const ImVec2 o = ImGui::GetCursorScreenPos();
             for (int i = 0; i < 3; ++i) {
                 R& q = rs[i];
                 ImGui::PushID(i);
-                const ImVec2 p = o + ImVec2(i * paso, 0), cn = p + ImVec2(cada / 2, P(42));
+                const ImVec2 p = o + ImVec2(i * paso, P(24)), cn = p + ImVec2(cada / 2, P(42));
                 ImGui::SetCursorScreenPos(p + ImVec2(P(4), 0));
                 ImGui::InvisibleButton("rueda", ImVec2(P(84), P(84)));
                 const double md = (q.v[0] + q.v[1] + q.v[2]) / 3;
@@ -1036,10 +998,13 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
                 d->AddLine(cn - ImVec2(0, P(5)), cn + ImVec2(0, P(5)), C(0x3a3e42));
                 d->AddCircleFilled(cn + ImVec2(P((float)bx), P((float)by)), P(4.5f), C(kTexto), 20);
                 {
-                    Fuente f(13, true);
-                    d->AddText(ImVec2(cn.x - ImGui::CalcTextSize(q.n).x / 2, p.y + P(89)), C(kTexto), q.n);
+                    Fuente f(12, true);
+                    const float tw = ImGui::CalcTextSize(q.n).x;
+                    d->AddText(ImVec2(cn.x - tw / 2 - P(8), p.y - P(20)), C(kTexto), q.n);
+                    ImGui::SetCursorScreenPos(ImVec2(cn.x + tw / 2 - P(6), p.y - P(24)));
                 }
-                ImGui::SetCursorScreenPos(p + ImVec2(P(2), P(108)));
+                if (Restablece("r", "Restablecer", q.v[0] != q.cero || q.v[1] != q.cero || q.v[2] != q.cero, 22, 22)) { for (int k = 0; k < 3; ++k) q.v[k] = q.cero; c = true; }
+                ImGui::SetCursorScreenPos(p + ImVec2(P(2), P(90)));
                 double x = md;
                 if (BarraSola("aro", x, q.min, q.max, P(88))) { for (int k = 0; k < 3; ++k) q.v[k] += x - md; c = true; }
                 if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) { for (int k = 0; k < 3; ++k) q.v[k] = q.cero; c = true; }
@@ -1047,20 +1012,22 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
                 {
                     Fuente f(11);
                     const std::string t = ConComa(q.v[0], 2) + " " + ConComa(q.v[1], 2) + " " + ConComa(q.v[2], 2);
-                    d->AddText(ImVec2(cn.x - ImGui::CalcTextSize(t.c_str()).x / 2, p.y + P(128)), C(kGris), t.c_str());
+                    d->AddText(ImVec2(cn.x - ImGui::CalcTextSize(t.c_str()).x / 2, p.y + P(110)), C(kGris), t.c_str());
                 }
                 ImGui::PopID();
             }
             ImGui::SetCursorScreenPos(o);
-            ImGui::Dummy(ImVec2(w, P(144)));
-            sat();
-        } else {
+            ImGui::Dummy(ImVec2(w, P(150)));
+        }
+        {
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(6), P(2)));
             auto sg = [](double x) { return (x > .004 ? "+" : "") + ConComa(x, 2); };
-            c |= Barra("Exposición", g.exp, -3, 3, 0, sg(g.exp) + " stops", "En stops. Doble clic para volver a cero");
-            c |= Barra("Contraste", g.con, .5, 1.5, 1, ConComa(g.con, 2), "Gira sobre el gris medio. Doble clic para volver a cero");
-            c |= Barra("Temperatura", g.temp, -1, 1, 0, sg(g.temp), "Frío a la izquierda, cálido a la derecha. Doble clic para volver a cero");
-            c |= Barra("Tinte", g.tinte, -1, 1, 0, sg(g.tinte), "Verde a la izquierda, magenta a la derecha. Doble clic para volver a cero");
-            sat();
+            c |= BarraFila("Exposición", g.exp, -3, 3, 0, sg(g.exp), "En stops. Doble clic para volver a cero");
+            c |= BarraFila("Contraste", g.con, .5, 1.5, 1, ConComa(g.con, 2), "Gira sobre el gris medio");
+            c |= BarraFila("Temperatura", g.temp, -1, 1, 0, sg(g.temp), "Frío a la izquierda, cálido a la derecha");
+            c |= BarraFila("Tinte", g.tinte, -1, 1, 0, sg(g.tinte), "Verde a la izquierda, magenta a la derecha");
+            c |= BarraFila("Saturación", g.sat, 0, 2, 1, ConComa(g.sat, 2), "Va aparte en el CDL");
+            ImGui::PopStyleVar();
         }
         if (c) { cambia = true; if (era) l.cdlEnAces = l.Aces(); }
     }
@@ -1084,101 +1051,6 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         for (int j = 0; j < 3; ++j) { ImGui::SameLine(x0 + P(54) + j * col); Txt(ConComa(fv[i][j], 3), kTexto, 11); }
     }
     if (l.nodos[nodo].t == Nodo::Cdl && dest[nodo] != Destino::Cdl) Parrafo("Este nodo está detrás de una curva o un LUT y no entra en el CDL.", kAmbar, 11);
-    ImGui::PopStyleVar();
-}
-
-void Interfaz::PanelSalida() {
-    Txt("Monitor 1 · ventana", kTexto, 13, true);
-    Monitor& mo = m.monitores[0];
-    Rotulo("Layout");
-    const std::vector<std::string> ly = {"A | B", "Solo A", "Solo B"}, dr = {"SDR", "HDR"};
-    int r = Desplegable("lay", mo.layout, ly, 0);
-    if (r >= 0) mo.layout = ly[r];
-    Rotulo("Salida del look");
-    r = Desplegable("dr", mo.rango, dr, 0);
-    if (r >= 0) mo.rango = dr[r];
-    Rotulo("Ahora muestra");
-    std::string t;
-    for (const auto& c : m.cams) t += (t.empty() ? "" : " · ") + std::string(1, c.id) + ": " + (!c.play.empty() ? c.play : c.privado ? "privado" : "directo");
-    Txt(t);
-    Hueco(1, 4);
-    Bot b;
-    b.fondo = kAzul;
-    b.texto = 0xffffff;
-    b.w = -1;
-    b.h = 32;
-    if (Boton(monitorAbierto[0] ? "Cerrar la ventana del monitor" : "Abrir la ventana del monitor", b)) monitorAbierto[0] = !monitorAbierto[0];
-    Parrafo("Arrástrala a otra pantalla y haz doble clic para verla entera. Esc la devuelve a ventana.");
-    Parrafo("Cada cámara ocupa su hueco del layout, en directo, en playback o en privado. Durante el playback, el directo no cambia.");
-}
-
-void Interfaz::BarraInferior() {
-    const ImVec2 o = ImGui::GetCursorScreenPos(), z(ImGui::GetWindowWidth(), P(52));
-    ImGui::GetWindowDrawList()->AddRectFilled(o, o + z, C(kBarra));
-    ImGui::GetWindowDrawList()->AddLine(o, o + ImVec2(z.x, 0), C(kLinea));
-    ImGui::SetCursorScreenPos(o + ImVec2(P(16), P(9)));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(12), 0));
-    Bot b;
-    b.h = 34;
-    b.r = 6;
-    b.negrita = true;
-    b.tip = "Cambiar de proyecto, carpetas y CDL que llegan";
-    if (Boton(m.pr.nombre.c_str(), b)) pantalla = Proyectos;
-    ImGui::SameLine();
-    TxtFila("Día " + m.pr.claqueta["d"], kGris, 13, false, 34);
-    const std::string rec = m.grabando ? "Grabando A · B" : "Trigger armado A · B";
-    float w = P(546) + ImGui::CalcTextSize(rec.c_str()).x;
-    ImGui::SetCursorScreenPos(ImVec2(std::max(o.x + P(300), o.x + z.x - w), o.y + P(9)));
-    TxtFila("Privado", kGris, 12, false, 34);
-    Tip("Ves tus pruebas en tu monitor sin que lleguen a la LUT box. Al apagarlo, se envía el look");
-    for (auto& c : m.cams) {
-        ImGui::SameLine(0, P(6));
-        ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, o.y + P(9)));
-        b = Bot();
-        b.w = 38;
-        b.h = 34;
-        b.r = 6;
-        b.negrita = true;
-        b.borde = c.privado ? 0xf2b84b : 0x3a3e42;
-        b.fondo = c.privado ? 0x3d3214 : kCaja;
-        b.texto = c.privado ? kAmbar : kTexto;
-        b.tip = "Ves tus pruebas en tu monitor sin que lleguen a la LUT box. Al apagarlo, se envía el look";
-        if (Boton(c.id == 'A' ? "A##p" : "B##p", b)) { c.privado = !c.privado; c.enviado = c.look; cam = c.id; }
-    }
-    ImGui::SameLine();
-    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, o.y + P(9)));
-    b = Bot();
-    b.h = 34;
-    b.r = 6;
-    b.borde = m.grabando ? 0xc0392b : 0x3a3e42;
-    b.fondo = m.grabando ? 0x3a1f1c : kCaja;
-    b.tip = m.grabando ? "Para y guarda los clips en la biblioteca" : "Simula el trigger: crea un clip por cámara con el tramo de vídeo que dure";
-    if (Boton(("●  " + rec).c_str(), b)) m.Graba(!m.grabando);
-    if (m.grabando) { Fuente f(13); ImGui::GetWindowDrawList()->AddText(ImGui::GetItemRectMin() + ImVec2(P(12), (P(34) - ImGui::CalcTextSize("●").y) / 2), C(0xff5a4a), "●"); }
-    for (const char* n : {"Stream Deck", "Tangent"}) {
-        ImGui::SameLine();
-        b = Bot();
-        b.h = 28;
-        b.r = 14;
-        b.fondo = kCaja;
-        b.texto = kGris2;
-        b.margen = 10;
-        b.tip = kAun;
-        ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, o.y + P(12)));
-        Boton(n, b);
-    }
-    ImGui::SameLine();
-    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, o.y + P(9)));
-    b = Bot();
-    b.h = 34;
-    b.r = 6;
-    b.texto = 0xc4c9ce;
-    b.tip = "Cámaras, salidas, cajas y rangos";
-    if (Boton("Montaje", b)) pantalla = Montaje;
-    ImGui::SameLine();
-    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, o.y + P(9)));
-    b.tip = "Ajustes del programa y del proyecto";
-    if (Boton("Ajustes", b)) pantalla = Ajustes;
     ImGui::PopStyleVar();
 }
 
@@ -1211,8 +1083,9 @@ void Interfaz::Menus() {
         if (menu == "live") {
             Camara& c = m.Cam(menuId[0]);
             titulo("Directo · cámara " + menuId);
-            if (Item("Elegir archivo de vídeo…", true, "Hace de señal de cámara, para probar sin tarjeta")) EligeArchivo(c);
-            if (Item("Volver a la carta de prueba", c.vivo.cap != nullptr)) c.vivo.Abre("");
+            if (Item("Configurar la entrada…", true, "Toma SDI, cámara, curva y LUT box")) entradaDe = c.id;
+            if (Item("Archivo de vídeo…", true, "Hace de señal de cámara, para probar sin tarjeta")) EligeArchivo(c);
+            if (Item("Carta de prueba", !c.vivo.ruta.empty())) m.PonEntrada(c, "", false);
             if (Item("Copiar look")) { m.portapapeles = c.look; m.hayPortapapeles = true; }
             if (Item("Pegar look", m.hayPortapapeles)) m.PonLook(c, m.portapapeles);
             Item(cargar, false, kAun);
@@ -1225,8 +1098,10 @@ void Interfaz::Menus() {
             const Look lk = m.borrador.count(menuId) ? m.borrador[menuId] : k.look;
             titulo(uno ? menuId : Clips(l.size()));
             if (uno) {
-                if (Item("Reproducir", true, "Lo mismo que doble clic en la miniatura")) { m.Reproduce(menuId); cam = menuId[0]; der = 0; nodo = -1; }
-                for (char q : {'A', 'B'})
+                if (Item("Reproducir", true, "Lo mismo que doble clic en la miniatura")) { m.Reproduce(menuId); if (m.Busca(menuId[0])) cam = menuId[0]; nodo = -1; }
+                std::string ids;
+                for (const auto& q : m.cams) ids += q.id;
+                for (char q : ids)
                     if (Item((std::string("Usar look en directo · cámara ") + q).c_str(), true, "Pasa a la cámara y a su LUT box, salvo que esté en privado")) {
                         m.Cam(q).look = lk;
                         if (!m.Cam(q).privado) m.Cam(q).enviado = lk;
@@ -1265,7 +1140,14 @@ void Interfaz::Menus() {
                     if (Item("Duplicar grupo")) { Grupo x = copia; x.id = "g" + std::to_string(m.pr.grupos.size() + 100); x.nombre += " copia"; m.pr.grupos.push_back(x); }
                     else if (Item("Eliminar grupo", m.pr.grupos.size() > 1, "No borra ningún clip")) { m.pr.grupos.erase(g); foco = m.pr.grupos[0].id; sel.clear(); }
                 }
-            } else if (Item("Seleccionar todos")) { foco = menuId; sel = l; centro = 0; }
+            } else if (Item("Seleccionar todos")) { foco = menuId; sel = l; }
+        } else if (menu == "col") {
+            titulo(BuscaCampo(menuId) ? BuscaCampo(menuId)->nombre : "");
+            auto q = [&] { orden = Columnas(); return std::find(orden.begin(), orden.end(), menuId); };
+            if (Item("Ordenar de mayor a menor")) { ordenCol = menuId; ordenAsc = false; }
+            if (Item("Ordenar de menor a mayor")) { ordenCol = menuId; ordenAsc = true; }
+            if (Item("Volver al orden del grupo", !ordenCol.empty())) ordenCol.clear();
+            if (Item("Quitar la columna", Columnas().size() > 1)) { const auto k = q(); if (k != orden.end()) orden.erase(k); }
         }
         ImGui::EndPopup();
     }
@@ -1471,18 +1353,31 @@ void Interfaz::DialogoGrupo() {
 void Interfaz::EligeArchivo(Camara& c) {
     const std::string f = plat::ChooseFile((std::string("Vídeo que hace de cámara ") + c.id).c_str(), "Vídeo e imagen", "mov;mp4;m4v;mxf;mkv;dpx;tif;tiff;png;jpg");
     if (f.empty()) return;
-    if (!c.vivo.Abre(f)) m.error = MediaFileName(f) + ": " + c.vivo.error;
+    if (!m.PonEntrada(c, f, false)) m.error = MediaFileName(f) + ": " + c.vivo.error;
     else m.error.clear();
 }
-void Interfaz::Suelta(const std::vector<std::string>& a, float x, float) {
-    // Dos archivos, uno por cámara; uno solo, a la cámara de esa mitad de la ventana
+void Interfaz::Suelta(const std::vector<std::string>& a, float, float) {
+    // Vídeos: uno por cámara, empezando por la elegida. Un .cube, al nodo LUT elegido
     std::vector<std::string> v;
-    for (const auto& f : a) if (IsMediaFile(f)) v.push_back(f);
+    for (const auto& f : a) {
+        if (IsMediaFile(f)) { v.push_back(f); continue; }
+        if (f.size() < 5 || (f.substr(f.size() - 5) != ".cube" && f.substr(f.size() - 5) != ".CUBE")) continue;
+        std::string nom, err;
+        if (!m.CargaCube(f, nom, err)) { m.error = "No se puede cargar el LUT: " + err; continue; }
+        Camara& c = m.Cam(cam);
+        Look l = m.LookDe(c);
+        if (nodo >= 0 && nodo < (int)l.nodos.size() && l.nodos[nodo].t == Nodo::Lut) { l.nodos[nodo].nombre = nom; m.PonLook(c, l); }
+        else Avisa("LUT «" + nom + "» cargado: ya sale en los nodos LUT 3D");
+    }
     if (v.empty()) return;
     if (pantalla == Proyectos) { if (IsStillImageFile(v[0])) m.PonLogo(v[0]); return; }
-    for (size_t i = 0; i < v.size() && i < 2; ++i) {
-        Camara& c = v.size() > 1 ? m.cams[i] : m.cams[pantalla == Montaje ? (x > ImGui::GetIO().DisplaySize.x / 2 ? 1 : 0) : (cam == 'B' ? 1 : 0)];
-        if (!c.vivo.Abre(v[i])) m.error = MediaFileName(v[i]) + ": " + c.vivo.error;
+    size_t i = 0;
+    while (i < m.cams.size() && m.cams[i].id != cam) ++i;
+    if (v.size() > 1 || i >= m.cams.size()) i = 0;
+    for (const auto& f : v) {
+        if (i >= m.cams.size()) break;
+        if (!m.PonEntrada(m.cams[i], f, false)) m.error = MediaFileName(f) + ": " + m.cams[i].vivo.error;
+        ++i;
     }
 }
 
@@ -1508,193 +1403,6 @@ bool Cabecera(const char* titulo, const std::string& sub, const char* boton, boo
     return r;
 }
 }  // namespace
-
-void Interfaz::PantallaMontaje() {
-    if (Cabecera("Montaje", m.pr.nombre, "Listo", true)) pantalla = Principal;
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(P(16), P(16)));
-    ImGui::BeginChild("mont", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
-    ImGui::PopStyleVar();
-    if (!m.error.empty()) Aviso(m.error, 0xff9b90, 0x3a1f1c);
-    const float cada = (ImGui::GetContentRegionAvail().x - P(14)) / 2;
-    for (int i = 0; i < 2; ++i) {
-        if (i) ImGui::SameLine(0, P(14));
-        Tarjeta t(i ? "B" : "A", kPanel, 16, 10, cada, kLinea);
-        Puesto(m.cams[i]);
-    }
-    Hueco(1, 8);
-    {
-    Tarjeta t("mon", kPanel, 12, 10, 0, kLinea);
-    TxtFila("Tus monitores", kTexto, 14, true, 30);
-    const std::vector<std::string> ly = {"A | B", "Solo A", "Solo B"}, dr = {"SDR", "HDR"};
-    int quita = -1;
-    for (int i = 0; i < (int)m.monitores.size(); ++i) {
-        Monitor& mo = m.monitores[i];
-        ImGui::PushID(i);
-        ImGui::SameLine(0, P(14));
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        const float w = P(82 + 92 + 76 + 96 + (i ? 30 : 0));
-        if (p.x + w > ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - P(16)) ImGui::NewLine();
-        TxtFila("Monitor " + std::to_string(i + 1), kTexto, 13, true, 30);
-        ImGui::SameLine();
-        int r = Desplegable("lay", mo.layout, ly, 86, 30, kCampo2, "Qué enseña");
-        if (r >= 0) mo.layout = ly[r];
-        ImGui::SameLine();
-        r = Desplegable("dr", mo.rango, dr, 70, 30, kCampo2, "SDR o HDR, si el look tiene las dos");
-        if (r >= 0) mo.rango = dr[r];
-        ImGui::SameLine();
-        Bot b;
-        b.h = 30;
-        b.w = 92;
-        b.fondo = monitorAbierto[i] ? kAzul : kCampo2;
-        b.tip = "Sin tarjeta, el monitor sale en una ventana. Arrástrala a otra pantalla y haz doble clic";
-        if (Boton(monitorAbierto[i] ? "Cerrar" : "Ver ventana", b)) monitorAbierto[i] = !monitorAbierto[i];
-        if (i) { ImGui::SameLine(0, 0); if (Equis("q", "Quitar monitor", 26, 30)) quita = i; }
-        ImGui::PopID();
-    }
-    if (quita > 0) { m.monitores.erase(m.monitores.begin() + quita); for (int i = quita; i < 3; ++i) monitorAbierto[i] = monitorAbierto[i + 1]; monitorAbierto[3] = false; }
-    ImGui::SameLine(0, P(14));
-    Bot b;
-    b.h = 30;
-    b.transparente = true;
-    b.borde = 0x4a5056;
-    b.texto = 0xb4babf;
-    if (m.monitores.size() < 4 && Boton("+ Monitor", b)) { Monitor x; x.layout = "Solo B"; m.monitores.push_back(x); }
-    }
-    ImGui::EndChild();
-}
-
-void Interfaz::Puesto(Camara& c) {
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    const ImVec2 o = ImGui::GetCursorScreenPos();
-    d->AddRectFilled(o, o + ImVec2(P(28), P(28)), C(c.id == 'A' ? 0x7fb3f0 : 0xf0c27f), P(6));
-    {
-        Fuente f(14, true);
-        const char s[2] = {c.id, 0};
-        d->AddText(o + (ImVec2(P(28), P(28)) - ImGui::CalcTextSize(s)) * .5f, C(0x101112), s);
-    }
-    ImGui::SetCursorScreenPos(o + ImVec2(P(38), P(6)));
-    Txt(std::string("Cámara ") + c.id, kTexto, 15, true);
-    CaptureStatus st;
-    if (c.vivo.cap) st = c.vivo.cap->GetStatus();
-    const std::string e = !c.vivo.error.empty() ? "Sin señal" : "● " + (c.vivo.cap ? st.modeName : std::string("Carta de prueba"));
-    { Fuente f(12); Derecha(ImGui::CalcTextSize(e.c_str()).x); }
-    Txt(e, c.vivo.error.empty() ? kVerde : 0xff9b8a, 12);
-    ImGui::SetCursorScreenPos(o + ImVec2(0, P(42)));
-    const float w = ImGui::GetContentRegionAvail().x, wi = std::floor((w - P(14)) * .555f), hi = std::floor(wi * 9 / 16);
-    ImVec2 p = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton("img", ImVec2(wi, hi));
-    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) EligeArchivo(c);
-    Tip("Doble clic para elegir un archivo de vídeo, o suéltalo aquí");
-    d->AddRectFilled(p, p + ImVec2(wi, hi), C(0x0c0d0e), P(6));
-    int iw, ih;
-    m.Tamano(c, iw, ih);
-    Imagen(m.Textura(c, m.LookDe(c).salidas[0]), iw, ih, p, p + ImVec2(wi, hi), P(5));
-    {
-        Fuente f(12);
-        const std::string t = c.vivo.cap ? MediaFileName(c.vivo.ruta) : "Carta de prueba";
-        const ImVec2 tz = ImGui::CalcTextSize(t.c_str());
-        d->AddRectFilled(p + ImVec2(P(8), hi - tz.y - P(14)), p + ImVec2(std::min(wi - P(8), tz.x + P(22)), hi - P(8)), C(0x101112, .85f), P(4));
-        d->PushClipRect(p, p + ImVec2(wi - P(12), hi), true);
-        d->AddText(p + ImVec2(P(15), hi - tz.y - P(11)), C(kTexto), t.c_str());
-        d->PopClipRect();
-    }
-    ImGui::SetCursorScreenPos(p + ImVec2(wi + P(14), 0));
-    ImGui::BeginGroup();
-    std::vector<std::string> mods;
-    int im = 0;
-    for (const auto& x : Modelos()) { if (x.first == c.modelo) im = (int)mods.size(); mods.push_back(x.first); }
-    const float wd = (w - wi - P(14)) / S;
-    auto idt = [&] { for (auto& n : c.look.nodos) if (n.t == Nodo::Idt) n.nombre = IdtDe(c); if (!c.privado) c.enviado = c.look; };
-    Rotulo("Modelo", "Lo pones tú; la señal solo confirma");
-    int r = Desplegable("mod", c.modelo, mods, wd, 30, 0x2e3236);
-    if (r >= 0) { c.modelo = mods[r]; c.curva = Modelos()[r].second[0]; im = r; idt(); }
-    Rotulo("Curva y gamut", "Las curvas que tiene ese modelo");
-    r = Desplegable("cur", c.curva, Modelos()[im].second, wd, 30, 0x2e3236);
-    if (r >= 0) { c.curva = Modelos()[im].second[r]; idt(); }
-    Rotulo("EI", "Cambia la IDT solo en LogC3");
-    const std::vector<std::string> eis = {"200", "400", "800", "1600", "3200"};
-    r = Desplegable("ei", c.ei, eis, wd * .4f, 30, 0x2e3236);
-    if (r >= 0) c.ei = eis[r];
-    Txt("IDT en ACES: ", kGris, 12);
-    ImGui::SameLine(0, 0);
-    TxtCorto(IdtDe(c), ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - P(16) - ImGui::GetCursorScreenPos().x, kTexto, 12);
-    if (c.curva.find("LogC3") == 0 && c.ei != "800") Txt("De momento, LogC3 se calcula a EI 800", kAmbar, 12);
-    ImGui::EndGroup();
-    ImGui::SetCursorScreenPos(ImVec2(p.x, std::max(p.y + hi, ImGui::GetItemRectMax().y) + P(12)));
-    Rotulo("Por dónde entra");
-    Bot b;
-    b.fondo = c.vivo.cap ? kAzul : kCampo;
-    b.texto = c.vivo.cap ? 0xffffff : kTexto;
-    b.h = 32;
-    b.tip = "Un vídeo o una imagen hace de señal SDI, en bucle y con su timecode. Es para probar sin tarjeta";
-    if (Boton("Archivo de vídeo…", b)) EligeArchivo(c);
-    ImGui::SameLine();
-    b.fondo = c.vivo.cap ? kCampo : kAzul;
-    b.texto = c.vivo.cap ? kTexto : 0xffffff;
-    b.tip = "Grises, colores y tonos de piel en LogC4. La de la B es algo más fría, para tener algo que igualar";
-    if (Boton("Carta de prueba", b)) c.vivo.Abre("");
-    ImGui::SameLine();
-    ImGui::BeginDisabled();
-    b.fondo = kCampo;
-    b.texto = kTexto;
-    b.tip = "Llegará con la entrada de tarjeta";
-    Boton("SDI · KONA y Duo 2", b);
-    ImGui::EndDisabled();
-    if (c.vivo.rep && !c.vivo.rep->IsStill()) {
-        const bool on = c.vivo.rep->Playing();
-        b = Bot();
-        b.h = 32;
-        b.fondo = kCampo2;
-        ImGui::SameLine();
-        if (Boton(on ? "Pausa" : "Reproducir", b)) c.vivo.rep->SetPlaying(!on);
-        double t = c.vivo.rep->Position();
-        if (BarraSola("pos", t, 0, std::max(.04, c.vivo.rep->Duration()), ImGui::GetContentRegionAvail().x)) c.vivo.rep->Seek(t);
-    }
-    // LUT box: se elige y se guarda, sin conectar todavía
-    Hueco(1, 2);
-    p = ImGui::GetCursorScreenPos();
-    d->AddLine(p, p + ImVec2(w, 0), C(kLinea));
-    Hueco(1, 6);
-    Txt("LUT box", kTexto, 13, true);
-    ImGui::SameLine(0, P(10));
-    Txt(c.caja == "no" ? "El look solo se ve por el monitor" : "Sin conectar: aún no funciona en esta versión", kAmbar, 12);
-    const std::pair<const char*, const char*> cj[] = {{"cb", "AJA ColorBox"}, {"b1", "FSI BoxIO · canal 1"}, {"b2", "FSI BoxIO · canal 2"}, {"is", "TVLogic IS-mini"}, {"co", "Teradek COLR"}, {"no", "Sin LUT box"}};
-    std::vector<std::string> cn;
-    std::string act;
-    for (const auto& x : cj) { cn.push_back(x.second); if (c.caja == x.first) act = x.second; }
-    ImGui::BeginGroup();
-    Rotulo("Caja");
-    r = Desplegable("caja", act, cn, w / S * .555f, 32, 0x2e3236);
-    if (r >= 0) c.caja = cj[r].first;
-    ImGui::EndGroup();
-    ImGui::SameLine(0, P(14));
-    ImGui::BeginGroup();
-    Rotulo("IP");
-    Texto("ip", c.ip, 0, 32, nullptr, 0x2e3236);
-    ImGui::EndGroup();
-    const bool sin = c.caja == "no", suya = c.manda == "Caja";
-    const float w3 = (w - P(28)) / 3 / S;
-    auto seg = [&](const char* id, const char* n, std::string& v, const std::vector<std::string>& o, bool on, const char* tip) {
-        ImGui::BeginGroup();
-        Rotulo(n, tip);
-        const int q = Segmentos(id, o, v == o[0] ? 0 : 1, {}, 28, on, w3);
-        ImGui::EndGroup();
-        if (q >= 0) v = o[q];
-    };
-    seg("manda", "Quién manda en el rango", c.manda, {"Programa", "Caja"}, !sin, "Si manda el programa, se impone a lo que diga la app del fabricante y avisa si alguien lo cambia");
-    ImGui::SameLine(0, P(14));
-    seg("entra", "Entra · cámara", c.entra, {"Legal", "Full"}, !sin && !suya, "Cómo llega la señal de la cámara a la caja");
-    ImGui::SameLine(0, P(14));
-    seg("sale", "Sale · monitor", c.sale, {"Legal", "Full"}, !sin && !suya, "Cómo sale hacia el router y los monitores");
-    TxtFila("Recibe", kGris, 12, false, 30);
-    ImGui::SameLine();
-    const std::vector<std::string> dr = {"SDR", "HDR"};
-    r = Desplegable("rec", c.recibe, dr, 80, 30, 0x2e3236, "Si el look tiene SDR y HDR, cuál de las dos recibe esta caja");
-    if (r >= 0) c.recibe = dr[r];
-    const std::string& otra = m.cams[c.id == 'A' ? 1 : 0].caja;
-    ImGui::SameLine();
-    TxtFila(sin ? "" : suya ? "El programa lee el rango de la caja, pero no lo cambia." : c.caja[0] == 'b' && otra[0] == 'b' ? "Las dos cámaras en una BoxIO: el LUT baja de 33 a 17 puntos." : "", kGris, 12, false, 30);
-}
 
 // ------------------------------------------------------------------ proyectos y ajustes
 // Lo que se rellena una vez y hereda cada clip nuevo
@@ -1825,7 +1533,7 @@ void Interfaz::PantallaProyectos() {
     ImGui::PopStyleVar();
     Txt(pr[proyecto].first, kTexto, 18, true);
     Hueco(1, 2);
-    Aviso("En esta versión solo se guarda la ficha del rodaje. Los clips son inventados y vuelven a su sitio al cerrar el programa.", kAmbar, 0x33301f);
+    Aviso("En esta versión se guardan la ficha del rodaje, las cámaras, los layouts y las salidas. Los clips son inventados y vuelven a su sitio al cerrar el programa.", kAmbar, 0x33301f);
     if (!m.error.empty()) Aviso(m.error, 0xff9b90, 0x3a1f1c);
     Hueco(1, 4);
     if (proyecto == 0) { Ficha(); Hueco(1, 8); }
@@ -1862,7 +1570,7 @@ void Interfaz::PantallaProyectos() {
             for (const char* h : {"Llega en", "Clip", "Reconocido por", "Estado"}) { ImGui::TableNextColumn(); Txt(h, kGris, 12); }
             for (auto& x : f) {
                 if ((filtroImp == 1 && !x.ok) || (filtroImp == 2 && x.ok)) continue;
-                ImGui::TableNextRow(0, P(28));
+                ImGui::TableNextRow(ImGuiTableRowFlags_Headers, P(28));  // sin esta marca no se pueden ensanchar
                 ImGui::TableNextColumn(); Txt(x.a, kTexto, 12);
                 ImGui::TableNextColumn(); Txt(x.c, kTexto, 12);
                 ImGui::TableNextColumn(); Txt(x.p, 0xb4babf, 12);
@@ -1925,26 +1633,54 @@ void Interfaz::PantallaAjustes() {
         elige("Claqueta · toma", m.pr.reglaClaqueta.toma, dej);
         Parrafo("La carpeta y el códec de grabación llegarán con la grabación real.", kGris2);
     } else if (ajuste == "etiquetas") {
-        Parrafo("Qué significa cada color en este proyecto. A la derecha, el color que se escribe en Clip Color del CSV para DaVinci.", kGris, 13);
-        const std::vector<std::string> dv = {"Orange", "Apricot", "Yellow", "Lime", "Olive", "Green", "Teal", "Navy", "Blue", "Purple", "Violet", "Pink", "Tan", "Beige", "Brown", "Chocolate"};
+        Parrafo("Qué significa cada color en este proyecto. El color que eliges aquí es el que se escribe en DaVinci.", kGris, 13);
+        etiqueta = std::clamp(etiqueta, 0, (int)m.pr.etiquetas.size() - 1);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(10), P(8)));
         for (int i = 0; i < (int)m.pr.etiquetas.size(); ++i) {
             auto& e = m.pr.etiquetas[i];
             ImGui::PushID(i);
-            const ImVec2 p = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddCircleFilled(p + ImVec2(P(8), P(15)), P(8), C(e.color), 24);
-            ImGui::SetCursorScreenPos(p + ImVec2(P(28), 0));
-            Texto("n", e.nombre, ImGui::GetContentRegionAvail().x / S - 180, 30);
+            const ImVec2 p = ImGui::GetCursorScreenPos(), z(P(34), P(30));
+            if (ImGui::InvisibleButton("c", z)) etiqueta = i;
+            Tip(("Cambiar el color. Ahora: " + e.davinci).c_str());
+            ImGui::GetWindowDrawList()->AddRectFilled(p, p + z, C(e.color), P(6));
+            if (i == etiqueta) ImGui::GetWindowDrawList()->AddRect(p, p + z, C(kTexto), P(6), 0, P(2));
             ImGui::SameLine();
-            const int r = Desplegable("d", e.davinci, dv, 0);
-            if (r >= 0) e.davinci = dv[r];
+            Texto("n", e.nombre, 0, 30);
+            if (ImGui::IsItemActivated()) etiqueta = i;
             ImGui::PopID();
         }
+        ImGui::PopStyleVar();
+        Tarjeta t("pal", kCaja, 12, 8);
+        auto& e = m.pr.etiquetas[etiqueta];
+        Txt("Color de «" + e.nombre + "»", kGris, 11);
+        const float w = (ImGui::GetContentRegionAvail().x - 8 * P(6)) / 9;
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(6), P(6)));
+        for (int i = 0; i < (int)kColoresDaVinci.size(); ++i) {
+            const auto& c = kColoresDaVinci[i];
+            if (i % 9) ImGui::SameLine();
+            const ImVec2 p = ImGui::GetCursorScreenPos(), z(w, P(28));
+            if (ImGui::InvisibleButton(c.first.c_str(), z)) { e.davinci = c.first; e.color = c.second; }
+            Tip(c.first == "Red" ? "Red. DaVinci no lo tiene en su menú de colores: falta comprobar que lo cargue" : c.first.c_str());
+            ImGui::GetWindowDrawList()->AddRectFilled(p, p + z, C(c.second), P(5));
+            if (e.davinci == c.first) ImGui::GetWindowDrawList()->AddRect(p, p + z, C(0xffffff), P(5), 0, P(2));
+        }
+        ImGui::PopStyleVar();
     } else if (ajuste == "proyecto") {
         Parrafo("El pipeline va en cada look y los FPS en la entrada de cada cámara.", kGris, 13);
         nombre("Nombre");
         Texto("np", m.pr.nombre, 0, 30);
         nombre("Unidad");
         Texto("nu", m.pr.claqueta["uni"], 0, 30);
+    } else if (ajuste == "dispositivos") {
+        nombre("Driver de Blackmagic");
+        TxtFila(m.driverBmd.empty() ? "No está instalado" : "Desktop Video " + m.driverBmd, kTexto, 13, false, 30);
+        nombre("Driver de AJA");
+        TxtFila(m.driverAja.empty() ? "No hay ninguna tarjeta AJA" : m.driverAja, kTexto, 13, false, 30);
+        for (const auto& x : m.tomas) {
+            nombre(x.info.name.c_str());
+            const std::string q = m.QuienUsa(x.id);
+            TxtFila(!x.info.active ? "Desactivada por el perfil de la tarjeta" : q.empty() ? (x.info.hasInput && x.info.hasOutput ? "Libre · entrada o salida" : x.info.hasInput ? "Libre · entrada" : "Libre · salida") : "En uso: " + q, q.empty() ? kGris : kTexto, 13, false, 30);
+        }
     } else if (ajuste == "general") {
         nombre("Gráficos");
         TxtFila(m.error.empty() ? "Funcionando" : m.error, kTexto, 13, false, 30);
@@ -1953,8 +1689,9 @@ void Interfaz::PantallaAjustes() {
         b.h = 30;
         if (Boton("Abrir", b)) { std::string c = plat::ConfigPath(""); plat::OpenFolder(c); }
     } else if (ajuste == "atajos") {
-        const std::pair<const char*, const char*> a[] = {{"Elegir varios clips", "Mayúsculas o Ctrl/Cmd"}, {"Elegir todos", "Ctrl/Cmd + A"}, {"Ajuste fino en bolas y barras", "Mayúsculas"}, {"Volver a cero un mando", "Doble clic"},
-                                                         {"Monitor a pantalla completa", "Doble clic o F en su ventana"}, {"Salir de pantalla completa", "Esc"}};
+        const std::pair<const char*, const char*> a[] = {{"Elegir varios clips", "Mayúsculas o Ctrl/Cmd"}, {"Elegir todos", "Ctrl/Cmd + A"}, {"Ajuste fino en bolas y barras", "Mayúsculas"}, {"Restablecer un mando", "Doble clic, o su flecha ↺"},
+                                                         {"Monitor a pantalla completa", "Doble clic o F en su ventana"}, {"Salir de pantalla completa", "Esc"},
+                                                         {"Medir un punto en el lienzo", "Alt (Option). Con Mayúsculas, todos los valores"}, {"Dejar un marcador", "Alt + clic"}, {"Ver solo una capa", "Doble clic en ella"}, {"Copiar, pegar y duplicar capas", "Ctrl/Cmd + C, V y D"}, {"Borrar una capa", "Supr"}};
         for (const auto& x : a) { nombre(x.first); TxtFila(x.second, kTexto, 13, false, 30); }
     } else if (ajuste == "exportar") {
         Parrafo("Lo que sale marcado al abrir la ventana de Exportar.", kGris, 13);

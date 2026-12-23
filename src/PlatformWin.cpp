@@ -19,6 +19,7 @@
 
 #include "Compositor.h"
 #include "Platform.h"
+#include "VideoIO.h"
 #include "version.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
@@ -205,9 +206,38 @@ void SaveBackbuffer(const std::string& path) {
     bb->Release();
 }
 
+// Vigilante: espera a que la copia principal termine. Si terminó sin parar las salidas (Finalizar tarea, fallo),
+// deja la salida en negro y los canales libres (VideoIO: CleanStaleAja).
+int RunGuardian(DWORD pid) {
+    HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, pid);
+    if (!h) return 0;
+    WaitForSingleObject(h, INFINITE);
+    CloseHandle(h);
+    AjaLog("vigilante: el programa ha terminado, limpieza");
+    CleanStaleAja();  // si cerró bien no queda nada suyo y no hace nada
+    return 0;
+}
+
+// El vigilante no puede ser hijo directo: "Finalizar tarea" cierra la aplicación con sus hijos, y moriría con ella.
+// Se lanza a través de un intermediario que termina enseguida: así queda suelto y sobrevive.
+void LaunchGuardian(DWORD pid, bool direct) {
+    wchar_t exe[MAX_PATH];
+    if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return;
+    std::wstring cmd = L"\"" + std::wstring(exe) + (direct ? L"\" --vigilante " : L"\" --lanzar-vigilante ") + std::to_wstring(pid);
+    STARTUPINFOW si = {};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi = {};
+    if (CreateProcessW(exe, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+}
+
 }  // namespace
 
 namespace plat {
+
+void StartGuardian() { LaunchGuardian(GetCurrentProcessId(), false); }
 
 // Configuración en la carpeta estándar de Windows para los ajustes de cada usuario
 // (%APPDATA%\Project X, oculta como la Library de macOS), no junto al programa.
@@ -564,6 +594,11 @@ void DestroyMainWindow() {
 
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
     gInst = hInst;
+    for (int i = 1; i + 1 < __argc; ++i) {
+        const std::string a = __argv ? __argv[i] : "";
+        if (a == "--vigilante") return RunGuardian((DWORD)strtoul(__argv[i + 1], nullptr, 10));
+        if (a == "--lanzar-vigilante") { LaunchGuardian((DWORD)strtoul(__argv[i + 1], nullptr, 10), true); return 0; }
+    }
     SetUnhandledExceptionFilter(CrashHandler);
     ImGui_ImplWin32_EnableDpiAwareness();
     if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return 1;

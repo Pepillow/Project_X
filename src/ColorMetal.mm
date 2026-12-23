@@ -3,6 +3,8 @@
 
 #include <cstring>
 #include <map>
+#include <set>
+#include <mutex>
 
 #include "ColorGpu.h"
 #include "nucleo/Lut.h"
@@ -77,6 +79,12 @@ public:
         return true;
     }
     bool Prepara(const std::string& id, std::string& err) override { return Pide(id, err) != nullptr; }
+    bool Lista(const std::string& id) override { std::lock_guard<std::mutex> l(mTrans_); return trans_.count(id) || malas_.count(id); }
+    void Recicla() override {
+        for (auto i = viejas_.begin(); i != viejas_.end();)
+            if (--i->second <= 0) i = viejas_.erase(i);
+            else ++i;
+    }
     int CreaLut(const Lut3D& l, std::string& err) override {
         const int n = l.size;
         if (n < 2 || (int)l.rgb.size() < n * n * n * 3) { err = "LUT no válido"; return -1; }
@@ -194,7 +202,7 @@ public:
             for (int c = 0; c < 3; ++c) rgb[k * 3 + c] = f16 ? Medio(((const uint16_t*)b.contents)[k * 4 + c]) : ((const float*)b.contents)[k * 4 + c];
         return true;
     }
-    void Libera(int d) override { dest_.erase(d); }
+    void Libera(int d) override { auto i = dest_.find(d); if (i != dest_.end()) { viejas_.push_back({i->second, 3}); dest_.erase(i); } }
     bool Hay(int d) const override { auto i = dest_.find(d); return i != dest_.end() && i->second; }
     void* Textura(int d) const override { return Nativa(d); }
     void* Nativa(int d) const override { auto i = dest_.find(d); return i == dest_.end() ? nullptr : (__bridge void*)i->second; }
@@ -237,12 +245,16 @@ private:
         MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:f width:w height:h mipmapped:NO];
         d.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
         d.storageMode = MTLStorageModePrivate;
+        if (t) viejas_.push_back({t, 3});  // la interfaz puede estar dibujándola
         t = [dev_ newTextureWithDescriptor:d];
         return t;
     }
     const Trans* Pide(const std::string& id, std::string& err) {
-        auto i = trans_.find(id);
-        if (i != trans_.end()) return &i->second;
+        {
+            std::lock_guard<std::mutex> l(mTrans_);
+            auto i = trans_.find(id);
+            if (i != trans_.end()) return &i->second;
+        }
         const std::string s = paq_->Texto(id + "/metal");
         if (s.empty()) { err = "no existe la transformación " + id; return nullptr; }
         Trans t;
@@ -266,7 +278,11 @@ private:
             "\nstruct PxV { float4 pos [[position]]; float2 uv; };\nfragment float4 PSMain(PxV in [[stage_in]], texture2d<float> pxSrc [[texture(0)]]" + args +
             ") { return float4(PxColor(" + uso + "float4(pxSrc.read(uint2(in.pos.xy)).rgb, 1)).rgb, 1); }\n";
         id<MTLLibrary> l = Biblioteca(todo, err);
-        if (!l || !Par(l, @"PSMain", t.ps, err)) return nullptr;
+        const bool ok = l && Par(l, @"PSMain", t.ps, err);
+        std::lock_guard<std::mutex> ce(mTrans_);
+        if (!ok) { malas_.insert(id); return nullptr; }
+        auto i = trans_.find(id);
+        if (i != trans_.end()) return &i->second;  // la preparó otro hilo a la vez
         return &(trans_[id] = t);
     }
 
@@ -276,7 +292,10 @@ private:
     id<MTLLibrary> lib_;
     Pso cdl_, copia_, lutp_;
     id<MTLSamplerState> lin_, pto_;
+    std::mutex mTrans_;
     std::map<std::string, Trans> trans_;
+    std::set<std::string> malas_;
+    std::vector<std::pair<id<MTLTexture>, int>> viejas_;
     std::map<int, LutT> luts_;
     int sig_ = 0;
     std::map<int, id<MTLTexture>> dest_;

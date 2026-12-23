@@ -53,6 +53,7 @@ int NodoEnSalida(Look& l, int nodo, const std::string& sal, const std::string& a
 std::string AnadeSalida(Look& l);
 void QuitaSalida(Look& l, const std::string& sal);
 void ResetColor(Look& l);
+bool IgualLook(const Look& a, const Look& b);                                   // si se ven y se exportan igual
 bool TieneCurvasOLut(const Look& l);                                            // no cabe entero en un CDL
 // Pasos de la GPU para una salida. vista: 0 con look, 1 sin CDL, 2 limpio. lut(nombre) da el LUT cargado (-1 = no está).
 template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::string& sal, int vista, F lut);
@@ -75,13 +76,17 @@ struct Clip {
     int fpsTc = 25;                          // base del timecode
     // Señal simulada: de dónde sale la imagen
     std::string archivo;
+    bool sinVideo = false;                   // grabado de una toma SDI: de momento solo se guardan sus datos
     double in = 0, out = 0;
     int mini = -1, miniW = 160;              // miniatura en la GPU (sin look) y su ancho
     char Cam() const { return id.empty() ? 'A' : id[0]; }
     std::string D(const std::string& k) const { auto i = d.find(k); return i == d.end() ? std::string() : i->second; }
 };
 
-struct Etiqueta { unsigned color; std::string nombre, davinci; };
+struct Etiqueta { unsigned color; std::string nombre, davinci; };  // 'davinci' manda: el color es el de esa etiqueta allí
+extern const std::vector<std::pair<std::string, unsigned>> kColoresDaVinci;  // y Red, que no sale en su menú
+unsigned ColorDaVinci(const std::string& n);
+
 struct Filtro { std::string campo = "look"; int op = 0; std::string valor; };  // op: es, no es, contiene
 struct Grupo { std::string id, nombre; std::vector<std::string> niveles; Filtro f; };
 struct ReglaCorta { int escena = 0, toma = 0; };  // 0 poner «-», 1 vacío, 2 como estaba

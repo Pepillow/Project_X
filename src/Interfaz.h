@@ -1,4 +1,4 @@
-// Las cuatro pantallas del boceto: principal, Montaje, Proyectos y Ajustes.
+// Las pantallas del boceto: principal, Proyectos y Ajustes. Entradas, layouts y salidas, en InterfazLayouts.cpp.
 #pragma once
 #include <map>
 #include <set>
@@ -15,9 +15,9 @@ public:
     void Dibuja();  // un cuadro
     void Suelta(const std::vector<std::string>& archivos, float x, float y);  // arrastrados a la ventana
 
-    enum Pantalla { Principal, Montaje, Proyectos, Ajustes } pantalla = Principal;
+    enum Pantalla { Principal, Proyectos, Ajustes } pantalla = Principal;
     // Estado, público para la autoprueba
-    int izq = 0, centro = 0, der = 0, modo = 0;
+    int izq = 0;
     char cam = 'A';
     int nodo = -1;
     std::string rama;
@@ -28,30 +28,58 @@ public:
     std::vector<std::string> expClips;
     std::string expTitulo;
     OpcionesExportar op;
-    bool monitorAbierto[4] = {};
+    bool salir = false;
+    char entradaDe = 0;              // cámara que se está configurando
+    int layout = 0, capa = -1;
+    bool escAbierto = false, panelCol = false;
+    std::string ordenCol;            // "" = el orden del grupo
+    bool ordenAsc = false;
+    std::map<std::string, float> anchos;  // de cada columna, en puntos
+    float reparto = .44f;            // altura de la biblioteca
 
 private:
     Motor& m;
+    // layouts
+    LayoutConfig* LayoutAhora();
+    void Sincroniza(LayoutConfig& l);
+    void BorraCapa(LayoutConfig& l);
+    void TipoCapa(LayoutConfig& l, int i, int tipo);
+    void NuevaCapa(LayoutConfig& l, int entrada, int tipo, float cx, float cy);
+    void PegaCapa(LayoutConfig& l, const std::vector<LayerConfig>& v);
+    std::vector<LayerConfig> CapaConHijas(const LayoutConfig& l, int i) const;
+    void Divide(LayoutConfig& l, int modo);
+    std::string TextoPunto(const LayerConfig& l, const float cod[3], float y, bool full, bool todo);
+    std::vector<LayerConfig> copiaCapa;
+    bool iman = true, enfocaNombre = false, rejVert = false;
+    int renombra = -1, pestana_ = -1, rejCol = 2, rejFil = 2;
+    std::string nombreLayout, nombrePreset;
+    float ctx[2] = {.5f, .5f};
     // principal
     void PantallaPrincipal();
     void Grupos();
     void Looks();
-    void Senales();
     void Biblioteca();
     void Tabla(const std::vector<int>& lista);
-    void LayoutsYDemas();
     void Claqueta();
+    void BarraMenus(float alto);
+    void PanelColumnas();
+    void Entradas(float w, float h);
+    void DialogoEntrada();
+    void Layouts(float w, float h);
+    void Lienzo(LayoutConfig& l);
+    void Capas(float w, float h);
+    void CapaElegida(LayoutConfig& l);
+    void Escalado(LayerConfig& l);
+    void Recorte(LayerConfig& l);
+    void OpcionesScope(LayerConfig& l);
+    void Salidas(float w, float h);
     void PanelColor();
     void PanelNodos(Look& l, bool& cambia);
     void PanelNodoElegido(Look& l, bool& cambia);
-    void PanelSalida();
-    void BarraInferior();
     void Menus();
     void DialogoExportar();
     void DialogoGrupo();
     // otras
-    void PantallaMontaje();
-    void Puesto(Camara& c);
     void PantallaProyectos();
     void Ficha();
     void PantallaAjustes();
@@ -69,12 +97,12 @@ private:
     bool enfocaEd = false;
     std::string vista = "Rodaje", nombreVista;
     std::vector<std::string> orden;  // columnas cambiadas y aún sin guardar en una vista
-    bool editaCol = false;
+    std::string buscaCol;
     std::string menu, menuId;        // qué menú está abierto y sobre qué
     bool abreMenu = false;
     std::string curHue = "hh", curRgb = "m";
     Grupo ed;
     bool editaGrupo = false;
-    int filtroImp = 0, proyecto = 0;
+    int filtroImp = 0, proyecto = 0, etiqueta = 0;
     std::map<std::string, std::string> ajustes;
 };

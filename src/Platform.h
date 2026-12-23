@@ -19,6 +19,7 @@ std::string ConfigPath(const char* file);   // carpeta de ajustes del usuario (+
 std::string BundledPath(const char* name);  // recurso incluido con la app (junto al .exe o dentro del .app)
 void MakeDir(const std::string& path);
 FILE* OpenFile(const std::string& utf8Path, const char* mode);  // rutas UTF-8 con acentos
+void StartGuardian();                       // vigilante: si el programa muere, deja las tarjetas AJA en negro y libres
 void SetNoDialogs(bool on);                 // autoprueba: sin ventanas modales
 void ShowError(const std::string& msg);
 // Diálogo de abrir archivo; "" si se cancela. 'ext' sin punto ("cube").

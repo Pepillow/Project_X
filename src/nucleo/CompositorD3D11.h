@@ -11,6 +11,8 @@ public:
     ~CompositorD3D11() override;
     bool Init(std::string& err) override;
     const char* ApiName() const override { return "Direct3D 11"; }
+    void SelectOutput(int i) override;
+    void DropOutput(int i) override;
     // ten = salida en 10 bits (v210); si no, UYVY 8 bits.
     bool SetOutputSize(int w, int h, bool ten, std::string& err) override;
     bool OutputTenBit() const override { return outTen_; }
@@ -169,6 +171,15 @@ private:
     ID3D11RenderTargetView* viewOutRTV_ = nullptr;
     int viewW_ = 0, viewH_ = 0;
 
+    struct Out {  // lo que cambia de una salida a otra
+        int w = 0, h = 0;
+        bool ten = false;
+        ID3D11Texture2D *comp = nullptr, *enc = nullptr, *staging = nullptr, *preview = nullptr;
+        ID3D11RenderTargetView *compRTV = nullptr, *encRTV = nullptr, *previewRTV = nullptr;
+        ID3D11ShaderResourceView *compSRV = nullptr, *previewSRV = nullptr;
+    };
+    std::map<int, Out> outs_;  // las que no están elegidas
+    int outSel_ = 0;
     int outW_ = 0, outH_ = 0;
     ID3D11Texture2D* comp_ = nullptr;               // RGBA16F
     ID3D11RenderTargetView* compRTV_ = nullptr;

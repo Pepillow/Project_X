@@ -22,7 +22,7 @@ void Estilo() {
     s.ItemSpacing = ImVec2(P(6), P(6));
     s.ItemInnerSpacing = ImVec2(P(6), P(4));
     s.FramePadding = ImVec2(P(8), P(5));
-    s.ScrollbarSize = P(10);
+    s.ScrollbarSize = P(9);
     s.ScrollbarRounding = P(5);
     s.CellPadding = ImVec2(P(8), P(4));
     s.DisabledAlpha = 0.45f;
@@ -43,8 +43,8 @@ void Estilo() {
     c[ImGuiCol_HeaderActive] = V(kAzul);
     c[ImGuiCol_CheckMark] = V(0xffffff);
     c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_ScrollbarGrab] = V(0x44494e);
-    c[ImGuiCol_ScrollbarGrabHovered] = c[ImGuiCol_ScrollbarGrabActive] = V(0x5a6066);
+    c[ImGuiCol_ScrollbarGrab] = V(0x2e3236);  // casi como el fondo: que no llamen la atención
+    c[ImGuiCol_ScrollbarGrabHovered] = c[ImGuiCol_ScrollbarGrabActive] = V(0x454b51);
     c[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, .65f);
     c[ImGuiCol_NavCursor] = V(kAcento);
     c[ImGuiCol_TextSelectedBg] = V(kAcento, .45f);
@@ -135,6 +135,7 @@ void Parrafo(const std::string& t, unsigned color, float pt) {
 }
 void Rotulo(const char* t, const char* tip) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(6), P(4)));
+    ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset = 0;  // al lado de un campo de texto no baja
     Txt(t, kGris, 11);
     Tip(tip);
     ImGui::PopStyleVar();
@@ -277,6 +278,51 @@ bool Barra(const char* nombre, double& v, double min, double max, double cero, c
     ImGui::PopStyleVar();
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) { v = cero; r = true; }
     Tip(tip);
+    return r;
+}
+
+bool Restablece(const char* id, const char* tip, bool cambiado, float w, float h) {
+    ImGui::PushID(id);
+    const ImVec2 p = ImGui::GetCursorScreenPos(), z(P(w), P(h)), c = p + z * .5f;
+    const bool r = ImGui::InvisibleButton("r", z), enc = ImGui::IsItemHovered();
+    const ImU32 col = C(!cambiado ? 0x565c62 : enc ? 0xffffff : 0xd0d4d8, ImGui::GetStyle().Alpha);
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    const float k = P(5);
+    d->PathArcTo(c, k, -2.2f, 2.9f, 20);
+    d->PathStroke(col, 0, S * 1.4f);
+    const ImVec2 t = c + ImVec2(k * std::cos(-2.2f), k * std::sin(-2.2f));
+    d->AddTriangleFilled(t + ImVec2(-P(3), -P(1.5f)), t + ImVec2(P(2), -P(3)), t + ImVec2(P(1), P(2.5f)), col);
+    Tip(tip);
+    ImGui::PopID();
+    return r && cambiado;
+}
+void Estrella(ImVec2 c, float r, ImU32 col) {
+    ImVec2 v[10];
+    for (int i = 0; i < 10; ++i) { const float a = -1.5708f + i * .62832f, q = i & 1 ? r * .42f : r; v[i] = c + ImVec2(q * std::cos(a), q * std::sin(a)); }
+    ImGui::GetWindowDrawList()->AddConcavePolyFilled(v, 10, col);
+}
+bool BarraFila(const char* nombre, double& v, double min, double max, double cero, const std::string& valor, const char* tip, float anN, float anV) {
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(6), P(2)));
+    ImGui::BeginGroup();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float an = ImGui::GetContentRegionAvail().x, w = an - P(anN + anV + 22 + 10);
+    TxtCorto(nombre, P(anN), 0xb4babf, 12, false, 24);
+    Tip(tip);
+    ImGui::SetCursorScreenPos(p + ImVec2(P(anN + 4), P(4)));
+    bool r = BarraSola(nombre, v, min, max, std::max(P(24), w));
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) { v = cero; r = true; }
+    Tip(tip);
+    {
+        Fuente f(12);
+        const ImVec2 t = ImGui::CalcTextSize(valor.c_str());
+        ImGui::GetWindowDrawList()->AddText(ImVec2(p.x + an - P(24) - t.x, std::floor(p.y + (P(24) - t.y) / 2)), C(kTexto, ImGui::GetStyle().Alpha), valor.c_str());
+    }
+    ImGui::SetCursorScreenPos(p + ImVec2(an - P(22), 0));
+    if (Restablece(nombre, "Restablecer", std::fabs(v - cero) > 1e-6)) { v = cero; r = true; }
+    ImGui::SetCursorScreenPos(p);
+    ImGui::Dummy(ImVec2(an, P(24)));
+    ImGui::EndGroup();
+    ImGui::PopStyleVar();
     return r;
 }
 

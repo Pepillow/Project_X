@@ -55,6 +55,7 @@ struct LayerDraw {
 
 struct RenderOptions {
     float sharpen = 0;   // realce global de la salida (sin uso: la nitidez va por capa)
+    bool rec2020 = false;  // matriz YCbCr de Rec 2020 (salidas HDR) en vez de Rec 709
 };
 
 class Compositor {
@@ -62,6 +63,9 @@ public:
     virtual ~Compositor() = default;
     virtual bool Init(std::string& err) = 0;
     virtual const char* ApiName() const = 0;  // "Direct3D 11", "Metal"
+    // Varias salidas a la vez: elige sobre cuál actúan SetOutputSize, Render, OutputWidth... Cada una tiene su tamaño.
+    virtual void SelectOutput(int i) = 0;
+    virtual void DropOutput(int i) = 0;
     // ten = salida en 10 bits (v210); si no, UYVY 8 bits.
     virtual bool SetOutputSize(int w, int h, bool ten, std::string& err) = 0;
     virtual bool OutputTenBit() const = 0;

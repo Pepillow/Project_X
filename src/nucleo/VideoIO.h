@@ -1,4 +1,4 @@
-// Rotato: entradas y salidas de vídeo, independientes del fabricante.
+// Entradas y salidas de vídeo, independientes del fabricante.
 // Cada fabricante (Blackmagic DeckLink, AJA) aporta "conectores": un conector es una
 // toma física (SDI 1, HDMI In...) que puede capturar, sacar señal o ambas cosas.
 // El resto del programa solo conoce estas interfaces.
@@ -112,7 +112,7 @@ using ConnectorList = std::vector<std::unique_ptr<IConnector>>;
 // Añaden los conectores de cada fabricante y devuelven la versión del driver ("" si no hay).
 std::string EnumerateDeckLink(ConnectorList& out);
 std::string EnumerateAja(ConnectorList& out);
-// Para los canales AJA que dejó en marcha una copia de Rotato que ya no existe (matada o caída):
+// Para los canales AJA que dejó en marcha una copia del programa que ya no existe (matada o caída):
 // salida a negro y canales libres. Devuelve cuántos ha parado.
 int CleanStaleAja();
 bool AjaRegistryTest();

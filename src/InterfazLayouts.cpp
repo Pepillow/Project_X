@@ -1,0 +1,1296 @@
+// Parte de abajo de la pantalla principal: entradas, layouts con sus capas y salidas. El editor de capas sale de Rotato.
+#include "Interfaz.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "Platform.h"
+#include "imgui_internal.h"
+#include "nucleo/FalseColor.h"
+#include "nucleo/Scopes.h"
+
+using namespace ui;
+
+namespace {
+const ImU32 kColCapa[] = {IM_COL32(86, 170, 255, 255), IM_COL32(255, 166, 77, 255), IM_COL32(120, 210, 130, 255), IM_COL32(235, 120, 170, 255),
+                          IM_COL32(190, 150, 255, 255), IM_COL32(240, 210, 90, 255), IM_COL32(90, 210, 210, 255), IM_COL32(230, 130, 110, 255)};
+ImU32 ColCapa(const LayerConfig& l) { return kColCapa[((l.parent ? l.parent : l.id) + 7) % 8]; }
+ImU32 ConAlfa(ImU32 c, int a) { return (c & 0x00FFFFFF) | ((ImU32)a << 24); }
+std::string NombreCapa(const LayerConfig& l) {
+    const std::string c(1, (char)('A' + l.input));
+    if (l.kind == 1) return "Leyenda";
+    if (l.kind == 2) return "Cámara " + c + " · " + ScopeTypeName(l.scope.type);
+    return "Cámara " + c;
+}
+bool Item(const std::string& t, bool activo = true, const char* nota = nullptr) {
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(P(8), P(6)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(8), P(8)));
+    const bool r = ImGui::MenuItem(t.c_str(), nota, false, activo);
+    ImGui::PopStyleVar(2);
+    return r;
+}
+struct EstiloMenu {
+    EstiloMenu() { ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(P(10), P(9))); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(8), P(9))); }
+    ~EstiloMenu() { ImGui::PopStyleVar(2); }
+};
+float Iman(float v) {
+    static const float l[] = {0, 1 / 6.f, .25f, 1 / 3.f, .5f, 2 / 3.f, .75f, 5 / 6.f, 1};
+    for (float x : l) if (std::fabs(v - x) < .012f) return x;
+    return v;
+}
+ImVec2 AlLienzo(const LayerPlacement& pl, float u, float v) {  // punto de la imagen -> píxel de la salida
+    const float s = (u - pl.crop[0]) / pl.crop[2], t = (v - pl.crop[1]) / pl.crop[3];
+    float x = s, y = t;
+    if (pl.rotation == 90) { x = 1 - t; y = s; }
+    else if (pl.rotation == 180) { x = 1 - s; y = 1 - t; }
+    else if (pl.rotation == 270) { x = t; y = 1 - s; }
+    return ImVec2(pl.dest[0] + x * pl.dest[2], pl.dest[1] + y * pl.dest[3]);
+}
+bool ALaImagen(const LayerPlacement& pl, float ox, float oy, float& u, float& v) {
+    const float x = (ox - pl.dest[0]) / pl.dest[2], y = (oy - pl.dest[1]) / pl.dest[3];
+    if (x < 0 || y < 0 || x >= 1 || y >= 1) return false;
+    float s = x, t = y;
+    if (pl.rotation == 90) { s = y; t = 1 - x; }
+    else if (pl.rotation == 180) { s = 1 - x; t = 1 - y; }
+    else if (pl.rotation == 270) { s = 1 - y; t = x; }
+    u = pl.crop[0] + s * pl.crop[2];
+    v = pl.crop[1] + t * pl.crop[3];
+    return true;
+}
+int Borde(ImVec2 a, ImVec2 b, ImVec2 m) {  // 1 izquierda, 2 derecha, 4 arriba, 8 abajo, 16 dentro
+    const float t = P(6);
+    if (m.x < a.x - t || m.x > b.x + t || m.y < a.y - t || m.y > b.y + t) return 0;
+    int e = 0;
+    if (std::fabs(m.x - a.x) < t) e |= 1;
+    if (std::fabs(m.x - b.x) < t) e |= 2;
+    if (std::fabs(m.y - a.y) < t) e |= 4;
+    if (std::fabs(m.y - b.y) < t) e |= 8;
+    return e ? e : 16;
+}
+void Cursor(int e) {
+    if ((e & 3) && (e & 12)) ImGui::SetMouseCursor(((e & 1) != 0) == ((e & 4) != 0) ? ImGuiMouseCursor_ResizeNWSE : ImGuiMouseCursor_ResizeNESW);
+    else if (e & 3) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    else if (e & 12) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+    else if (e & 16) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+}
+std::string Coma(double v, int dec, bool signo = false) {
+    char b[32];
+    snprintf(b, sizeof(b), signo ? "%+.*f" : "%.*f", dec, v);
+    std::string s = b;
+    for (auto& c : s) if (c == '.') c = ',';
+    return s;
+}
+}  // namespace
+
+// ------------------------------------------------------------------ entradas
+void Interfaz::Entradas(float w, float h) {
+    ImGui::BeginChild("entradas", ImVec2(w, h));
+    TxtFila("Entradas", kTexto, 13, true);
+    Bot b;
+    b.pt = 12;
+    b.margen = 9;
+    b.tip = "Otra cámara, por una toma SDI libre, un archivo o la carta de prueba";
+    Derecha(P(78));
+    ImGui::BeginDisabled((int)m.cams.size() >= kMaxCams);
+    if (Boton("+ Cámara", b)) if (Camara* c = m.AnadeCamara()) { cam = c->id; nodo = -1; entradaDe = c->id; }
+    ImGui::EndDisabled();
+    const float an = ImGui::GetContentRegionAvail().x, ai = std::floor(m.cams.size() > 2 ? an * .4f : an * 9 / 16);
+    for (auto& c : m.cams) {
+        ImGui::PushID(c.id);
+        const ImVec2 p = ImGui::GetCursorScreenPos(), z(an, ai + P(60));
+        ImDrawList* d = ImGui::GetWindowDrawList();
+        d->AddRectFilled(p, p + z, C(kPanel), P(6));
+        ImGui::SetNextItemAllowOverlap();
+        if (ImGui::InvisibleButton("c", z)) { cam = c.id; nodo = -1; }
+        if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) { cam = c.id; menu = "live"; menuId = std::string(1, c.id); abreMenu = true; }
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) entradaDe = c.id;
+        Tip("Clic: elegirla para el color. Doble clic: configurarla. Clic derecho: más opciones");
+        d->AddRectFilled(p, p + ImVec2(an, ai), C(0x0c0d0e), P(6), ImDrawFlags_RoundCornersTop);
+        if (c.tex) Imagen(c.tex, c.w, c.h, p, p + ImVec2(an, ai));  // siempre el directo, también durante el playback
+        else { Fuente f(12); const char* t = "Sin señal"; d->AddText(p + (ImVec2(an, ai) - ImGui::CalcTextSize(t)) * .5f, C(kAmbar), t); }
+        auto chapa = [&](const std::string& t, bool der, unsigned col, bool neg) {
+            Fuente f(neg ? 12.f : 11.f, neg);
+            const ImVec2 tz = ImGui::CalcTextSize(t.c_str()), q(der ? p.x + an - tz.x - P(14) : p.x + P(6), p.y + P(6));
+            d->AddRectFilled(q, q + tz + ImVec2(P(8), P(4)), C(0x000000, .65f), P(3));
+            d->AddText(q + ImVec2(P(4), P(2)), C(col), t.c_str());
+        };
+        chapa(std::string(1, c.id), false, 0xffffff, true);
+        CaptureStatus s;
+        if (c.vivo.cap) s = c.vivo.cap->GetStatus();
+        if (m.grabando) chapa("● REC", true, 0xff6b5c, false);
+        else if (c.tex) chapa(c.vivo.sdi ? s.modeName : c.vivo.cap ? "Archivo" : "Carta", true, 0xd5e8da, false);
+        d->AddRect(p, p + z, cam == c.id ? C(kAcento) : C(kLinea), P(6), 0, cam == c.id ? P(1.5f) : 1.f);
+        const Toma* t = c.vivo.sdi ? m.BuscaToma(c.vivo.ruta) : nullptr;
+        const std::string de = c.vivo.sdi ? (t ? t->info.name : std::string("Tarjeta desconectada")) : c.vivo.ruta.empty() ? "Carta de prueba" : MediaFileName(c.vivo.ruta);
+        const float tw = an - P(48);
+        ImGui::SetCursorScreenPos(p + ImVec2(P(8), ai + P(6)));
+        TxtCorto(c.modelo, tw, kTexto, 12, true);
+        ImGui::SetCursorScreenPos(p + ImVec2(P(8), ai + P(23)));
+        TxtCorto(c.vivo.error.empty() ? de : c.vivo.error, tw, c.vivo.error.empty() ? kGris : kAmbar, 11);
+        if (!c.vivo.error.empty()) Tip((de + ": " + c.vivo.error).c_str());
+        ImGui::SetCursorScreenPos(p + ImVec2(P(8), ai + P(39)));
+        TxtCorto(c.play.empty() ? c.curva.substr(0, c.curva.find(" · ")) + " · EI " + c.ei : "Playback: " + c.play, tw, c.play.empty() ? kGris : kAzulClaro, 11);
+        ImGui::SetCursorScreenPos(p + ImVec2(an - P(36), ai + P(16)));
+        Bot q;
+        q.w = q.h = 28;
+        q.margen = 4;
+        q.tip = "Toma SDI, cámara, curva y LUT box";
+        if (Boton("•••", q)) { entradaDe = c.id; cam = c.id; }
+        ImGui::SetCursorScreenPos(p);
+        ImGui::Dummy(z);
+        Hueco(1, 1);
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+}
+
+void Interfaz::DialogoEntrada() {
+    Camara* c = m.Busca(entradaDe);
+    if (!c) { entradaDe = 0; return; }
+    if (!AbreDialogo("Entrada", 640)) return;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(10), P(8)));
+    TxtFila(std::string("Cámara ") + c->id, kTexto, 16, true);
+    Derecha(ImGui::CalcTextSize("Quitar cámara").x + P(24));
+    bool quita = false;
+    ImGui::BeginDisabled(m.cams.size() < 2);
+    if (Boton("Quitar cámara")) quita = true;
+    ImGui::EndDisabled();
+    const float w = ImGui::GetContentRegionAvail().x, wi = std::floor(w * .5f), hi = std::floor(wi * 9 / 16);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    d->AddRectFilled(p, p + ImVec2(wi, hi), C(0x0c0d0e), P(6));
+    if (c->tex) Imagen(c->tex, c->w, c->h, p, p + ImVec2(wi, hi), P(5));
+    else { const char* t = "Sin señal"; d->AddText(p + (ImVec2(wi, hi) - ImGui::CalcTextSize(t)) * .5f, C(kAmbar), t); }
+    ImGui::Dummy(ImVec2(wi, hi));
+    ImGui::SameLine(0, P(14));
+    ImGui::BeginGroup();
+    const float wd = (w - wi - P(14)) / S;
+    auto idt = [&] { for (auto& n : c->look.nodos) if (n.t == Nodo::Idt) n.nombre = IdtDe(*c); if (!c->privado) c->enviado = c->look; };
+    {
+        ImGui::BeginGroup();
+        Rotulo("Entra por");
+        std::vector<std::string> op = {"Carta de prueba", "Archivo de vídeo…"}, ids = {"", ""};
+        const auto l = m.Libres(false, c->vivo.sdi ? c->vivo.ruta : "");
+        op.push_back(m.tomas.empty() ? "#No hay ninguna tarjeta" : l.empty() ? "#No quedan tomas libres" : "#Tarjeta");
+        ids.push_back("");
+        std::string act = c->vivo.ruta.empty() ? op[0] : c->vivo.sdi ? "Tarjeta desconectada" : MediaFileName(c->vivo.ruta);
+        for (const auto& x : l) { op.push_back(x.second); ids.push_back(x.first); if (c->vivo.sdi && x.first == c->vivo.ruta) act = x.second; }
+        const int r = Desplegable("por", act, op, wd);
+        if (r == 0) m.PonEntrada(*c, "", false);
+        if (r == 1) EligeArchivo(*c);
+        if (r > 2) m.PonEntrada(*c, ids[r], true);
+        ImGui::EndGroup();
+    }
+    std::vector<std::string> mods;
+    int im = 0;
+    for (const auto& x : Modelos()) { if (x.first == c->modelo) im = (int)mods.size(); mods.push_back(x.first); }
+    auto campo = [&](const char* id, const char* n, const std::string& v, const std::vector<std::string>& op, float an, const char* tip = nullptr) {
+        ImGui::BeginGroup();
+        Rotulo(n, tip);
+        const int r = Desplegable(id, v, op, an);
+        ImGui::EndGroup();
+        return r;
+    };
+    int r = campo("mod", "Cámara", c->modelo, mods, wd, "Lo pones tú: la señal muchas veces no trae metadatos");
+    if (r >= 0) { c->modelo = mods[r]; c->curva = Modelos()[r].second[0]; im = r; idt(); }
+    r = campo("cur", "Curva y gamut", c->curva, Modelos()[im].second, wd * .64f);
+    if (r >= 0) { c->curva = Modelos()[im].second[r]; idt(); }
+    ImGui::SameLine();
+    const std::vector<std::string> eis = {"200", "400", "800", "1600", "3200"}, lf = {"Legal", "Full"}, dr = {"SDR", "HDR"};
+    r = campo("ei", "EI", c->ei, eis, wd * .36f - 10, "Coloca el gris medio y el quemado en el False Color");
+    if (r >= 0) c->ei = eis[r];
+    ImGui::EndGroup();
+    if (!c->vivo.error.empty()) Aviso(c->vivo.error, kAmbar, 0x33301f);
+    if (c->vivo.rep && !c->vivo.rep->IsStill()) {
+        const bool on = c->vivo.rep->Playing();
+        Bot b;
+        b.w = 96;
+        if (Boton(on ? "Pausa" : "Reproducir", b)) c->vivo.rep->SetPlaying(!on);
+        ImGui::SameLine();
+        double t = c->vivo.rep->Position();
+        if (BarraSola("pos", t, 0, std::max(.04, c->vivo.rep->Duration()), ImGui::GetContentRegionAvail().x)) c->vivo.rep->Seek(t);
+    }
+    const float w3 = (w - P(20)) / 3 / S;
+    r = campo("ran", "Rango de la señal", c->entra, lf, w3, "Cómo sale la señal de la cámara. Vale para la tarjeta y para la LUT box");
+    if (r >= 0) c->entra = lf[r];
+    ImGui::SameLine();
+    ImGui::BeginGroup();
+    Rotulo("IDT en ACES", "Sale sola de la cámara y la curva");
+    TxtFila(IdtDe(*c), kTexto, 13, false, 30);
+    ImGui::EndGroup();
+    d->AddLine(ImGui::GetCursorScreenPos(), ImGui::GetCursorScreenPos() + ImVec2(w, 0), C(kLinea));
+    Hueco(1, 1);
+    TxtFila("LUT box", kTexto, 13, true, 22);
+    ImGui::SameLine();
+    TxtFila("Se guarda, pero todavía no se conecta con la caja", kAmbar, 12, false, 22);
+    const std::pair<const char*, const char*> cj[] = {{"no", "Sin LUT box"}, {"cb", "AJA ColorBox"}, {"b1", "FSI BoxIO · canal 1"}, {"b2", "FSI BoxIO · canal 2"}, {"is", "TVLogic IS-mini"}, {"co", "Teradek COLR"}};
+    std::vector<std::string> cn;
+    std::string act;
+    for (const auto& x : cj) { cn.push_back(x.second); if (c->caja == x.first) act = x.second; }
+    r = campo("caja", "Caja", act, cn, w3);
+    if (r >= 0) c->caja = cj[r].first;
+    ImGui::BeginDisabled(c->caja == "no");
+    ImGui::SameLine();
+    ImGui::BeginGroup();
+    Rotulo("IP");
+    Texto("ip", c->ip, w3, 30);
+    ImGui::EndGroup();
+    ImGui::SameLine();
+    const std::vector<std::string> mm = {"Programa", "Caja"};
+    r = campo("man", "Quién manda en el rango", c->manda, mm, w3, "Si manda el programa, se impone a lo que diga la app del fabricante y avisa si alguien lo cambia");
+    if (r >= 0) c->manda = mm[r];
+    r = campo("sal", "Sale hacia el monitor", c->sale, lf, w3);
+    if (r >= 0) c->sale = lf[r];
+    if (c->look.salidas.size() > 1) {
+        ImGui::SameLine();
+        r = campo("rec", "LUT que se le manda", c->recibe, dr, w3, "La caja recibe siempre el log de la cámara. Este look tiene salida SDR y HDR: elige con cuál se hace el LUT");
+        if (r >= 0) c->recibe = dr[r];
+    }
+    ImGui::EndDisabled();
+    Hueco(1, 2);
+    Hueco(1, 0);
+    Derecha(P(96));
+    Bot b;
+    b.fondo = kAzul;
+    b.texto = 0xffffff;
+    b.h = 32;
+    b.w = 96;
+    if (Boton("Listo", b) || quita || ImGui::IsKeyPressed(ImGuiKey_Escape)) { entradaDe = 0; ImGui::CloseCurrentPopup(); }
+    ImGui::PopStyleVar();
+    CierraDialogo();
+    if (quita) { m.QuitaCamara(c->id); cam = m.cams[0].id; nodo = -1; }
+}
+
+// ------------------------------------------------------------------ layouts
+LayoutConfig* Interfaz::LayoutAhora() {
+    auto& v = m.cfg.layouts;
+    if (v.empty()) { LayoutConfig l; l.name = "Layout 1"; v.push_back(l); }
+    layout = std::clamp(layout, 0, (int)v.size() - 1);
+    return &v[layout];
+}
+void Interfaz::Sincroniza(LayoutConfig& l) {
+    const int id = capa >= 0 && capa < (int)l.layers.size() ? l.layers[capa].id : -1;
+    if (SyncSubLayers(l)) capa = id >= 0 ? LayerIndexById(l.layers, id) : -1;
+}
+void Interfaz::BorraCapa(LayoutConfig& l) {
+    if (capa < 0 || capa >= (int)l.layers.size()) return;
+    l.layers.erase(l.layers.begin() + capa);
+    capa = -1;
+    SyncSubLayers(l);
+    if (l.autoLayout) TileLayers(l);
+}
+void Interfaz::TipoCapa(LayoutConfig& l, int i, int tipo) {
+    LayerConfig& c = l.layers[i];
+    if (tipo < 0) c.kind = 0;
+    else {
+        if (c.kind != 2 || c.scope.type != tipo) {
+            auto d = m.cfg.scopeDefaults.find(tipo);
+            c.scope = d != m.cfg.scopeDefaults.end() ? d->second : ScopeConfig();
+            c.scope.type = tipo;
+        }
+        c.kind = 2;
+        c.fc.clear();
+    }
+    Sincroniza(l);
+}
+void Interfaz::NuevaCapa(LayoutConfig& l, int entrada, int tipo, float cx, float cy) {
+    int arriba = 0, giradas = 0;
+    for (const auto& x : l.layers) if (!x.parent) { ++arriba; giradas += x.rotation == 90 || x.rotation == 270; }
+    if (!arriba) l.autoLayout = true;
+    LayerConfig c;
+    c.input = entrada;
+    if (tipo >= 0) {
+        c.kind = 2;
+        auto d = m.cfg.scopeDefaults.find(tipo);
+        if (d != m.cfg.scopeDefaults.end()) c.scope = d->second;
+        c.scope.type = tipo;
+    }
+    for (const auto& x : l.layers) if (!x.parent && giradas == arriba) { c.rotation = x.rotation; break; }  // monitor en vertical
+    c.cell[2] = c.cell[3] = .5f;
+    c.cell[0] = cx - .25f;
+    c.cell[1] = cy - .25f;
+    ClampCell(c.cell);
+    c.id = NextLayerId(l);
+    if (l.autoLayout) l.layers.insert(l.layers.begin(), c);
+    else l.layers.push_back(c);  // delante, para que se vea
+    if (l.autoLayout) TileLayers(l);
+    capa = LayerIndexById(l.layers, c.id);
+}
+void Interfaz::PegaCapa(LayoutConfig& l, const std::vector<LayerConfig>& v) {
+    if (v.empty()) return;
+    std::vector<LayerConfig> n = v;
+    const int id = NextLayerId(l);
+    for (size_t i = 0; i < n.size(); ++i) {
+        n[i].id = id + (int)i;
+        if (i) n[i].parent = id;
+        else { n[i].cell[0] += .03f; n[i].cell[1] += .03f; ClampCell(n[i].cell); }
+        l.layers.push_back(n[i]);
+    }
+    SyncSubLayers(l);
+    if (l.autoLayout) TileLayers(l);
+    capa = LayerIndexById(l.layers, id);
+}
+std::vector<LayerConfig> Interfaz::CapaConHijas(const LayoutConfig& l, int i) const {
+    std::vector<LayerConfig> v;
+    if (i < 0 || i >= (int)l.layers.size()) return v;
+    const LayerConfig& c = l.layers[i];
+    const int p = c.parent ? LayerIndexById(l.layers, c.parent) : i;
+    if (p < 0) return v;
+    v.push_back(l.layers[p]);
+    for (const auto& x : l.layers) if (x.parent == l.layers[p].id) v.push_back(x);
+    return v;
+}
+void Interfaz::Divide(LayoutConfig& l, int modo) {  // una señal multiview: una capa por cámara, con su recorte
+    if (capa < 0) return;
+    const LayerConfig base = l.layers[capa];
+    int w = 0, h = 0;
+    if (!m.TamanoEntrada(base.input, w, h)) return;
+    const float W = (float)w, H = (float)h, *c = base.cell;
+    struct R { float x, y, w, h; };
+    std::vector<R> s, z;
+    const float a = c[2] / 2, b = c[3] / 2;
+    if (modo == 2) { s = {{0, 0, W, H / 2}, {0, H / 2, W, H / 2}}; z = {{c[0], c[1], c[2], b}, {c[0], c[1] + b, c[2], b}}; }
+    else if (modo == 3) {
+        s = {{0, 0, W / 2, H / 2}, {W / 2, 0, W / 2, H / 2}, {0, H / 2, W / 2, H / 2}, {W / 2, H / 2, W / 2, H / 2}};
+        z = {{c[0], c[1], a, b}, {c[0] + a, c[1], a, b}, {c[0], c[1] + b, a, b}, {c[0] + a, c[1] + b, a, b}};
+    } else {
+        const float y = modo ? H / 4 : 0, q = modo ? H / 2 : H;
+        s = {{0, y, W / 2, q}, {W / 2, y, W / 2, q}};
+        z = {{c[0], c[1], a, c[3]}, {c[0] + a, c[1], a, c[3]}};
+    }
+    l.layers.erase(l.layers.begin() + capa);
+    int id = std::max(NextLayerId(l), base.id + 1);
+    std::vector<LayerConfig> n;
+    for (size_t k = 0; k < s.size(); ++k) {
+        LayerConfig x = base;
+        x.cropMode = 2;
+        x.cropOn = true;
+        x.crop[0] = s[k].x; x.crop[1] = s[k].y; x.crop[2] = s[k].w; x.crop[3] = s[k].h;
+        x.cell[0] = z[k].x; x.cell[1] = z[k].y; x.cell[2] = z[k].w; x.cell[3] = z[k].h;
+        x.id = k ? id++ : base.id;
+        n.push_back(x);
+    }
+    l.layers.insert(l.layers.begin() + capa, n.rbegin(), n.rend());
+    l.autoLayout = false;
+    capa = LayerIndexById(l.layers, base.id);
+}
+
+void Interfaz::Layouts(float w, float h) {
+    ImGui::BeginChild("layouts", ImVec2(w, h), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    LayoutConfig* l = LayoutAhora();
+    // pestañas
+    TxtFila("Layouts", kTexto, 13, true);
+    ImGui::SameLine(0, P(10));
+    const float tw = ImGui::GetContentRegionAvail().x - P(34);
+    ImGui::BeginChild("tabs", ImVec2(tw, P(28)), 0, ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoScrollbar);
+    int quita = -1, dup = -1;
+    auto& ls = m.cfg.layouts;
+    for (int i = 0; i < (int)ls.size(); ++i) {
+        if (i) ImGui::SameLine(0, P(4));
+        ImGui::PushID(i);
+        if (renombra == i) {
+            if (enfocaNombre) { ImGui::SetKeyboardFocusHere(); enfocaNombre = false; }
+            const bool intro = Texto("n", nombreLayout, 120, 28, nullptr, kFondo, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+            if (ImGui::IsKeyPressed(ImGuiKey_Escape)) renombra = -1;
+            else if (intro || ImGui::IsItemDeactivated()) {
+                std::string n;
+                for (char c : nombreLayout) if (c != '[' && c != ']' && c != '#' && c != ';' && (unsigned char)c >= 32) n += c;
+                if (!n.empty() && (!m.Layout(n) || m.Layout(n) == &ls[i])) {
+                    for (auto& s : m.salidas) if (s.layout == ls[i].name) s.layout = n;
+                    ls[i].name = n;
+                } else if (!n.empty()) Avisa("Ya hay un layout que se llama así");
+                renombra = -1;
+            }
+        } else {
+            Bot b;
+            b.fondo = i == layout ? kAzul : kCaja;
+            b.texto = i == layout ? 0xffffff : 0xc4c9ce;
+            b.r = 5;
+            b.pt = 12;
+            b.margen = 10;
+            const bool pulsada = Boton((ls[i].name + "##l").c_str(), b);
+            if (i == layout && pestana_ != layout) { pestana_ = layout; ImGui::SetScrollHereX(.5f); }  // que se vea la elegida
+            if (pulsada) { layout = i; capa = -1; m.soloId = 0; }
+            if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) { renombra = i; nombreLayout = ls[i].name; enfocaNombre = true; }
+            if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) { ImGui::SetDragDropPayload("layout", &i, sizeof(i)); ImGui::EndDragDropSource(); }
+            if (ImGui::BeginDragDropTarget()) {
+                if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("layout")) { const int de = *(const int*)pl->Data; if (de < (int)ls.size()) { const LayoutConfig x = ls[de]; ls.erase(ls.begin() + de); ls.insert(ls.begin() + i, x); layout = i; } }
+                ImGui::EndDragDropTarget();
+            }
+            Tip("Doble clic: cambiar el nombre. Clic derecho: más opciones. Arrastra para ordenarlos");
+            EstiloMenu e;
+            if (ImGui::BeginPopupContextItem("ml")) {
+                if (Item("Cambiar el nombre")) { renombra = i; nombreLayout = ls[i].name; enfocaNombre = true; }
+                if (Item("Duplicar")) dup = i;
+                if (Item("Guardar como plantilla")) { m.cfg.templates.push_back(ls[i]); Avisa("Plantilla «" + ls[i].name + "» guardada: sale en +"); }
+                if (Item("Fijar esta versión")) { ls[i].saved = ls[i].layers; Avisa("«Restablecer» volverá a esta versión"); }
+                if (Item("Restablecer", !ls[i].saved.empty())) { ls[i].layers = ls[i].saved; capa = -1; }
+                if (Item("Borrar", ls.size() > 1)) quita = i;
+                ImGui::EndPopup();
+            }
+        }
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    if (dup >= 0) { LayoutConfig x = ls[dup]; std::string n = x.name + " copia"; while (m.Layout(n)) n += " 2"; x.name = n; ls.insert(ls.begin() + dup + 1, x); layout = dup + 1; capa = -1; }
+    if (quita >= 0) {
+        const std::string n = ls[quita].name;
+        ls.erase(ls.begin() + quita);
+        for (auto& s : m.salidas) if (s.layout == n) s.layout = ls[0].name;
+        capa = -1;
+    }
+    ImGui::SameLine(0, P(6));
+    Bot b;
+    b.w = 28;
+    b.margen = 4;
+    b.tip = "Nuevo layout: plantilla, rejilla o vacío";
+    if (Boton("+", b)) ImGui::OpenPopup("nuevo");
+    {
+        EstiloMenu e;
+        if (ImGui::BeginPopup("nuevo")) {
+            auto anade = [&](LayoutConfig x) {
+                std::string n = x.name;
+                for (int k = 2; m.Layout(x.name); ++k) x.name = n + " " + std::to_string(k);
+                if (x.saved.empty()) x.saved = x.layers;
+                ls.push_back(x);
+                layout = (int)ls.size() - 1;
+                capa = -1;
+            };
+            Txt("Plantillas", kGris2, 11);
+            const char* nom[] = {"Lado a lado", "Quad", "2 apiladas (monitor vertical)", "3 apiladas (monitor vertical)", "Pantalla completa"};
+            for (int k = 0; k < PresetCount(); ++k) if (Item(nom[k])) { LayoutConfig x = PresetLayout(k); x.name = nom[k]; anade(x); }
+            int borra = -1;
+            for (int k = 0; k < (int)m.cfg.templates.size(); ++k) {
+                ImGui::PushID(k);
+                if (!k) { ImGui::Separator(); Txt("Mis plantillas", kGris2, 11); }
+                const float y = ImGui::GetCursorPosY();
+                ImGui::SetNextItemAllowOverlap();
+                if (Item(m.cfg.templates[k].name)) { LayoutConfig x = m.cfg.templates[k]; x.preset = -1; x.saved = x.layers; anade(x); }
+                ImGui::SetCursorPos(ImVec2(P(230), y));
+                if (Equis("b", "Borrar esta plantilla", 22, 18)) borra = k;
+                ImGui::PopID();
+            }
+            if (borra >= 0) m.cfg.templates.erase(m.cfg.templates.begin() + borra);
+            ImGui::Separator();
+            Txt("Rejilla", kGris2, 11);
+            TxtFila("Columnas y filas", kTexto, 13, false, 26);
+            ImGui::SameLine();
+            const std::vector<std::string> n4 = {"1", "2", "3", "4"};
+            int r = Desplegable("co", std::to_string(rejCol), n4, 48, 26, kCampo2);
+            if (r >= 0) rejCol = r + 1;
+            ImGui::SameLine();
+            r = Desplegable("fi", std::to_string(rejFil), n4, 48, 26, kCampo2);
+            if (r >= 0) rejFil = r + 1;
+            Casilla("ve", "Monitor en vertical", rejVert, "Gira cada capa 90° para un monitor girado a la izquierda");
+            if (Item("Crear la rejilla")) { std::vector<int> in; for (const auto& c : m.cams) in.push_back(c.N()); anade(GridLayout(rejCol, rejFil, rejVert, in)); }
+            ImGui::Separator();
+            if (Item("Vacío")) { LayoutConfig x; x.name = "Layout " + std::to_string(ls.size() + 1); anade(x); }
+            ImGui::EndPopup();
+        }
+    }
+    l = LayoutAhora();
+    Lienzo(*l);
+    ImGui::EndChild();
+}
+
+// Los valores de un punto, como en el cuentagotas de Rotato: de la señal de la cámara
+std::string Interfaz::TextoPunto(const LayerConfig& l, const float cod[3], float y, bool full, bool todo) {
+    const Camara* c = m.Busca((char)('A' + l.input));
+    const InputConfig in = c ? c->Entrada() : InputConfig();
+    auto sig = [&](float v) { return full ? v / 1023.f : (v - 64) / 876.f; };
+    const FcScale* sc = l.fc.empty() ? nullptr : FcFindScale(m.cfg, EscalaFc(m.cfg, l.fc, in));
+    const bool log = FcCurveIsLog(in.curve);
+    auto st = [&](float v) { const double s = FcStopsAt(in.curve, in.ei, full, sig(v)); return s <= -29 ? std::string("--") : Coma(s, 1, true); };
+    if (!todo) {
+        if (sc && sc->stops && log) return st(y) + " st";
+        return sc && sc->bits10 ? Coma(y, 0) : Coma(sig(y) * 100, 0) + " %";
+    }
+    std::string s = "R " + Coma(cod[0], 0) + "  G " + Coma(cod[1], 0) + "  B " + Coma(cod[2], 0) + "\nY " + Coma(sig(y) * 100, 0) + " %";
+    if (log) s += "\nR " + st(cod[0]) + "  G " + st(cod[1]) + "  B " + st(cod[2]) + " st";
+    return s;
+}
+
+void Interfaz::Lienzo(LayoutConfig& L) {
+    int ow = 0, oh = 0;
+    void* t = m.Editor(L.name, ow, oh);
+    const ImVec2 caja0 = ImGui::GetCursorScreenPos(), caja = ImGui::GetContentRegionAvail();
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    d->AddRectFilled(caja0, caja0 + caja, C(0x101112), P(6));
+    const ImVec2 av(caja.x - P(20), caja.y - P(20) - P(22));
+    if (!t || ow < 1 || av.x < 20 || av.y < 20) return;
+    const float e = std::min(av.x / ow, av.y / oh);
+    const ImVec2 z(std::floor(ow * e), std::floor(oh * e)), p0(std::floor(caja0.x + (caja.x - z.x) / 2), std::floor(caja0.y + P(10) + (av.y - z.y) / 2));
+    d->AddImage((ImTextureID)(intptr_t)t, p0, p0 + z);
+    d->AddRect(p0 - ImVec2(1, 1), p0 + z + ImVec2(1, 1), C(0x3a3e42));
+    ImGui::SetCursorScreenPos(p0);
+    ImGui::InvisibleButton("lienzo", z);
+    const bool enc = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+    bool clic = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    const ImVec2 mo = ImGui::GetIO().MousePos;
+    d->PushClipRect(p0, p0 + z, true);
+    if (m.soloId && (m.soloLayout != L.name || LayerIndexById(L.layers, m.soloId) < 0)) m.soloId = 0;
+    if (capa >= (int)L.layers.size()) capa = -1;
+    auto sitio = [&](const LayerConfig& l, LayerPlacement& pl) {
+        int w = 0, h = 0;
+        return m.TamanoEntrada(l.input, w, h) && PlaceLayer(l, InputConfig(), w, h, ow, oh, pl);
+    };
+    // cuentagotas (Alt) y marcadores
+    const auto vis = SoloCapa(L.layers, m.soloId);
+    {
+        const bool todo = ImGui::GetIO().KeyShift;
+        auto cruz = [&](ImVec2 c, ImU32 col) {
+            for (int k = 0; k < 2; ++k) {
+                const ImU32 q = k ? col : IM_COL32(0, 0, 0, 220);
+                const float g = k ? 1.5f : 3.5f, r = P(6);
+                d->AddLine(c - ImVec2(r, 0), c - ImVec2(2, 0), q, g); d->AddLine(c + ImVec2(2, 0), c + ImVec2(r, 0), q, g);
+                d->AddLine(c - ImVec2(0, r), c - ImVec2(0, 2), q, g); d->AddLine(c + ImVec2(0, 2), c + ImVec2(0, r), q, g);
+            }
+        };
+        auto rotulo = [&](ImVec2 c, const std::string& s, ImU32 col) {
+            Fuente f(todo ? 13.f : 18.f, !todo);
+            const ImVec2 ts = ImGui::CalcTextSize(s.c_str());
+            ImVec2 a = c + ImVec2(P(9), P(6));
+            if (a.x + ts.x + P(8) > p0.x + z.x) a.x = c.x - P(17) - ts.x;
+            if (a.y + ts.y + P(6) > p0.y + z.y) a.y = c.y - P(12) - ts.y;
+            d->AddRectFilled(a, a + ts + ImVec2(P(8), P(6)), IM_COL32(0, 0, 0, 190), P(4));
+            d->AddText(a + ImVec2(P(4), P(3)), col, s.c_str());
+        };
+        float rgb[3], y;
+        bool full = false;
+        LayerPlacement pl;
+        for (const auto& l : vis) {
+            if (l.kind || l.hidden || l.pins.empty() || !sitio(l, pl)) continue;
+            for (size_t k = 0; k + 1 < l.pins.size(); k += 2) {
+                const ImVec2 c = p0 + AlLienzo(pl, l.pins[k], l.pins[k + 1]) * e;
+                cruz(c, IM_COL32(255, 220, 60, 255));
+                rotulo(c, std::to_string(k / 2 + 1) + "  " + (m.Muestra(l.input, l.pins[k], l.pins[k + 1], rgb, y, full) ? TextoPunto(l, rgb, y, full, todo) : "sin señal"), IM_COL32(255, 220, 60, 255));
+            }
+        }
+        if (enc && ImGui::GetIO().KeyAlt) {
+            const auto o = DrawOrder(vis);
+            for (int k = (int)o.size() - 1; k >= 0; --k) {
+                const LayerConfig& l = vis[o[k]];
+                float u, v;
+                if (l.kind || l.hidden || !sitio(l, pl) || !ALaImagen(pl, (mo.x - p0.x) / e, (mo.y - p0.y) / e, u, v)) continue;
+                ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+                cruz(mo, IM_COL32_WHITE);
+                rotulo(mo, m.Muestra(l.input, u, v, rgb, y, full) ? TextoPunto(l, rgb, y, full, todo) : "sin señal", IM_COL32_WHITE);
+                if (clic) { const int r = LayerIndexById(L.layers, l.id); if (r >= 0 && L.layers[r].pins.size() < 16) { L.layers[r].pins.push_back(u); L.layers[r].pins.push_back(v); } }
+                break;
+            }
+            clic = false;
+            ImGui::ClearActiveID();
+        }
+    }
+    const bool alt = ImGui::GetIO().KeyAlt;
+    if (m.soloId) {
+        const std::string s = "Solo: " + NombreCapa(L.layers[LayerIndexById(L.layers, m.soloId)]) + "  ·  doble clic o Esc para volver";
+        const ImVec2 ts = ImGui::CalcTextSize(s.c_str()), a(p0.x + (z.x - ts.x) / 2 - P(8), p0.y + P(8));
+        d->AddRectFilled(a, a + ts + ImVec2(P(16), P(8)), IM_COL32(0, 0, 0, 190), P(5));
+        d->AddText(a + ImVec2(P(8), P(4)), IM_COL32_WHITE, s.c_str());
+        if ((enc && ImGui::IsMouseDoubleClicked(0) && !alt) || (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape))) m.soloId = 0;
+    } else if (!alt || act) {
+        auto celda = [&](const LayerConfig& l, ImVec2& a, ImVec2& b) { a = p0 + ImVec2(l.cell[0] * z.x, l.cell[1] * z.y); b = a + ImVec2(l.cell[2] * z.x, l.cell[3] * z.y); };
+        const auto orden_ = DrawOrder(L.layers);
+        for (int pasada = 0; pasada < 2; ++pasada)
+            for (int i = 0; i < (int)L.layers.size(); ++i) {
+                const LayerConfig& l = L.layers[i];
+                const bool s = i == capa;
+                if ((pasada == 1) != s || (l.hidden && !s)) continue;
+                const ImU32 col = ColCapa(l);
+                ImVec2 a, b;
+                celda(l, a, b);
+                const Camara* c = m.Busca((char)('A' + l.input));
+                int iw, ih;
+                if (!l.hidden && !m.TamanoEntrada(l.input, iw, ih)) {
+                    const char* n = c ? "Sin señal" : "Sin cámara";
+                    d->AddRectFilled(a, b, ConAlfa(col, 20));
+                    d->AddText((a + b - ImGui::CalcTextSize(n)) * .5f, ConAlfa(col, 190), n);
+                }
+                if (s) { d->AddRect(a - ImVec2(1, 1), b + ImVec2(1, 1), IM_COL32(0, 0, 0, 200), 0, P(4)); d->AddRect(a, b, col, 0, P(2)); }
+                else d->AddRect(a, b, ConAlfa(col, 130));
+                std::string n = NombreCapa(l);
+                if (l.rotation && !l.parent) n += "  " + std::to_string(l.rotation) + "°";
+                if (l.hidden) n += " · oculta";
+                Fuente f(11);
+                const ImVec2 ts = ImGui::CalcTextSize(n.c_str());
+                d->PushClipRect(a, b, true);
+                d->AddRectFilled(a + ImVec2(P(4), P(4)), a + ts + ImVec2(P(12), P(8)), s ? col : IM_COL32(0, 0, 0, 170), P(3));
+                d->AddText(a + ImVec2(P(8), P(6)), s ? IM_COL32(10, 10, 12, 255) : IM_COL32_WHITE, n.c_str());
+                d->PopClipRect();
+                if (s)
+                    for (float x : {a.x, (a.x + b.x) / 2, b.x})
+                        for (float y : {a.y, (a.y + b.y) / 2, b.y})
+                            if (x != (a.x + b.x) / 2 || y != (a.y + b.y) / 2) { const float r = P(4); d->AddRectFilled(ImVec2(x - r, y - r), ImVec2(x + r, y + r), IM_COL32_WHITE, 2); d->AddRect(ImVec2(x - r, y - r), ImVec2(x + r, y + r), col, 2, 1.5f); }
+            }
+        static int modo = 0, giro0 = 0;  // bordes, 16 mover, 32 girar
+        static float c0[4];
+        static ImVec2 m0;
+        auto tirador = [&](ImVec2& h) {
+            if (capa < 0 || (L.layers[capa].parent && L.layers[capa].anchored)) return false;
+            ImVec2 a, b;
+            celda(L.layers[capa], a, b);
+            h = ImVec2(b.x + P(15), a.y - P(15));
+            if (h.x > p0.x + z.x - 6 || h.y < p0.y + 6) h = ImVec2(b.x - P(20), a.y + P(20));
+            return true;
+        };
+        ImVec2 h;
+        const bool hay = tirador(h), enTirador = hay && std::hypot(mo.x - h.x, mo.y - h.y) < P(9);
+        if (hay) {
+            const float r = P(7);
+            d->AddCircleFilled(h, r + 2, IM_COL32(0, 0, 0, 200));
+            d->AddCircleFilled(h, r, IM_COL32_WHITE);
+            d->PathArcTo(h, r * .55f, -2.6f, 1.6f, 12);
+            d->PathStroke(ColCapa(L.layers[capa]), 2.f);
+            if (enc && enTirador && !act) { ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); ImGui::SetTooltip("Arrastra para girar la capa en pasos de 90°"); }
+        }
+        auto borde = [&](const LayerConfig& l) { ImVec2 a, b; celda(l, a, b); return Borde(a, b, mo); };
+        auto debajo = [&] { for (int k = (int)orden_.size() - 1; k >= 0; --k) if (!L.layers[orden_[k]].hidden && borde(L.layers[orden_[k]]) == 16) return orden_[k]; return -1; };
+        if (enc && capa >= 0 && !act && !enTirador) Cursor(borde(L.layers[capa]));
+        if (act && modo != 32) Cursor(modo);
+        if (clic) {
+            modo = 0;
+            if (enTirador) { modo = 32; giro0 = L.layers[capa].rotation; }
+            else if (capa >= 0) modo = borde(L.layers[capa]);
+            if (!modo || (modo == 16 && debajo() >= 0 && debajo() != capa)) { capa = debajo(); modo = capa >= 0 ? 16 : 0; }
+            if (capa >= 0) { memcpy(c0, L.layers[capa].cell, sizeof(c0)); m0 = mo; }
+        }
+        if (enc && ImGui::IsMouseDoubleClicked(0) && capa >= 0) { const LayerConfig& s = L.layers[capa]; m.soloId = s.parent ? s.parent : s.id; m.soloLayout = L.name; modo = 0; }
+        if (enc && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) { capa = debajo(); ctx[0] = (mo.x - p0.x) / z.x; ctx[1] = (mo.y - p0.y) / z.y; ImGui::OpenPopup("capa"); }
+        if (act && capa >= 0 && modo == 32 && ImGui::IsMouseDragging(0, 1)) {
+            ImVec2 a, b;
+            celda(L.layers[capa], a, b);
+            const ImVec2 c = (a + b) * .5f;
+            float g = (std::atan2(mo.y - c.y, mo.x - c.x) - std::atan2(m0.y - c.y, m0.x - c.x)) * 57.29578f;
+            while (g > 180) g -= 360;
+            while (g < -180) g += 360;
+            L.layers[capa].rotation = ((giro0 + (int)std::lround(g / 90) * 90) % 360 + 360) % 360;
+            Sincroniza(L);
+        } else if (act && capa >= 0 && modo && ImGui::IsMouseDragging(0, 2)) {
+            const float dx = (mo.x - m0.x) / z.x, dy = (mo.y - m0.y) / z.y;
+            float x0 = c0[0], y0 = c0[1], x1 = x0 + c0[2], y1 = y0 + c0[3];
+            auto im = [&](float v) { return iman ? Iman(v) : v; };
+            if (modo == 16) {
+                auto pega = [&](float p, float q) { const float a = im(p), b = im(p + q); if (a != p && (b == p + q || std::fabs(a - p) <= std::fabs(b - p - q))) return a; return b != p + q ? b - q : p; };
+                x0 = pega(std::clamp(x0 + dx, 0.f, 1 - c0[2]), c0[2]);
+                y0 = pega(std::clamp(y0 + dy, 0.f, 1 - c0[3]), c0[3]);
+                x1 = x0 + c0[2];
+                y1 = y0 + c0[3];
+            } else {
+                if (modo & 1) x0 = im(std::clamp(x0 + dx, 0.f, 1.f));
+                if (modo & 2) x1 = im(std::clamp(x1 + dx, 0.f, 1.f));
+                if (modo & 4) y0 = im(std::clamp(y0 + dy, 0.f, 1.f));
+                if (modo & 8) y1 = im(std::clamp(y1 + dy, 0.f, 1.f));
+            }
+            LayerConfig& c = L.layers[capa];
+            if (!c.parent) L.autoLayout = false;  // colocada a mano: se acaba el reparto automático
+            c.cell[0] = std::min(x0, x1); c.cell[1] = std::min(y0, y1);
+            c.cell[2] = std::fabs(x1 - x0); c.cell[3] = std::fabs(y1 - y0);
+            ClampCell(c.cell);
+            if (c.parent) { const int o = LayerIndexById(L.layers, c.parent); if (o >= 0) ComputeRel(c, L.layers[o]); }
+            Sincroniza(L);
+        }
+    }
+    d->PopClipRect();
+    {
+        EstiloMenu est;
+        if (ImGui::BeginPopup("capa")) {
+            const bool hay = capa >= 0 && capa < (int)L.layers.size();
+            if (hay) Txt(NombreCapa(L.layers[capa]), kGris2, 11);
+            if (ImGui::BeginMenu("Nueva capa")) {
+                for (const auto& c : m.cams)
+                    if (ImGui::BeginMenu((std::string("Cámara ") + c.id).c_str())) {
+                        if (Item("Imagen")) NuevaCapa(L, c.N(), -1, ctx[0], ctx[1]);
+                        for (int k = 0; k < kScopeTypes; ++k) if (Item(ScopeTypeName(k))) NuevaCapa(L, c.N(), k, ctx[0], ctx[1]);
+                        ImGui::EndMenu();
+                    }
+                ImGui::EndMenu();
+            }
+            if (Item("Repartir las capas", !L.layers.empty())) { L.autoLayout = true; TileLayers(L); }
+            if (hay) {
+                const bool sub = L.layers[capa].parent != 0;
+                if (!sub && L.layers[capa].kind == 0 && ImGui::BeginMenu("Dividir una señal multiview")) {
+                    const char* n[] = {"2 lado a lado", "2 lado a lado, con bandas negras", "2 arriba y abajo", "Quad"};
+                    for (int k = 0; k < 4; ++k) if (Item(n[k])) Divide(L, k);
+                    ImGui::EndMenu();
+                }
+                if (Item("Ver solo esta capa", true, "Doble clic")) { const LayerConfig& s = L.layers[capa]; m.soloId = s.parent ? s.parent : s.id; m.soloLayout = L.name; }
+                if (Item("Quitar los marcadores", !L.layers[capa].pins.empty())) L.layers[capa].pins.clear();
+                if (Item(L.layers[capa].hidden ? "Mostrar" : "Ocultar")) { L.layers[capa].hidden = !L.layers[capa].hidden; if (L.autoLayout) TileLayers(L); }
+                if (Item("Copiar", true, "Ctrl C")) copiaCapa = CapaConHijas(L, capa);
+            }
+            if (Item("Pegar", !copiaCapa.empty(), "Ctrl V")) PegaCapa(L, copiaCapa);
+            if (hay && Item("Duplicar", true, "Ctrl D")) PegaCapa(L, CapaConHijas(L, capa));
+            if (hay && Item("Borrar", true, "Supr")) BorraCapa(L);
+            ImGui::EndPopup();
+        }
+    }
+    // teclado, con el foco en los layouts
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace)) BorraCapa(L);
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Shortcut | ImGuiKey_C) && capa >= 0) copiaCapa = CapaConHijas(L, capa);
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Shortcut | ImGuiKey_V)) PegaCapa(L, copiaCapa);
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Shortcut | ImGuiKey_D)) PegaCapa(L, CapaConHijas(L, capa));
+    }
+    ImGui::SetCursorScreenPos(ImVec2(caja0.x + P(10), caja0.y + caja.y - P(25)));
+    Casilla("iman", "Imantar", iman, "Al mover o cambiar de tamaño, las capas se ajustan a mitades, tercios, cuartos y sextos");
+    const std::string inf = std::to_string(ow) + " × " + std::to_string(oh);
+    std::string ay = "Alt: medir un punto · Doble clic: ver solo una capa";
+    Fuente f(11);
+    const float ti = ImGui::CalcTextSize(inf.c_str()).x, ta = ImGui::CalcTextSize(ay.c_str()).x;
+    d->AddText(ImVec2(caja0.x + caja.x - P(10) - ti, caja0.y + caja.y - P(23)), C(kGris2), inf.c_str());
+    if (ta + ti + P(130) < caja.x) d->AddText(ImVec2(caja0.x + (caja.x - ta) / 2, caja0.y + caja.y - P(23)), C(kGris2), ay.c_str());
+}
+
+// ------------------------------------------------------------------ capas
+void Interfaz::Capas(float w, float h) {
+    ImGui::BeginChild("capas", ImVec2(w, h));
+    LayoutConfig& L = *LayoutAhora();
+    if (capa >= (int)L.layers.size()) capa = -1;
+    TxtFila("Capas", kTexto, 13, true);
+    Derecha(P(64));
+    Bot b;
+    b.pt = 12;
+    b.margen = 9;
+    b.tip = "Una imagen o un scope de cualquier cámara";
+    if (Boton("+ Capa", b)) ImGui::OpenPopup("mas");
+    {
+        EstiloMenu e;
+        if (ImGui::BeginPopup("mas")) {
+            for (const auto& c : m.cams)
+                if (ImGui::BeginMenu((std::string("Cámara ") + c.id).c_str())) {
+                    if (Item("Imagen")) NuevaCapa(L, c.N(), -1, .5f, .5f);
+                    for (int k = 0; k < kScopeTypes; ++k) if (Item(ScopeTypeName(k))) NuevaCapa(L, c.N(), k, .5f, .5f);
+                    ImGui::EndMenu();
+                }
+            ImGui::EndPopup();
+        }
+    }
+    // de la de delante a la del fondo, cada una con su leyenda debajo
+    std::vector<int> filas;
+    for (int i = (int)L.layers.size() - 1; i >= 0; --i) {
+        if (L.layers[i].parent) continue;
+        filas.push_back(i);
+        for (int k = (int)L.layers.size() - 1; k >= 0; --k) if (L.layers[k].parent == L.layers[i].id) filas.push_back(k);
+    }
+    int de = -1, a = -1;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, P(3)));
+    for (int i : filas) {
+        LayerConfig& l = L.layers[i];
+        ImGui::PushID(l.id);
+        const ImVec2 p = ImGui::GetCursorScreenPos(), z(ImGui::GetContentRegionAvail().x, P(27));
+        ImGui::SetNextItemAllowOverlap();
+        if (ImGui::InvisibleButton("l", z)) capa = i;
+        ImDrawList* d = ImGui::GetWindowDrawList();
+        d->AddRectFilled(p, p + z, C(i == capa ? kSel : ImGui::IsItemHovered() ? 0x24272a : kPanel), P(4));
+        if (!l.parent) {
+            if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) { ImGui::SetDragDropPayload("capa", &l.id, sizeof(int)); ImGui::EndDragDropSource(); }
+            if (ImGui::BeginDragDropTarget()) { if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("capa")) { de = *(const int*)pl->Data; a = l.id; } ImGui::EndDragDropTarget(); }
+        }
+        Tip("La primera de la lista queda delante. Arrastra para cambiar el orden");
+        const float x = p.x + P(l.parent ? 22 : 8);
+        d->AddRectFilled(ImVec2(x, p.y + P(9)), ImVec2(x + P(9), p.y + P(18)), l.hidden ? ConAlfa(ColCapa(l), 90) : ColCapa(l), P(2));
+        Fuente f(12);
+        const std::string n = NombreCapa(l);
+        const ImVec2 t = ImGui::CalcTextSize(n.c_str());
+        const char* ojo = l.hidden ? "Oculta" : "Visible";
+        const float to = ImGui::CalcTextSize(ojo).x + P(14), fin = p.x + z.x - to;
+        ImGui::PushStyleColor(ImGuiCol_Text, C(l.hidden ? 0x7d848a : kTexto));
+        ImGui::RenderTextEllipsis(d, ImVec2(x + P(16), std::floor(p.y + (z.y - t.y) / 2)), ImVec2(fin, p.y + z.y), fin, n.c_str(), nullptr, &t);
+        ImGui::PopStyleColor();
+        ImGui::SetCursorScreenPos(ImVec2(fin, p.y));
+        if (ImGui::InvisibleButton("ojo", ImVec2(to, z.y))) { l.hidden = !l.hidden; if (L.autoLayout) TileLayers(L); }
+        d->AddText(ImVec2(fin + P(7), std::floor(p.y + (z.y - t.y) / 2)), C(ImGui::IsItemHovered() ? kTexto : kGris), ojo);
+        ImGui::SetCursorScreenPos(p);
+        ImGui::Dummy(z);
+        ImGui::PopID();
+    }
+    ImGui::PopStyleVar();
+    if (de >= 0 && de != a) {  // por identificador: la lista va al revés que el dibujo
+        const int id = capa >= 0 ? L.layers[capa].id : -1, i = LayerIndexById(L.layers, de);
+        const int j0 = LayerIndexById(L.layers, a);
+        const LayerConfig x = L.layers[i];
+        L.layers.erase(L.layers.begin() + i);
+        L.layers.insert(L.layers.begin() + std::min(j0, (int)L.layers.size()), x);
+        SyncSubLayers(L);
+        if (L.autoLayout) TileLayers(L);
+        capa = id >= 0 ? LayerIndexById(L.layers, id) : -1;
+    }
+    if (filas.empty()) Parrafo("Este layout está vacío. Añade una capa con «+ Capa» o con el clic derecho en el lienzo.");
+    if (capa >= 0) {
+        const ImVec2 p = ImGui::GetCursorScreenPos() + ImVec2(0, P(4));
+        ImGui::GetWindowDrawList()->AddLine(p, p + ImVec2(ImGui::GetContentRegionAvail().x, 0), C(kLinea));
+        Hueco(1, 8);
+        ImGui::PushID(L.layers[capa].id);
+        CapaElegida(L);
+        ImGui::PopID();
+    } else if (!filas.empty()) Parrafo("Elige una capa para ver sus opciones: imagen, escalado, recorte, False Color…", kGris2);
+    ImGui::EndChild();
+}
+
+void Interfaz::CapaElegida(LayoutConfig& L) {
+    LayerConfig& l = L.layers[capa];
+    const float an = ImGui::GetContentRegionAvail().x;
+    Bot b;
+    b.h = 26;
+    b.pt = 12;
+    b.margen = 9;
+    if (l.parent) {
+        Parrafo("Va con su capa: se mueve, gira y cambia de tamaño con ella. Se puede colocar aparte en el lienzo.");
+        if (Boton("Quitar la leyenda", b)) BorraCapa(L);
+        return;
+    }
+    auto campo = [&](const char* id, const char* n, const std::string& v, const std::vector<std::string>& op, const char* tip = nullptr) {
+        Rotulo(n, tip);
+        return Desplegable(id, v, op, 0, 28, kCampo, nullptr, 12);
+    };
+    std::vector<std::string> en, tipos = {"Imagen"};
+    for (const auto& c : m.cams) en.push_back(std::string("Cámara ") + c.id);
+    for (int k = 0; k < kScopeTypes; ++k) tipos.push_back(ScopeTypeName(k));
+    int r = campo("en", "Entrada", std::string("Cámara ") + (char)('A' + l.input), en, "La capa enseña el directo de esa cámara, su playback o sus pruebas en privado");
+    if (r >= 0) { l.input = m.cams[r].N(); Sincroniza(L); return; }
+    r = campo("ti", "Tipo", tipos[l.kind == 2 ? l.scope.type + 1 : 0], tipos);
+    if (r >= 0) { TipoCapa(L, capa, r - 1); return; }
+    const std::vector<std::string> vis = {"Con look", "Sin CDL", "Limpio · log"};
+    r = campo("vi", l.kind == 2 ? "Qué mide" : "Imagen", vis[l.vista], vis, "Con look sigue a la vista elegida en Color. Limpio es la señal de la cámara, y permite medir en Stops");
+    if (r >= 0) l.vista = r;
+    if (l.kind == 2) { OpcionesScope(l); Hueco(1, 2); }
+    else {
+        Escalado(l);
+        // recorte
+        bool rec = l.cropMode != 0 && l.cropOn;
+        if (Casilla("rec", "Recortar", rec, "Qué zona de la señal usa esta capa: separar un multiview, quitar menús o hacer zoom. Al quitarlo se recuerda")) {
+            if (rec && l.cropMode == 0) { l.cropMode = 1; l.crop[0] = l.crop[1] = 0; l.crop[2] = l.crop[3] = 1; }
+            l.cropOn = rec;
+        }
+        if (rec) Recorte(l);
+        // false color
+        const Camara* c = m.Busca((char)('A' + l.input));
+        const InputConfig in = MedidaFc(c ? c->Entrada() : InputConfig(), l.fcAfterLut);
+        bool fc = !l.fc.empty();
+        if (Casilla("fc", "False Color", fc, "Colorea la imagen según su exposición. Mide la señal de la cámara, sin el look, salvo que se pida lo contrario")) { l.fc = fc ? EscalaFc(m.cfg, "", in) : ""; Sincroniza(L); return; }
+        if (fc) {
+            std::vector<std::string> ids, noms;
+            const bool log = FcCurveIsLog(in.curve);
+            for (const auto& s : m.cfg.fcScales) if (log || !s.stops) { ids.push_back(s.id); noms.push_back(s.name); }
+            const FcScale* s = FcFindScale(m.cfg, EscalaFc(m.cfg, l.fc, in));
+            r = campo("es", "Escala", s ? s->name : "", noms);
+            if (r >= 0) { l.fc = ids[r]; Sincroniza(L); return; }
+            if (Casilla("de", "Medir con el look", l.fcAfterLut, "Mide la imagen ya convertida, como la ve el monitor, en IRE")) { Sincroniza(L); return; }
+            int ley = -1;
+            for (int k = 0; k < (int)L.layers.size(); ++k) if (L.layers[k].kind == 1 && L.layers[k].parent == l.id) ley = k;
+            bool on = ley >= 0;
+            if (Casilla("le", "Leyenda", on, "La barra de colores, dentro de la capa")) {
+                const int id = l.id;
+                if (on) {
+                    LayerConfig x;
+                    x.kind = 1;
+                    x.parent = l.id;
+                    x.input = l.input;
+                    x.fc = l.fc;
+                    x.fcAfterLut = l.fcAfterLut;
+                    x.rel[1] = .92f; x.rel[2] = 1; x.rel[3] = .08f;
+                    x.id = NextLayerId(L);
+                    L.layers.push_back(x);
+                } else L.layers.erase(L.layers.begin() + ley);
+                SyncSubLayers(L);
+                capa = LayerIndexById(L.layers, id);
+                return;
+            }
+            const std::string nota = m.NotaFc(l);
+            if (!nota.empty()) Parrafo(nota, kAmbar, 11);
+        }
+        Casilla("ga", "Avisar fuera de rango", l.gamut, "Raya en magenta lo que pasa del 100 % y en azul lo que baja del 0 %");
+    }
+    TxtFila("Girar", kGris, 12, false, 26);
+    ImGui::SameLine();
+    b.w = 34;
+    if (Boton("−90°", b)) { l.rotation = (l.rotation + 270) % 360; Sincroniza(L); }
+    ImGui::SameLine();
+    if (Boton("+90°", b)) { l.rotation = (l.rotation + 90) % 360; Sincroniza(L); }
+    ImGui::SameLine();
+    TxtFila(std::to_string(l.rotation) + "°", kTexto, 12, false, 26);
+    b.w = (an / S - 6) / 2;
+    if (Boton("Repartir", b)) { L.autoLayout = true; TileLayers(L); }
+    Tip("Reparte todas las capas por el lienzo, y las mantiene repartidas al añadir o quitar");
+    ImGui::SameLine();
+    if (Boton("Borrar capa", b)) BorraCapa(L);
+}
+
+// Reescalado: el mismo que en Rotato. Automático según cuánto se amplía o se reduce la capa, o un preset, o a mano.
+void Interfaz::Escalado(LayerConfig& l) {
+    int w = 0, h = 0, ow, oh;
+    m.TamanoLayout(LayoutAhora()->name, ow, oh);
+    LayerPlacement pl;
+    const bool sabe = m.TamanoEntrada(l.input, w, h) && PlaceLayer(l, InputConfig(), w, h, ow, oh, pl);
+    const float zoom = sabe ? pl.zoom : 1;
+    ScaleSettings v = ResolveScale(m.cfg, l, zoom);
+    Rotulo("Escalado", "Automático no toca nada a 1:1 y añade nitidez poco a poco, según cuánto se amplía o se reduce de verdad la capa");
+    std::vector<std::string> op = {"Automático"}, ids = {"auto"};
+    std::string act = l.scale == "auto" ? "Automático" : l.scale;
+    for (const auto& p : m.cfg.scalePresets) { op.push_back(p.name); ids.push_back(p.id); if (p.id == l.scale) act = p.name; }
+    if (l.scaleCustom) act += " · modificado";
+    const int r = Desplegable("esc", act, op, 0, 28, kCampo, nullptr, 12);
+    if (r >= 0) { l.scale = ids[r]; l.scaleCustom = false; }
+    const std::string z = !sabe ? "Sin señal" : zoom > 1.03f ? "Ampliada ×" + Coma(zoom, 2) : zoom < .97f ? "Reducida ×" + Coma(zoom, 2) : "1:1";
+    Bot b;
+    b.h = 24;
+    b.pt = 12;
+    b.margen = 8;
+    const float tb = P(66);
+    TxtCorto(z, ImGui::GetContentRegionAvail().x - tb - P(6), kGris, 11, false, 24);
+    Derecha(tb);
+    b.w = 66;
+    if (Boton(escAbierto ? "Ocultar" : "Ajustar…", b)) escAbierto = !escAbierto;
+    if (!escAbierto) return;
+    bool c = false;
+    const std::vector<std::string> fi = {"Lanczos-3", "Lanczos-4 (más nítido)", "Píxel exacto"};
+    const int mapa[] = {0, 2, 1};
+    Rotulo("Filtro", "Lanczos: al reducir conserva el detalle sin aliasing y al ampliar da transiciones limpias. Píxel exacto repite cada píxel");
+    const int f = Desplegable("fil", fi[v.scaler == 2 ? 1 : v.scaler == 1 ? 2 : 0], fi, 0, 28, kCampo, nullptr, 12);
+    if (f >= 0) { v.scaler = mapa[f]; c = true; }
+    ImGui::BeginDisabled(v.scaler == 1);
+    const ScaleSettings base = [&] { LayerConfig x = l; x.scaleCustom = false; return ResolveScale(m.cfg, x, zoom); }();
+    double n = v.sharpen, a = v.antiRing;
+    if (BarraFila("Nitidez", n, 0, 1.5, base.sharpen, Coma(n, 2), "Compensa el detalle que pierde el propio escalado: 0,20 al ampliar y 0,10 al reducir dejan la imagen como el original", 74, 34)) { v.sharpen = (float)n; c = true; }
+    if (BarraFila("Anti-ringing", a, 0, 1, base.antiRing, Coma(a, 2), "Solo al ampliar: evita el halo junto a los bordes de mucho contraste", 74, 34)) { v.antiRing = (float)a; c = true; }
+    ImGui::EndDisabled();
+    if (c) { l.scaleCustom = true; l.custom = v; }
+    if (sabe && v.scaler != 1 && v.sharpen > (zoom > 1.03f ? .2f : zoom < .97f ? .1f : 0.f) + .12f) Parrafo("Con esta nitidez la imagen sale con más definición que el original, y puede engañar al juzgar el foco.", kAmbar, 11);
+    if (!l.scaleCustom) return;
+    b.w = 0;
+    if (Boton("Guardar como preset…", b)) { nombrePreset.clear(); ImGui::OpenPopup("preset"); }
+    EstiloMenu e;
+    if (ImGui::BeginPopup("preset")) {
+        Txt("Nombre del preset", kGris2, 11);
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        const bool intro = Texto("np", nombrePreset, 180, 28, nullptr, kFondo, ImGuiInputTextFlags_EnterReturnsTrue);
+        if ((Boton("Guardar") || intro) && !nombrePreset.empty()) {
+            ScalePreset p;
+            int k = 1;
+            while (FindScalePreset(m.cfg, "u" + std::to_string(k))) ++k;
+            p.id = "u" + std::to_string(k);
+            p.name = nombrePreset;
+            p.s = l.custom;
+            m.cfg.scalePresets.push_back(p);
+            l.scale = p.id;
+            l.scaleCustom = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+}
+
+void Interfaz::Recorte(LayerConfig& l) {
+    const Camara* c = m.Busca((char)('A' + l.input));
+    int w = 0, h = 0;
+    if (!c || !c->tex || !m.TamanoEntrada(l.input, w, h)) { Parrafo("Hace falta señal para dibujar el recorte."); return; }
+    if (l.cropMode != 2) {
+        l.crop[0] *= w; l.crop[1] *= h; l.crop[2] *= w; l.crop[3] *= h;
+        l.cropMode = 2;
+    }
+    const float an = ImGui::GetContentRegionAvail().x, s = an / w;
+    const ImVec2 z(an, h * s), p = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("reco", z);
+    const bool act = ImGui::IsItemActive(), enc = ImGui::IsItemHovered();
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    d->AddImage((ImTextureID)(intptr_t)c->tex, p, p + z);
+    const ImVec2 a = p + ImVec2(l.crop[0], l.crop[1]) * s, b = a + ImVec2(l.crop[2], l.crop[3]) * s;
+    const ImU32 so = IM_COL32(0, 0, 0, 160);
+    d->AddRectFilled(p, ImVec2(p.x + z.x, a.y), so);
+    d->AddRectFilled(ImVec2(p.x, b.y), p + z, so);
+    d->AddRectFilled(ImVec2(p.x, a.y), ImVec2(a.x, b.y), so);
+    d->AddRectFilled(ImVec2(b.x, a.y), ImVec2(p.x + z.x, b.y), so);
+    d->AddRect(a, b, ColCapa(l), 0, 2.f);
+    const ImVec2 mo = ImGui::GetIO().MousePos;
+    static int modo = 0;
+    static float c0[4];
+    static ImVec2 m0;
+    if (enc && !act) Cursor(Borde(a, b, mo));
+    if (ImGui::IsItemClicked(0)) {
+        modo = Borde(a, b, mo);
+        if (!modo) { modo = 10; l.crop[0] = (mo.x - p.x) / s; l.crop[1] = (mo.y - p.y) / s; l.crop[2] = l.crop[3] = 1; }
+        memcpy(c0, l.crop, sizeof(c0));
+        m0 = mo;
+    }
+    if (act && modo && ImGui::IsMouseDragging(0, 1)) {
+        const float dx = (mo.x - m0.x) / s, dy = (mo.y - m0.y) / s, W = (float)w, H = (float)h;
+        float x0 = c0[0], y0 = c0[1], x1 = x0 + c0[2], y1 = y0 + c0[3];
+        if (modo == 16) { x0 = std::clamp(x0 + dx, 0.f, W - c0[2]); y0 = std::clamp(y0 + dy, 0.f, H - c0[3]); x1 = x0 + c0[2]; y1 = y0 + c0[3]; }
+        else {
+            if (modo & 1) x0 += dx;
+            if (modo & 2) x1 += dx;
+            if (modo & 4) y0 += dy;
+            if (modo & 8) y1 += dy;
+            x0 = std::clamp(x0, 0.f, W); x1 = std::clamp(x1, 0.f, W); y0 = std::clamp(y0, 0.f, H); y1 = std::clamp(y1, 0.f, H);
+            if (x1 < x0) std::swap(x0, x1);
+            if (y1 < y0) std::swap(y0, y1);
+            if (l.cropLock) {  // zoom sin deformar: se conserva la proporción, anclado en el lado contrario
+                const float A = W / H;
+                float cw = (modo & 3) ? x1 - x0 : (y1 - y0) * A, ch = cw / A;
+                const float ax = (modo & 1) ? c0[0] + c0[2] : c0[0], ay = (modo & 4) ? c0[1] + c0[3] : c0[1];
+                const float mw = (modo & 1) ? ax : W - ax, mh = (modo & 4) ? ay : H - ay, q = std::min({1.f, mw / std::max(cw, 1.f), mh / std::max(ch, 1.f)});
+                cw *= q; ch *= q;
+                x0 = (modo & 1) ? ax - cw : ax; x1 = x0 + cw;
+                y0 = (modo & 4) ? ay - ch : ay; y1 = y0 + ch;
+            }
+        }
+        if (x1 - x0 >= 8 && y1 - y0 >= 8) { l.crop[0] = std::round(x0); l.crop[1] = std::round(y0); l.crop[2] = std::round(x1 - x0); l.crop[3] = std::round(y1 - y0); }
+    }
+    Casilla("prop", "Mantener proporción", l.cropLock, "Conserva la forma de la imagen: funciona como un zoom sin deformar");
+    Derecha(P(24));
+    if (Restablece("rr", "Volver a toda la imagen", l.crop[0] > 0 || l.crop[1] > 0 || l.crop[2] < w || l.crop[3] < h)) { l.crop[0] = l.crop[1] = 0; l.crop[2] = (float)w; l.crop[3] = (float)h; }
+}
+
+void Interfaz::OpcionesScope(LayerConfig& l) {
+    ScopeConfig& s = l.scope;
+    const ScopeConfig antes = s;
+    const Camara* c = m.Busca((char)('A' + l.input));
+    const bool log = l.vista == 2 && c && FcCurveIsLog(c->Entrada().curve);
+    auto campo = [&](const char* id, const char* n, int& v, const std::vector<std::string>& op, const char* tip = nullptr) {
+        Rotulo(n, tip);
+        const int r = Desplegable(id, op[std::clamp(v, 0, (int)op.size() - 1)], op, 0, 28, kCampo, nullptr, 12);
+        if (r >= 0) v = r;
+    };
+    if (ScopeModeCount(s.type) > 1) {
+        std::vector<std::string> op;
+        for (int k = 0; k < ScopeModeCount(s.type); ++k) op.push_back(ScopeModeName(s.type, k));
+        campo("mo", s.type == kScopeCie ? "Espacio de la señal" : "Modo", s.mode, op);
+    }
+    if (s.type == kScopeCie) campo("fu", "Marcar fuera de", s.cieCheck, {"Nada", "Rec 709", "P3", "Rec 2020"}, "Pinta en magenta los colores que no caben en ese espacio");
+    if (s.type == kScopeWaveform || s.type == kScopeSatLum) {
+        if (!log && s.scale == 2) s.scale = 0;
+        const std::vector<std::pair<int, std::string>> es = {{0, "IRE"}, {3, "8 bits"}, {1, "10 bits"}, {2, "Stops"}, {4, "PQ, nits"}, {5, "HLG, nits (1000)"}};
+        std::vector<std::string> op;
+        std::vector<int> val;
+        std::string act = "IRE";
+        for (const auto& x : es) { if (x.first == 2 && !log) continue; op.push_back(x.second); val.push_back(x.first); if (x.first == s.scale) act = x.second; }
+        Rotulo("Escala", "Los Stops salen al medir la señal limpia, en log. PQ y HLG son para una salida HDR");
+        const int r = Desplegable("sc", act, op, 0, 28, kCampo, nullptr, 12);
+        if (r >= 0) s.scale = val[r];
+    }
+    if (s.type == kScopeVector) {
+        campo("zo", "Zona", s.zone, {"Toda la imagen", "Sombras", "Medios", "Luces"}, "Solo los píxeles de un tercio de la luminancia");
+        bool z2 = s.zoom == 2;
+        if (Casilla("z2", "Zoom ×2", z2)) s.zoom = z2 ? 2 : 1;
+        Casilla("pi", "Línea de piel", s.skin);
+    }
+    if (s.type == kScopeWaveform) Casilla("mm", "Máximo y mínimo", s.peaks, "Marca el valor más alto y el más bajo de cada canal");
+    Casilla("re", "Retícula", s.grid);
+    ImGui::BeginDisabled(!s.grid);
+    double g = s.gridAlpha, f = s.bg;
+    if (BarraFila("Opacidad", g, .05, 1, 1, Coma(g, 2), "De las líneas y los números", 74, 34)) s.gridAlpha = (float)g;
+    ImGui::EndDisabled();
+    if (BarraFila("Fondo", f, 0, 1, .7, Coma(f, 2), "Opacidad del fondo negro. A cero deja ver la imagen de debajo", 74, 34)) s.bg = (float)f;
+    if (!SameScope(antes, s)) m.cfg.scopeDefaults[s.type] = s;  // el siguiente de este tipo sale igual
+}
+
+// ------------------------------------------------------------------ salidas
+void Interfaz::Salidas(float w, float h) {
+    ImGui::BeginChild("salidas", ImVec2(w, h));
+    TxtFila("Salidas", kTexto, 13, true);
+    Derecha(P(68));
+    Bot b;
+    b.pt = 12;
+    b.margen = 9;
+    b.tip = "Otro monitor, por una toma SDI o en una ventana";
+    if (Boton("+ Salida", b)) {
+        Salida& s = m.AnadeSalida();
+        s.layout = LayoutAhora()->name;
+        const auto l = m.Libres(true, "");
+        if (!l.empty()) s.toma = l[0].first;
+    }
+    std::vector<std::string> ly;
+    for (const auto& l : m.cfg.layouts) ly.push_back(l.name);
+    int quita = -1;
+    for (int i = 0; i < (int)m.salidas.size(); ++i) {
+        Salida& s = m.salidas[i];
+        ImGui::PushID(s.uid);
+        {
+            Tarjeta t("s", kPanel, 8, 6, 0, kLinea);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(6), P(5)));
+            const float an = ImGui::GetContentRegionAvail().x;
+            Texto("n", s.nombre, (an - P(26)) / S, 24, nullptr, kPanel);
+            ImGui::SameLine(0, P(2));
+            if (Equis("x", "Quitar salida", 22, 24)) quita = i;
+            const auto l = m.Libres(true, s.toma);
+            std::vector<std::string> op = {"Ventana", m.tomas.empty() ? "#No hay ninguna tarjeta" : l.empty() ? "#No quedan tomas libres" : "#Tarjeta"}, ids = {"", ""};
+            std::string act = s.toma.empty() ? "Ventana" : "Tarjeta desconectada";
+            for (const auto& x : l) { op.push_back(x.second); ids.push_back(x.first); if (x.first == s.toma) act = x.second; }
+            Rotulo("Sale por", "Una toma SDI de la tarjeta, o una ventana en otro monitor del ordenador");
+            int r = Desplegable("por", act, op, 0, 28, kCampo, nullptr, 12);
+            if (r == 0 || r > 1) { s.toma = ids[r]; s.reinicia = true; if (r) s.abierta = false; }
+            Rotulo("Layout");
+            r = Desplegable("lay", s.layout, ly, 0, 28, kCampo, nullptr, 12);
+            if (r >= 0) s.layout = ly[r];
+            const float mitad = (an - P(6)) / 2 / S;
+            ImGui::BeginGroup();
+            Rotulo("Formato", s.toma.empty() ? "El de la ventana" : "Automático: el de la primera cámara con señal");
+            if (s.toma.empty()) { ImGui::BeginDisabled(); Desplegable("fmt", "La ventana", {}, mitad, 28, kCampo, nullptr, 12); ImGui::EndDisabled(); }
+            else {
+                std::vector<std::string> fo = {"Automático"};
+                for (const auto& k : StandardModeKeys()) fo.push_back(k);
+                r = Desplegable("fmt", s.formato == "auto" ? "Automático" : s.formato, fo, mitad, 28, kCampo, nullptr, 12);
+                if (r >= 0) { s.formato = r ? fo[r] : "auto"; s.reinicia = true; }
+            }
+            ImGui::EndGroup();
+            ImGui::SameLine();
+            ImGui::BeginGroup();
+            Rotulo("Color", "Qué salida del look se ve en este monitor, si el look tiene SDR y HDR");
+            const std::vector<std::string> dr = {"SDR", "HDR"};
+            r = Desplegable("dr", s.rango, dr, mitad, 28, kCampo, nullptr, 12);
+            if (r >= 0) s.rango = dr[r];
+            ImGui::EndGroup();
+            if (s.toma.empty()) {
+                Bot q;
+                q.w = -1;
+                q.pt = 12;
+                q.fondo = s.abierta ? kCampo2 : kCampo;
+                q.tip = "Arrástrala a otra pantalla y haz doble clic para verla entera. Esc la devuelve a ventana";
+                if (Boton(s.abierta ? "Cerrar la ventana" : "Abrir la ventana", q)) s.abierta = !s.abierta;
+            } else if (!s.error.empty()) Parrafo(s.error, 0xff9b90, 11);
+            else if (s.out) {
+                Txt("● En el aire · " + s.out->ModeName(), kVerde, 11);
+                const uint64_t malos = s.out->Late() + s.out->Dropped();
+                Tip(("Cola de " + std::to_string(s.cola) + " cuadros. Tarde o perdidos desde que arrancó: " + std::to_string(malos)).c_str());
+                if (!s.nota.empty()) Parrafo(s.nota, kAmbar, 11);
+            }
+            ImGui::PopStyleVar();
+        }
+        ImGui::PopID();
+    }
+    if (quita >= 0) m.QuitaSalida(quita);
+    ImGui::EndChild();
+}
+
+// ------------------------------------------------------------------ menús de arriba y claqueta
+void Interfaz::BarraMenus(float alto) {
+    const ImVec2 o = ImGui::GetCursorScreenPos(), z(ImGui::GetWindowWidth(), alto);
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    d->AddRectFilled(o, o + z, C(kBarra));
+    d->AddLine(o + ImVec2(0, z.y - 1), o + z - ImVec2(0, 1), C(kLinea));
+    ImGui::SetCursorScreenPos(o + ImVec2(P(8), P(7)));
+    Camara& c = m.Cam(cam);
+    const char* n[] = {"Archivo", "Edición", "Ver", "Herramientas", "Ajustes"};
+    static float px = 0;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(2), 0));
+    bool algo = false;
+    for (int i = 0; i < 5; ++i) algo = algo || ImGui::IsPopupOpen(n[i]);
+    std::string abre;
+    for (int i = 0; i < 5; ++i) {
+        if (i) ImGui::SameLine();
+        Bot b;
+        b.transparente = !ImGui::IsPopupOpen(n[i]);
+        b.fondo = 0x34383c;
+        b.r = 5;
+        b.margen = 10;
+        const float x = ImGui::GetCursorScreenPos().x;
+        if (Boton(n[i], b)) { abre = n[i]; px = x; }
+    }
+    if (!abre.empty()) ImGui::OpenPopup(abre.c_str());
+    ImGui::PopStyleVar();
+    {
+        EstiloMenu e;
+        for (int i = 0; i < 5; ++i) {
+            if (ImGui::IsPopupOpen(n[i])) ImGui::SetNextWindowPos(ImVec2(px, o.y + alto + P(2)), ImGuiCond_Appearing);
+            if (!ImGui::BeginPopup(n[i])) continue;
+            if (i == 0) {
+                if (Item("Proyectos y ficha del rodaje…")) pantalla = Proyectos;
+                ImGui::Separator();
+                const bool varios = !sel.empty();
+                if (Item(varios ? "Exportar los clips elegidos…" : "Exportar los clips a la vista…")) {
+                    std::vector<std::string> v = sel;
+                    if (v.empty()) for (int k : ListaVisible()) v.push_back(m.pr.clips[k].id);
+                    if (!v.empty()) Exporta(v, varios ? std::to_string(v.size()) + " elegidos" : m.pr.NombreRuta(foco));
+                }
+                Item("Importar CDL, ALE, EDL o AMF…", false, "Aún no");
+                Item("Guardar el proyecto", false, "Aún no");
+                ImGui::Separator();
+                if (Item("Abrir la carpeta de ajustes")) plat::OpenFolder(plat::ConfigPath(""));
+                if (Item("Salir")) salir = true;
+            } else if (i == 1) {
+                const std::string de = c.play.empty() ? std::string(" · directo ") + c.id : " · " + c.play;
+                if (Item("Copiar look" + de)) { m.portapapeles = m.LookDe(c); m.hayPortapapeles = true; }
+                if (Item("Pegar look" + de, m.hayPortapapeles)) m.PonLook(c, m.portapapeles);
+                if (Item("Reset color" + de)) { Look l = m.LookDe(c); ResetColor(l); m.PonLook(c, l); }
+                ImGui::Separator();
+                if (Item("Elegir todos los clips", true, "Ctrl A")) { sel.clear(); for (int k : ListaVisible()) sel.push_back(m.pr.clips[k].id); }
+                if (Item("No elegir ninguno", !sel.empty(), "Esc")) sel.clear();
+            } else if (i == 2) {
+                if (Item("Más sitio para la biblioteca")) reparto = .68f;
+                if (Item("Más sitio para los layouts")) reparto = .24f;
+                if (Item("Repartir a medias")) reparto = .44f;
+            } else if (i == 3) {
+                Item("LUT boxes…", false, "Aún no");
+                Item("Stream Deck…", false, "Aún no");
+                Item("Tangent…", false, "Aún no");
+            } else {
+                const std::pair<const char*, const char*> a[] = {{"grabacion", "Grabación…"}, {"etiquetas", "Etiquetas…"}, {"exportar", "Exportar…"}, {"davinci", "DaVinci…"}, {"dispositivos", "Dispositivos…"}, {"general", "General…"}, {"atajos", "Atajos de teclado…"}};
+                for (const auto& x : a) if (Item(x.second)) { ajuste = x.first; pantalla = Ajustes; }
+            }
+            ImGui::EndPopup();
+        }
+    }
+    // en el centro, el rodaje
+    {
+        const std::string dia = "Día " + m.pr.claqueta["d"];
+        Bot b;
+        b.negrita = true;
+        b.transparente = true;
+        b.tip = "Cambiar de proyecto y ficha del rodaje";
+        float a, q;
+        { Fuente f(13, true); a = ImGui::CalcTextSize(m.pr.nombre.c_str()).x + P(24); }
+        q = ImGui::CalcTextSize(dia.c_str()).x;
+        ImGui::SetCursorScreenPos(ImVec2(std::floor(o.x + (z.x - a - q) / 2), o.y + P(7)));
+        if (Boton((m.pr.nombre + "##rod").c_str(), b)) pantalla = Proyectos;
+        ImGui::SameLine(0, 0);
+        TxtFila(dia, kGris);
+    }
+    // a la derecha, el trigger
+    const std::string t = m.grabando ? "Grabando" : "Trigger armado";
+    Bot b;
+    b.r = 6;
+    b.w = ImGui::CalcTextSize(t.c_str()).x / S + 38;
+    b.fondo = m.grabando ? 0x3a1f1c : kCaja;
+    b.borde = m.grabando ? 0xc0392b : 0x7a3a37;
+    b.izquierda = true;
+    b.margen = 28;
+    b.tip = m.grabando ? "Para y guarda los clips en la biblioteca" : "Simula el trigger: crea un clip por cámara con el tramo que dure. De una toma SDI todavía no graba la imagen";
+    ImGui::SetCursorScreenPos(ImVec2(o.x + z.x - P(b.w + 10), o.y + P(7)));
+    if (Boton((t + "##trig").c_str(), b)) m.Graba(!m.grabando);
+    d->AddCircleFilled(ImGui::GetItemRectMin() + ImVec2(P(16), P(14)), P(4.5f), C(0xe0564f), 16);
+    float x = ImGui::GetItemRectMin().x - P(14);
+    if (m.preparando) { Fuente f(12); const char* s = "Preparando el color…"; x -= ImGui::CalcTextSize(s).x; d->AddText(ImVec2(x, o.y + P(13)), C(kAmbar), s); }
+    ImGui::SetCursorScreenPos(o + ImVec2(0, alto));
+}
+
+void Interfaz::Claqueta() {
+    Txt("Claqueta · próximo clip", kTexto, 12, true);
+    Tip("Lo que llevará el próximo clip que se grabe");
+    auto& q = m.pr.claqueta;
+    const float an = ImGui::GetContentRegionAvail().x, g = P(8), c4 = std::floor((an - 3 * g) / 4), c2 = std::floor((an - g) / 2);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(g, P(5)));
+    auto campo = [&](const char* k, const char* n, float w, bool sigue, bool grande = false, const char* tip = nullptr) {
+        if (sigue) ImGui::SameLine();
+        ImGui::BeginGroup();
+        Rotulo(n, tip);
+        if (grande) ImGui::PushFont(normal, 15 * S);
+        Texto(k, q[k], w / S, 28);
+        if (grande) ImGui::PopFont();
+        ImGui::EndGroup();
+    };
+    campo("d", "Día", c4, false, true);
+    campo("sc", "Escena", c4, true, true);
+    campo("sh", "Plano", c4, true, true);
+    campo("tk", "Toma", c4, true, true, "Sube sola con cada clip bueno. Si es un texto, como SRS, no sube");
+    campo("ie", "INT/EXT", c2, false);
+    campo("dn", "Día/Noche", c2, true);
+    campo("loc", "Localización", an, false);
+    for (size_t i = 0; i < m.cams.size() && i < 4; ++i) {
+        const std::string k = std::string("filt") + m.cams[i].id, n = std::string("Filtros ") + m.cams[i].id;
+        campo(k.c_str(), n.c_str(), c2, i % 2 == 1);
+    }
+    campo("com", "Comentario", an, false, false, "Se borra después de cada clip");
+    ImGui::PopStyleVar();
+}

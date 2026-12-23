@@ -2,12 +2,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <ctime>
+#include <sstream>
 
 #include "Platform.h"
+#include "nucleo/FalseColor.h"
+#include "nucleo/Levels.h"
 
 namespace {
-constexpr int kCartaW = 1920, kCartaH = 1080, kMiniCruda = 1000, kMiniLook = 5000;
+constexpr int kCartaW = 1920, kCartaH = 1080, kMiniCruda = 1000, kMiniLook = 5000, kLogo = 16, kImagen = 100, kEditor = 100000;
 
 double LogC4(double x) {  // curva publicada por ARRI
     const double a = (std::pow(2.0, 18) - 16) / 117.45, b = 928.0 / 1023, c = 95.0 / 1023;
@@ -33,6 +37,8 @@ std::string HoraTc(int fps) {
     const tm* l = localtime(&t);
     return FotogramasATc(((l->tm_hour * 60L + l->tm_min) * 60 + l->tm_sec) * fps + ms * fps / 1000, fps);
 }
+
+bool Hdr2020(const std::string& odt) { return odt.find("Rec 2020") != std::string::npos; }
 }  // namespace
 
 const std::vector<std::pair<std::string, std::vector<std::string>>>& Modelos() {
@@ -47,10 +53,24 @@ std::string IdtDe(const Camara& c) {
     return (c.modelo.find("VENICE") == 0 ? "Sony VENICE " : "Sony ") + c.curva;
 }
 
+InputConfig Camara::Entrada() const {
+    InputConfig in;
+    in.device = 0;
+    in.curve = curva.find("LogC4") == 0 ? kCurveLogC4 : curva.find("LogC3") == 0 ? kCurveLogC3 : curva.find("S-Log3") == 0 ? kCurveSLog3 : curva.find("Log3G10") == 0 ? kCurveLog3G10 : kCurveRec709;
+    in.ei = atoi(ei.c_str());
+    in.fullLevels = entra == "Full";
+    const auto& cs = FcCameras(in.curve);
+    for (int i = 0; i < (int)cs.size(); ++i)
+        if (std::string(cs[i].name).find(modelo) != std::string::npos) in.camera = i;
+    return in;
+}
+
+// ------------------------------------------------------------------ señales
 bool Senal::Abre(const std::string& r) {
     Cierra();
     error.clear();
     ruta = r;
+    sdi = false;
     if (r.empty()) return true;
     auto con = CreateFileConnector(r);
     cap = con->CreateCapture(0, "", true);
@@ -63,18 +83,32 @@ bool Senal::Abre(const std::string& r) {
     rep = dynamic_cast<IFilePlayer*>(cap);
     return true;
 }
+bool Senal::AbreToma(Toma& t, int n) {
+    Cierra();
+    error.clear();
+    ruta = t.id;
+    sdi = true;
+    cap = t.con->CreateCapture(n, t.info.name, true);
+    if (!cap || !cap->Start(error)) {
+        if (error.empty()) error = "esta toma no puede capturar";
+        if (cap) { cap->Stop(); cap->Drop(); }
+        cap = nullptr;
+        return false;
+    }
+    return true;
+}
 void Senal::Cierra() {
     if (cap) { cap->Stop(); cap->Drop(); }
     cap = nullptr;
     rep = nullptr;
-    seq = 0;
 }
+bool Senal::Hay() const { return cap ? cap->GetStatus().signal : ruta.empty(); }
 std::string Senal::Tc(int& fps) const {
     fps = 25;
     if (!cap) return HoraTc(fps);
     const CaptureStatus s = cap->GetStatus();
     if (s.fps > 1) fps = (int)std::lround(s.fps);
-    if (rep && rep->IsStill()) return HoraTc(fps);
+    if ((rep && rep->IsStill()) || s.timecode.find('-') != std::string::npos) return HoraTc(fps);
     return s.timecode;
 }
 
@@ -106,17 +140,20 @@ std::vector<uint8_t> Motor::Carta(int w, int h, int variante, int& rowBytes) {
     return r;
 }
 
+// ------------------------------------------------------------------ arranque y cierre
 bool Motor::Init(Compositor& comp, ColorGpu& color, std::string& err) {
     comp_ = &comp;
     color_ = &color;
-    t0_ = tCarta_ = std::chrono::steady_clock::now();
+    pintor_ = std::make_unique<PintorCapas>(comp);
     pr = ProyectoDePrueba();
     cams.resize(2);
     cams[1].id = 'B';
-    cams[1].toma = 1;
-    cams[1].caja = "b1";
     cams[1].ip = "172.16.10.3";
     for (auto& c : cams) c.look = c.enviado = pr.looks[0];
+    cfg.layouts = LayoutsDeFabrica();
+    EnsureScalePresets(cfg);
+    FcEnsureScales(cfg);
+    AnadeSalida();
     int rb = 0;
     for (int i = 0; i < 2; ++i) carta_[i] = Carta(kCartaW, kCartaH, i, rb);
     cartaFila_ = rb;
@@ -133,6 +170,16 @@ bool Motor::Init(Compositor& comp, ColorGpu& color, std::string& err) {
     for (auto& c : pr.clips) c.mini = kMiniCruda + (c.Cam() == 'B' ? 1 : 0);
     return err.empty();
 }
+Motor::~Motor() { Cierra(); }
+void Motor::Cierra() {
+    for (auto& s : salidas) Para(s);
+    for (auto& h : hilos_) if (h.joinable()) h.join();
+    hilos_.clear();
+    { std::lock_guard<std::mutex> l(mFoto_); foto_.reset(); }
+    for (auto& c : cams) { c.vivo.Cierra(); c.clip.Cierra(); }
+    tomas.clear();
+}
+double Motor::Ahora() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t00_).count(); }
 
 void Motor::CargaFicha() {
     FILE* f = plat::OpenFile(plat::ConfigPath("rodaje.txt"), "rb");
@@ -155,7 +202,7 @@ void Motor::GuardaFicha() {
     else error = "No se ha podido guardar la ficha del rodaje";
 }
 bool Motor::PonLogo(const std::string& ruta) {
-    constexpr int kSlot = 14, kDest = 40;
+    constexpr int kDest = 40;
     logoW_ = logoH_ = 0;
     pr.logo = ruta;
     if (ruta.empty()) return true;
@@ -163,10 +210,11 @@ bool Motor::PonLogo(const std::string& ruta) {
     auto d = OpenMediaFile(ruta, e);
     DecodedFrame f;
     if (!d || !d->Next(f)) { error = "No se puede leer el logo: " + (e.empty() ? std::string("formato no admitido") : e); pr.logo.clear(); return false; }
-    if (!comp_->UploadInput(kSlot, f.data.data(), f.w & ~1, f.h, f.rowBytes, false, f.fmt, false)) { error = "El logo no cabe en la GPU"; pr.logo.clear(); return false; }
+    std::lock_guard<std::mutex> lk(gpu);
+    if (!comp_->UploadInput(kLogo, f.data.data(), f.w & ~1, f.h, f.rowBytes, false, f.fmt, false)) { error = "El logo no cabe en la GPU"; pr.logo.clear(); return false; }
     const double k = std::min(1.0, 600.0 / std::max(f.w, f.h));
     const int w = std::max(2, (int)std::lround(f.w * k)), h = std::max(2, (int)std::lround(f.h * k));
-    void* t = comp_->AcquireInputTexture(kSlot);
+    void* t = comp_->AcquireInputTexture(kLogo);
     const bool ok = color_->Procesa(t, w, h, {}, kDest, e);
     comp_->ReleaseTexture(t);
     if (ok) { logoW_ = w; logoH_ = h; }
@@ -178,9 +226,114 @@ void* Motor::Logo(int& w, int& h) const {
     return logoW_ ? color_->Textura(40) : nullptr;
 }
 
-void Motor::Cierra() {
-    for (auto& c : cams) { c.vivo.Cierra(); c.clip.Cierra(); }
+// ------------------------------------------------------------------ cámaras, salidas y layouts entre sesiones
+std::string Motor::TextoMontaje() const {
+    std::string s;
+    auto fila = [&](std::initializer_list<std::string> v) { bool p = false; for (const auto& x : v) { s += (p ? "\t" : "") + x; p = true; } s += "\n"; };
+    for (const auto& c : cams) fila({"camara", std::string(1, c.id), c.vivo.sdi ? "sdi" : "archivo", c.vivo.ruta, c.modelo, c.curva, c.ei, c.caja, c.ip, c.manda, c.entra, c.sale, c.recibe});
+    for (const auto& x : salidas) fila({"salida", x.nombre, x.toma, x.layout, x.rango, x.formato, x.abierta ? "1" : "0"});
+    return s;
 }
+void Motor::LeeMontaje(const std::string& t) {
+    std::istringstream es(t);
+    std::string l;
+    std::vector<std::vector<std::string>> cs, ss;
+    while (std::getline(es, l)) {
+        if (!l.empty() && l.back() == '\r') l.pop_back();
+        std::vector<std::string> v;
+        for (size_t a = 0;;) { const size_t b = l.find('\t', a); v.push_back(l.substr(a, b == std::string::npos ? b : b - a)); if (b == std::string::npos) break; a = b + 1; }
+        if (v[0] == "camara" && v.size() >= 13 && v[1].size() == 1 && v[1][0] >= 'A' && v[1][0] < 'A' + kMaxCams) cs.push_back(v);
+        if (v[0] == "salida" && v.size() >= 7) ss.push_back(v);
+    }
+    if (!cs.empty()) {
+        while (!cams.empty()) { cams.back().vivo.Cierra(); cams.back().clip.Cierra(); cams.pop_back(); }
+        for (const auto& v : cs) {
+            if (Busca(v[1][0])) continue;
+            Camara c;
+            c.id = v[1][0];
+            for (const auto& mo : Modelos()) if (mo.first == v[4]) { c.modelo = v[4]; c.curva = mo.second[0]; for (const auto& q : mo.second) if (q == v[5]) c.curva = q; }
+            c.ei = v[6]; c.caja = v[7]; c.ip = v[8]; c.manda = v[9]; c.entra = v[10]; c.sale = v[11]; c.recibe = v[12];
+            c.look = pr.looks[0];
+            for (auto& n : c.look.nodos) if (n.t == Nodo::Idt) n.nombre = IdtDe(c);
+            c.enviado = c.look;
+            c.vivo.ruta = v[3];
+            c.vivo.sdi = v[2] == "sdi";
+            cams.push_back(c);
+            Senal& s = cams.back().vivo;
+            if (!s.sdi && !s.ruta.empty()) s.Abre(s.ruta);  // si el archivo ya no está, queda dicho en su sitio
+        }
+    }
+    if (!ss.empty()) {
+        for (auto& s : salidas) Para(s);
+        salidas.clear();
+        for (const auto& v : ss) {
+            Salida& s = AnadeSalida();
+            s.nombre = v[1]; s.toma = v[2]; s.layout = v[3]; s.rango = v[4]; s.formato = v[5]; s.abierta = v[6] == "1";
+        }
+    }
+}
+void Motor::CargaMontaje() {
+    if (FILE* f = plat::OpenFile(plat::ConfigPath("montaje.txt"), "rb")) {
+        std::string t;
+        char b[4096];
+        for (size_t n; (n = fread(b, 1, sizeof(b), f)) > 0;) t.append(b, n);
+        fclose(f);
+        LeeMontaje(t);
+    }
+    AppConfig c;
+    std::string e;
+    if (LoadConfig(plat::ConfigPath("layouts.ini"), c, e) && !c.layouts.empty()) {
+        cfg = c;
+        EnsureScalePresets(cfg);
+        FcEnsureScales(cfg);
+        for (auto& l : cfg.layouts) SyncSubLayers(l);
+    }
+    montajeGuardado_ = TextoMontaje();
+}
+void Motor::GuardaMontaje() {
+    const std::string t = TextoMontaje();
+    if (t != montajeGuardado_)
+        if (FILE* f = plat::OpenFile(plat::ConfigPath("montaje.txt"), "wb")) {
+            fwrite(t.data(), 1, t.size(), f);
+            fclose(f);
+            montajeGuardado_ = t;
+        }
+    AppConfig c = cfg;
+    c.inputs.clear();
+    SaveConfig(plat::ConfigPath("layouts.ini"), c);
+}
+
+// ------------------------------------------------------------------ cámaras
+Camara* Motor::Busca(char id) {
+    for (auto& c : cams) if (c.id == id) return &c;
+    return nullptr;
+}
+Camara& Motor::Cam(char id) { Camara* c = Busca(id); return c ? *c : cams[0]; }
+Camara* Motor::AnadeCamara() {
+    if ((int)cams.size() >= kMaxCams) return nullptr;
+    Camara c;
+    while (Busca(c.id)) ++c.id;
+    c.look = c.enviado = pr.looks[0];
+    c.ip = "172.16.10." + std::to_string(2 + c.N());
+    const auto l = Libres(false, "");
+    size_t i = 0;
+    while (i < cams.size() && cams[i].id < c.id) ++i;
+    cams.insert(cams.begin() + i, c);
+    if (!l.empty()) PonEntrada(cams[i], l[0].first, true);
+    return &cams[i];
+}
+void Motor::QuitaCamara(char id) {
+    if (cams.size() < 2) return;
+    for (size_t i = 0; i < cams.size(); ++i)
+        if (cams[i].id == id) {
+            if (grabando) Graba(false);
+            cams[i].vivo.Cierra();
+            cams[i].clip.Cierra();
+            cams.erase(cams.begin() + i);
+            return;
+        }
+}
+bool Motor::EnPlayback() const { return std::any_of(cams.begin(), cams.end(), [](const Camara& c) { return !c.play.empty(); }); }
 
 Look Motor::LookDe(const Camara& c) const {
     if (c.play.empty()) return c.look;
@@ -204,18 +357,24 @@ void Motor::PonLookClip(const std::string& id, const Look& l) {
 
 void Motor::Reproduce(const std::string& id, const std::map<std::string, Look>* con) {
     if (!pr.Busca(id)) return;
+    if (pr.Busca(id)->sinVideo) { aviso = id + ": no se puede reproducir. De la señal SDI todavía se guardan solo los datos, no la imagen"; return; }
     if (!borrador.empty() && !con) perdido = borrador;  // se queda como estaba, pero se puede recuperar
     borrador.clear();
     if (con) borrador = *con;
     for (auto& c : cams) { c.play.clear(); c.clip.Cierra(); }
     for (const auto& j : pr.Juntos(id)) {
         const Clip* k = pr.Busca(j);
-        Camara& c = Cam(k->Cam());
-        c.play = j;
+        if (k->sinVideo) continue;
+        Camara* c = Busca(k->Cam());
+        if (!c) {
+            if (j != id) continue;
+            c = &cams[0];  // su cámara ya no está en el montaje: se ve en el hueco de la primera
+        }
+        c->play = j;
         if (!k->archivo.empty()) {
-            if (!c.clip.Abre(k->archivo)) { aviso = j + ": " + c.clip.error; continue; }
-            if (c.clip.rep) c.clip.rep->SetRange(k->in, k->out);
-        } else c.clip.ruta.clear();
+            if (!c->clip.Abre(k->archivo)) { aviso = j + ": " + c->clip.error; continue; }
+            if (c->clip.rep) c->clip.rep->SetRange(k->in, k->out);
+        } else c->clip.ruta.clear();
     }
     pausado = false;
 }
@@ -273,7 +432,8 @@ void Motor::Graba(bool si) {
         c.vivo.Tc(fps);
         k.fpsTc = fps;
         k.look = c.look;
-        k.archivo = c.vivo.ruta;
+        k.archivo = c.vivo.sdi ? "" : c.vivo.ruta;
+        k.sinVideo = c.vivo.sdi;  // de una toma SDI aún no se graba la imagen
         k.in = c.posIni;
         k.out = c.posIni + seg;
         if (c.vivo.rep && c.vivo.rep->Duration() > 0) k.out = std::min(k.out, c.vivo.rep->Duration());  // la señal simulada va en bucle
@@ -282,7 +442,8 @@ void Motor::Graba(bool si) {
         k.d = {{"cam", std::string(1, c.id)}, {"reel", rollo}, {"tc", c.tcIni}, {"tco", TcMas(c.tcIni, std::max(1L, std::lround(dur * fps)), fps)},
                {"dur", std::to_string(std::lround(dur)) + " s"}, {"ei", c.ei}, {"mod", c.modelo}};
         if (c.vivo.cap) k.d["codec"] = c.vivo.cap->GetStatus().note;
-        for (const auto& x : pr.claqueta) k.d[x.first] = x.second;
+        for (const auto& x : pr.claqueta) if (x.first.compare(0, 4, "filt")) k.d[x.first] = x.second;
+        k.d["filt"] = pr.claqueta[std::string("filt") + c.id];  // los filtros van por cámara
         if (corto) {
             k.falso = pr.cortoEs == 0;
             k.etiqueta = pr.cortoEs == 0 ? 0 : 6;
@@ -291,10 +452,11 @@ void Motor::Graba(bool si) {
                 if (pr.reglaClaqueta.toma != 2) k.d["tk"] = pr.reglaClaqueta.toma ? "" : "—";
             }
         }
-        void* t = comp_->AcquireInputTexture(c.id == 'B' ? 1 : 0);
+        std::lock_guard<std::mutex> lk(gpu);
+        void* t = version_[c.N()] ? comp_->AcquireInputTexture(c.N()) : nullptr;
         if (t) {
             int w = 0, h = 0;
-            comp_->InputSize(c.id == 'B' ? 1 : 0, w, h);
+            comp_->InputSize(c.N(), w, h);
             std::string e;
             k.mini = kMiniCruda + sigMini_++;
             k.miniW = h > 0 ? std::clamp(90 * w / h, 60, 240) : 160;
@@ -304,132 +466,465 @@ void Motor::Graba(bool si) {
         nuevos.push_back(k);
     }
     pr.clips.insert(pr.clips.begin(), nuevos.begin(), nuevos.end());
+    pr.claqueta["com"].clear();  // el comentario es de ese clip
     std::string& tk = pr.claqueta["tk"];
     if (!corto && !tk.empty() && tk.find_first_not_of("0123456789") == std::string::npos) tk = std::to_string(atoi(tk.c_str()) + 1);  // un texto (SRS) no sube
-    aviso = nuevos[0].id + " y " + nuevos[1].id + (corto ? (pr.cortoEs == 0 ? ": clip corto, marcado como falso. No sube la toma" : ": clip corto, marcado como claqueta. No sube la toma") : " en la biblioteca");
+    aviso.clear();
+    for (size_t i = 0; i < nuevos.size(); ++i) aviso += (i ? i + 1 == nuevos.size() ? " y " : ", " : "") + nuevos[i].id;
+    aviso += (corto ? (pr.cortoEs == 0 ? ": clip corto, marcado como falso. No sube la toma" : ": clip corto, marcado como claqueta. No sube la toma") : " en la biblioteca");
 }
 
-void Motor::Lee(Senal& s, int slot, int variante) {
-    if (!s.cap) {
-        if (!version_[slot]) {
-            comp_->UploadInput(slot, carta_[variante].data(), kCartaW, kCartaH, cartaFila_, false, 2, false);
-            ++version_[slot];
+// ------------------------------------------------------------------ tomas de la tarjeta
+void Motor::AnadeToma(std::unique_ptr<IConnector> c) {
+    Toma t;
+    t.id = c->Id();
+    t.info = c->Query();
+    t.con = std::move(c);
+    tomas.push_back(std::move(t));
+}
+void Motor::BuscaTarjetas() {
+    ConnectorList l;
+    driverBmd = EnumerateDeckLink(l);
+    driverAja = EnumerateAja(l);
+    for (auto& c : l) AnadeToma(std::move(c));
+}
+Toma* Motor::BuscaToma(const std::string& id) {
+    for (auto& t : tomas) if (t.id == id) return &t;
+    return nullptr;
+}
+std::string Motor::QuienUsa(const std::string& id) const {
+    for (const auto& c : cams) if (c.vivo.sdi && c.vivo.ruta == id) return std::string("cámara ") + c.id;
+    for (const auto& s : salidas) if (s.toma == id) return s.nombre;
+    for (const auto& t : tomas) if (t.id == id && (t.info.busyCapture || t.info.busyPlayback)) return "otro programa";
+    return "";
+}
+std::vector<std::pair<std::string, std::string>> Motor::Libres(bool salida, const std::string& propia) const {
+    std::vector<std::pair<std::string, std::string>> r;
+    for (const auto& t : tomas) {
+        if (!(salida ? t.info.hasOutput : t.info.hasInput)) continue;
+        if (t.id == propia || (t.info.active && QuienUsa(t.id).empty())) r.push_back({t.id, t.info.name});
+    }
+    return r;
+}
+bool Motor::PonEntrada(Camara& c, const std::string& ruta, bool sdi) {
+    if (!sdi) return c.vivo.Abre(ruta);
+    c.vivo.Cierra();
+    c.vivo.ruta = ruta;
+    c.vivo.sdi = true;
+    c.vivo.reintento = 0;
+    Toma* t = BuscaToma(ruta);
+    if (!t) { c.vivo.error = "la tarjeta no está conectada"; return false; }
+    c.vivo.tCuadro = c.vivo.sinSenal = Ahora();
+    if (c.vivo.AbreToma(*t, c.N())) return true;
+    c.vivo.reintento = Ahora() + 5;
+    return false;
+}
+
+// Abre las tomas elegidas y vuelve a abrir las que se quedan colgadas (por ejemplo, si otro programa acaba de soltarla)
+void Motor::Vigila() {
+    const double t = Ahora();
+    if (t - tInfo_ > 1) { tInfo_ = t; for (auto& x : tomas) x.info = x.con->Query(); }
+    for (auto& c : cams) {
+        Senal& s = c.vivo;
+        if (!s.sdi) continue;
+        Toma* q = BuscaToma(s.ruta);
+        if (!q) { if (s.error.empty()) s.error = "la tarjeta no está conectada"; continue; }
+        if (!s.cap) {
+            if (t >= s.reintento) PonEntrada(c, std::string(s.ruta), true);
+            continue;
         }
+        const CaptureStatus st = s.cap->GetStatus();
+        if (st.callbacks != s.llamadas) { s.llamadas = st.callbacks; s.tCuadro = t; }
+        if (st.signal) s.sinSenal = t;
+        const bool parada = t - s.tCuadro > 2, atascada = t - s.sinSenal > 3 && q->info.signalKnown && q->info.signalLocked;
+        if ((parada || atascada) && t - s.reabierta > 5) { PonEntrada(c, std::string(s.ruta), true); s.reabierta = t; }
+    }
+}
+
+// ------------------------------------------------------------------ salidas
+Salida& Motor::AnadeSalida() {
+    Salida s;
+    s.uid = sigUid_++;
+    for (int k = 1; ; ++k) {
+        s.nombre = "Monitor " + std::to_string(k);
+        if (std::none_of(salidas.begin(), salidas.end(), [&](const Salida& x) { return x.nombre == s.nombre; })) break;
+    }
+    if (!cfg.layouts.empty()) s.layout = cfg.layouts[0].name;
+    salidas.push_back(s);
+    return salidas.back();
+}
+void Motor::QuitaSalida(int i) {
+    if (i < 0 || i >= (int)salidas.size()) return;
+    Para(salidas[i]);
+    if (salidas[i].ventana >= 0) plat::ExtWindowClose(salidas[i].ventana);
+    salidas.erase(salidas.begin() + i);
+}
+std::string Motor::ModoAuto() const {
+    for (const auto& c : cams)
+        if (c.vivo.cap) {
+            const CaptureStatus s = c.vivo.cap->GetStatus();
+            if (s.signal && !s.modeKey.empty()) return s.modeKey;
+        }
+    return "1080p25";
+}
+void Motor::Para(Salida& s) {
+    if (!s.out) return;
+    s.out->Stop();  // espera a que termine el último cuadro: nunca con 'gpu' cogido
+    s.out->Drop();
+    s.out = nullptr;
+    std::lock_guard<std::mutex> lk(gpu);
+    comp_->DropOutput(s.uid);
+    ema_.erase(s.uid);
+}
+void Motor::Arranca(Salida& s) {
+    Para(s);
+    s.error.clear();
+    s.nota.clear();
+    s.modo.clear();
+    if (s.toma.empty()) return;
+    Toma* t = BuscaToma(s.toma);
+    if (!t) { s.error = "la tarjeta no está conectada"; return; }
+    std::string modo = s.formato == "auto" ? ModoAuto() : s.formato;
+    VideoMode m;
+    if (!t->con->OutputMode(modo, m)) {
+        const std::string hd = HdEquivalentKey(modo), por = t->con->OutputModeWhyNot(modo);
+        if (hd == modo || !t->con->OutputMode(hd, m)) { s.error = por.empty() ? "esta toma no admite " + modo : por; return; }
+        s.nota = "No puede sacar " + modo + ": sale en " + hd + (por.empty() ? "" : ". " + por);
+        modo = hd;
+    }
+    {
+        std::lock_guard<std::mutex> lk(gpu);
+        comp_->SelectOutput(s.uid);
+        if (!comp_->SetOutputSize(m.w, m.h, true, s.error)) return;
+    }
+    s.w = m.w;
+    s.h = m.h;
+    if (s.cola == 2) scopesLo_ = false;  // salida nueva: se vuelve a probar con los scopes en alta resolución
+    Publica();
+    s.out = t->con->CreatePlayout();
+    const int uid = s.uid;
+    std::string e;
+    if (!s.out || !s.out->Start(modo, s.cola, true, [this, uid](uint8_t* d, int f) { DibujaSalida(uid, d, f); }, e)) {
+        if (s.out) { s.out->Stop(); s.out->Drop(); }
+        s.out = nullptr;
+        s.error = e.empty() ? "esta toma no puede sacar señal" : e;
         return;
     }
-    s.seq = s.cap->WithLatestFrame(s.seq, [&](const uint8_t* d, int w, int h, int rb, bool inter, int fmt) {
-        if (comp_->UploadInput(slot, d, w & ~1, h, rb, inter, fmt, false)) ++version_[slot];
-    });
+    s.modo = modo;
+    s.t0 = Ahora();
+    s.base = ~0ull;
+    s.tarde.clear();
+}
+// Si la tarjeta pierde cuadros de forma repetida, primero bajan los scopes a resolución normal y luego se añade un cuadro de cola
+void Motor::Latencia(Salida& s) {
+    const double t = Ahora();
+    if (!s.out || t - s.t0 < 3) return;
+    const uint64_t malos = s.out->Late() + s.out->Dropped();
+    if (s.base == ~0ull || malos < s.base) { s.base = malos; return; }
+    if (malos == s.base) return;
+    s.base = malos;
+    s.tarde.push_back(t);
+    s.tarde.erase(std::remove_if(s.tarde.begin(), s.tarde.end(), [&](double x) { return t - x > 10; }), s.tarde.end());
+    if (s.tarde.size() < 3) return;
+    s.tarde.clear();
+    if (!scopesLo_) { scopesLo_ = true; return; }
+    if (s.cola < 6) { ++s.cola; s.reinicia = true; }
+}
+void Motor::TamanoLayout(const std::string& layout, int& w, int& h) const {
+    w = 1920;
+    h = 1080;
+    for (const auto& s : salidas)
+        if (s.layout == layout && s.out) { w = s.w; h = s.h; return; }
+    for (const auto& s : salidas)
+        if (s.layout == layout && s.toma.empty() && s.ventana >= 0) { int a = 0, b = 0; plat::ExtWindowSize(s.ventana, a, b); if (a > 63 && b > 63) { w = a; h = b; } return; }
+}
+LayoutConfig* Motor::Layout(const std::string& n) {
+    for (auto& l : cfg.layouts) if (l.name == n) return &l;
+    return nullptr;
 }
 
-int Motor::SalidaPara(const Look& l, const std::string& rango) const {
-    for (int i = 0; i < (int)l.salidas.size(); ++i)
-        if (SalidaCorta(NodoDeSalida(l, l.salidas[i])).find(rango) == 0) return i;
-    return 0;
+// ------------------------------------------------------------------ la foto: lo que hay que enseñar
+Motor::Foto::~Foto() {
+    for (auto& c : cams)
+        for (auto* k : c.cap) if (k) k->Drop();
+}
+std::shared_ptr<const Motor::Foto> Motor::LaFoto() { std::lock_guard<std::mutex> l(mFoto_); return foto_; }
+
+// Todas las transformaciones compiladas. Las que falten se preparan en otro hilo: la imagen sigue como estaba mientras tanto.
+bool Motor::Preparados(const std::vector<PasoColor>& ps) {
+    bool ok = true;
+    for (const auto& p : ps) {
+        if (p.tipo != PasoColor::Transforma || color_->Lista(p.id)) continue;
+        if (prueba) { std::string e; color_->Prepara(p.id, e); continue; }
+        ok = false;
+        std::lock_guard<std::mutex> l(mPide_);
+        if (!pidiendo_.insert(p.id).second) continue;
+        hilos_.emplace_back([this, id = p.id] { std::string e; color_->Prepara(id, e); std::lock_guard<std::mutex> q(mPide_); pidiendo_.erase(id); });
+    }
+    return ok;
+}
+void Motor::Publica() {
+    auto f = std::make_shared<Foto>();
+    const auto antes = LaFoto();
+    preparando = false;
+    auto lut = [&](const std::string& n) { return LutId(n); };
+    for (auto& c : cams) {
+        FotoCam k;
+        k.n = c.N();
+        k.vista = c.vista;
+        k.play = !c.play.empty();
+        k.full = c.entra == "Full";
+        k.in = c.Entrada();
+        Senal* s[2] = {&c.vivo, &c.clip};
+        for (int i = 0; i < 2; ++i) {
+            if (i && !k.play) continue;
+            if (s[i]->cap) { s[i]->cap->Retain(); k.cap[i] = s[i]->cap; }
+            else k.carta[i] = s[i]->ruta.empty() && !s[i]->sdi;
+        }
+        const Look l = LookDe(c);
+        bool listo = true;
+        for (int i = 0; i < std::min(4, (int)l.salidas.size()); ++i) {
+            const NodoColor* n = NodoDeSalida(l, l.salidas[i]);
+            k.rangos.push_back(SalidaCorta(n));
+            k.rec2020.push_back(n && Hdr2020(n->nombre));
+            for (int v = 0; v < 2; ++v) {
+                auto ps = PasosDe(l, l.salidas[i], v, lut);
+                listo = Preparados(ps) && listo;
+                k.clave[v].push_back(Clave(ps));
+                k.pasos[v].push_back(std::move(ps));
+            }
+        }
+        k.pasosVivo = PasosDe(c.look, c.look.salidas[0], 0, lut);
+        listo = Preparados(k.pasosVivo) && listo;
+        k.claveVivo = Clave(k.pasosVivo);
+        if (!listo) {
+            preparando = true;
+            const FotoCam* a = nullptr;
+            if (antes) for (const auto& q : antes->cams) if (q.n == k.n) a = &q;
+            if (a) {  // con el color de antes hasta que el nuevo esté compilado
+                k.rangos = a->rangos; k.rec2020 = a->rec2020; k.pasosVivo = a->pasosVivo; k.claveVivo = a->claveVivo;
+                for (int v = 0; v < 2; ++v) { k.pasos[v] = a->pasos[v]; k.clave[v] = a->clave[v]; }
+            } else for (int v = 0; v < 2; ++v) { for (auto& q : k.pasos[v]) q.clear(); k.pasosVivo.clear(); }
+        }
+        f->cams.push_back(std::move(k));
+    }
+    f->cfg.layouts = cfg.layouts;
+    f->cfg.scalePresets = cfg.scalePresets;
+    f->cfg.fcScales = cfg.fcScales;
+    f->cfg.fcDefaultStops = cfg.fcDefaultStops;
+    f->cfg.fcDefaultIre = cfg.fcDefaultIre;
+    for (const auto& s : salidas) f->salidas[s.uid] = {s.layout, s.rango, std::max(1.0, atof(s.modo.size() > 5 ? s.modo.c_str() + 5 : "25"))};
+    f->soloLayout = soloLayout;
+    f->soloId = soloId;
+    std::lock_guard<std::mutex> l(mFoto_);
+    foto_ = f;
+}
+
+// ------------------------------------------------------------------ imagen (con 'gpu' cogido)
+void Motor::Recibe(const Foto& f) {
+    for (const auto& c : f.cams)
+        for (int i = 0; i < 2; ++i) {
+            const int r = c.n + (i ? kMaxCams : 0);
+            const void* o = c.cap[i] ? (const void*)c.cap[i] : c.carta[i] ? (const void*)&carta_[c.n & 1] : nullptr;
+            if (origen_[r] != o) { origen_[r] = o; version_[r] = 0; seq_[r] = 0; }
+            if (c.cap[i])
+                seq_[r] = c.cap[i]->WithLatestFrame(seq_[r], [&](const uint8_t* d, int w, int h, int fila, bool inter, int fmt) {
+                    if (comp_->UploadInput(r, d, w & ~1, h, fila, inter, fmt, c.full && i == 0)) ++version_[r];
+                });
+            else if (c.carta[i] && !version_[r]) {
+                comp_->UploadInput(r, carta_[c.n & 1].data(), kCartaW, kCartaH, cartaFila_, false, 2, false);
+                ++version_[r];
+            }
+        }
+}
+// Ranura con la imagen de una cámara, o -1 si no hay señal. Se calcula una vez por imagen aunque la usen varias capas y salidas.
+int Motor::Imagen(const Foto& f, int n, int vista, const std::string& rango, bool vivo, bool cruda, bool* r2020) {
+    const FotoCam* c = nullptr;
+    for (const auto& x : f.cams) if (x.n == n) c = &x;
+    if (!c) return -1;
+    const int i = c->play && !vivo ? 1 : 0, r = n + (i ? kMaxCams : 0);
+    if (!version_[r] || (c->cap[i] && !c->cap[i]->GetStatus().signal) || (!c->cap[i] && !c->carta[i])) return -1;
+    if (!vivo && !vista) vista = c->vista;
+    if (cruda || vista >= 2) return r;
+    int k = 0;
+    for (int q = 0; q < (int)c->rangos.size(); ++q) if (c->rangos[q].find(rango) == 0) { k = q; break; }
+    if (!vivo && c->pasos[vista].empty()) return r;
+    if (r2020 && !c->rec2020.empty()) *r2020 = c->rec2020[k];
+    const auto& ps = vivo ? c->pasosVivo : c->pasos[vista][k];
+    const std::string clave = std::to_string(r) + "#" + std::to_string(version_[r]) + (vivo ? c->claveVivo : c->clave[vista][k]);
+    const int d = kImagen + n * 16 + (vivo ? 8 : 0) + vista * 4 + k;
+    if (hecho_[d] == clave) return d;
+    int w = 0, h = 0;
+    comp_->InputSize(r, w, h);
+    void* t = comp_->AcquireInputTexture(r);
+    std::string e;
+    const bool ok = color_->Procesa(t, w, h, ps, d, e);
+    comp_->ReleaseTexture(t);
+    if (!ok) { errorGpu_ = e; return -1; }
+    comp_->SetExternalInput(d, color_->Nativa(d), w, h);
+    hecho_[d] = clave;
+    return d;
+}
+std::vector<LayerDraw> Motor::Capas(const Foto& f, const std::string& layout, const std::string& rango, int w, int h, bool hd, bool& r2020) {
+    r2020 = false;
+    for (const auto& l : f.cfg.layouts)
+        if (l.name == layout) {
+            auto pide = [&](int input, int vista, bool cruda, FuenteCapa& o) {
+                o.slot = Imagen(f, input, vista, rango, false, cruda, &r2020);
+                if (o.slot < 0) return false;
+                for (const auto& c : f.cams)
+                    if (c.n == input) { o.in = c.in; o.in.fullLevels = false; }  // la ranura ya está en 0..1
+                if (o.slot >= kImagen) { o.in = MedidaFc(o.in, true); }
+                return true;
+            };
+            return pintor_->Capas(SoloCapa(l.layers, f.soloLayout == layout ? f.soloId : 0), f.cfg, pide, w, h, hd);
+        }
+    return {};
+}
+// Lo llama el hilo de la tarjeta para cada cuadro
+void Motor::DibujaSalida(int uid, uint8_t* dst, int fila) {
+    const auto f = LaFoto();
+    std::lock_guard<std::mutex> lk(gpu);
+    const auto t = std::chrono::steady_clock::now();
+    comp_->SelectOutput(uid);
+    RenderOptions o;
+    std::vector<LayerDraw> ls;
+    double fps = 25;
+    if (f) {
+        Recibe(*f);
+        auto s = f->salidas.find(uid);
+        if (s != f->salidas.end()) { ls = Capas(*f, s->second.layout, s->second.rango, comp_->OutputWidth(), comp_->OutputHeight(), !scopesLo_, o.rec2020); fps = s->second.fps; }
+    }
+    comp_->Render(ls, o, dst, fila);
+    double& e = ema_[uid];
+    e = e * .9 + std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() * .1;
+    if (e > .6 / fps) scopesLo_ = true;  // componer cuesta más de lo que cabe en un cuadro: los scopes, a resolución normal
+}
+void* Motor::Editor(const std::string& layout, int& w, int& h) {
+    TamanoLayout(layout, w, h);
+    w &= ~1;
+    std::string rango = "SDR", e;
+    for (const auto& s : salidas) if (s.layout == layout) { rango = s.rango; break; }
+    const auto f = LaFoto();
+    std::lock_guard<std::mutex> lk(gpu);
+    comp_->SelectOutput(kEditor);
+    if (!f || !comp_->SetOutputSize(w, h, true, e)) return nullptr;
+    RenderOptions o;
+    comp_->Render(Capas(*f, layout, rango, w, h, false, o.rec2020), o, nullptr, 0);
+    void* t = comp_->AcquireOutputTexture();
+    if (t) prestadas_.push_back(t);
+    return t;
+}
+bool Motor::TamanoEntrada(int n, int& w, int& h) {
+    const auto f = LaFoto();
+    std::lock_guard<std::mutex> lk(gpu);
+    w = h = 0;
+    const int r = f ? Imagen(*f, n, 0, "SDR", false, true) : -1;
+    if (r >= 0) comp_->InputSize(r, w, h);
+    return w > 0;
+}
+bool Motor::Muestra(int n, float u, float v, float rgb[3], float& y, bool& full) {
+    const auto f = LaFoto();
+    if (!f) return false;
+    for (const auto& c : f->cams) {
+        if (c.n != n) continue;
+        const int i = c.play ? 1 : 0;
+        bool ok = false;
+        full = c.full && !i;
+        auto lee = [&](const uint8_t* p, int w, int h, int fila, bool, int fmt) { ok = SampleCodes(p, w, h, fila, fmt, std::clamp((int)(u * w), 0, w - 1), std::clamp((int)(v * h), 0, h - 1), rgb, y); };
+        if (c.cap[i]) { if (c.cap[i]->GetStatus().signal) c.cap[i]->WithLatestFrame(0, lee); }
+        else if (c.carta[i]) lee(carta_[n & 1].data(), kCartaW, kCartaH, cartaFila_, false, 2);
+        return ok;
+    }
+    return false;
+}
+std::string Motor::NotaFc(const LayerConfig& l) {
+    const Camara* c = Busca((char)('A' + l.input));
+    if (!c) return "";
+    const InputConfig in = MedidaFc(c->Entrada(), l.fcAfterLut);
+    std::lock_guard<std::mutex> lk(gpu);
+    return pintor_->NotaFc(l.input, EscalaFc(cfg, l.fc, in), l.fcAfterLut);
 }
 
 void Motor::Cuadro() {
-    for (auto& c : cams) {
-        const int var = c.id == 'B' ? 1 : 0;
-        static std::map<int, std::string> antes;  // qué señal hay en cada entrada; al cambiar, se vuelve a subir
-        for (auto* s : {&c.vivo, &c.clip}) {
-            const int slot = var + (s == &c.clip ? 2 : 0);
-            if (s == &c.clip && c.play.empty()) continue;
-            const std::string k = s->cap ? s->ruta + std::to_string((size_t)s->cap) : "carta";
-            if (antes[slot] != k) { antes[slot] = k; version_[slot] = 0; hecho_.clear(); }
-            Lee(*s, slot, var);
+    Vigila();
+    for (auto& s : salidas) {
+        Latencia(s);
+        const double t = Ahora();
+        if (s.out && s.formato == "auto" && t - s.t0 > 2) {  // la cámara ha cambiado de formato: la salida la sigue
+            const std::string m = ModoAuto();
+            if (m == s.modo || HdEquivalentKey(m) == s.modo) s.cambio = t;
+            else if (t - s.cambio > 1) s.reinicia = true;
+        } else s.cambio = t;
+        if (s.reinicia) { s.reinicia = false; Arranca(s); }
+    }
+    Publica();
+    for (const auto& k : pr.clips)
+        for (const auto& n : k.look.nodos) if (n.t == Nodo::Lut && !n.nombre.empty()) LutId(n.nombre);  // los que piden las miniaturas
+    const auto f = LaFoto();
+    {
+        std::lock_guard<std::mutex> lk(gpu);
+        Recibe(*f);
+        for (auto& c : cams) {
+            const int d = Imagen(*f, c.N(), 0, "SDR", true, false);
+            c.tex = nullptr;
+            c.w = c.h = 0;
+            if (d < 0) continue;
+            comp_->InputSize(d, c.w, c.h);
+            c.tex = color_->Textura(d);
+            hayImagen = true;
         }
-        if (!c.play.empty() && version_[var]) {  // la miniatura del directo sigue viva durante el playback
-            int vw = 0, vh = 0;
-            comp_->InputSize(var, vw, vh);
-            const auto pasos = PasosDe(c.look, c.look.salidas[0], c.vista, [&](const std::string& n) { return LutId(n); });
-            const std::string clave = std::to_string(version_[var]) + Clave(pasos);
-            if (hecho_[30 + var] != clave && vh > 0) {
-                void* t = comp_->AcquireInputTexture(var);
-                std::string e;
-                if (color_->Procesa(t, std::max(2, 180 * vw / vh), 180, pasos, 30 + var, e)) hecho_[30 + var] = clave;
-                comp_->ReleaseTexture(t);
-            }
+        int hechas = 0;
+        for (auto& k : pr.clips) if (k.mini >= 0 && hechas < 4 && Mini(k)) ++hechas;  // miniaturas con su look, unas pocas por cuadro
+        if (!errorGpu_.empty()) { error = errorGpu_; errorGpu_.clear(); }
+    }
+    if (Ahora() - tMontaje_ > 5) { tMontaje_ = Ahora(); if (!prueba) GuardaMontaje(); }
+}
+bool Motor::Mini(Clip& k) {  // con 'gpu' cogido: los LUT ya están cargados
+    const auto ps = PasosDe(k.look, k.look.salidas[0], 0, [&](const std::string& n) { auto i = idLut_.find(n); return i == idLut_.end() ? -1 : i->second; });
+    const std::string clave = std::to_string(k.mini) + Clave(ps);
+    if (hechoMini_[k.id] == clave || !Preparados(ps)) return false;
+    if (!destMini_.count(k.id)) { const int n = kMiniLook + (int)destMini_.size(); destMini_[k.id] = n; }
+    void* t = color_->Textura(k.mini);
+    std::string e;
+    if (!t || !color_->Procesa(t, k.miniW, 90, ps, destMini_[k.id], e)) return false;
+    hechoMini_[k.id] = clave;
+    return true;
+}
+void Motor::FinCuadro() {
+    std::lock_guard<std::mutex> lk(gpu);
+    for (void* t : prestadas_) comp_->ReleaseTexture(t);
+    prestadas_.clear();
+    color_->Recicla();
+    pintor_->Recoge();
+}
+void Motor::Ventanas() {
+    bool usada[plat::kExtWindows] = {};
+    for (auto& s : salidas) if (s.ventana >= 0) usada[s.ventana] = true;
+    for (auto& s : salidas) {
+        const bool quiere = s.abierta && s.toma.empty();
+        if (quiere && s.ventana < 0) {
+            for (int i = 0; i < plat::kExtWindows && s.ventana < 0; ++i) if (!usada[i]) { s.ventana = i; usada[i] = true; }
+            if (s.ventana < 0) { s.abierta = false; aviso = "No caben más de " + std::to_string(plat::kExtWindows) + " ventanas a la vez"; continue; }
+            if (!plat::ExtWindowOpen(s.ventana, s.nombre.c_str())) { s.ventana = -1; s.abierta = false; continue; }
+        } else if (s.ventana >= 0 && (!quiere || !plat::ExtWindowIsOpen(s.ventana))) {  // quitada, o cerrada con su botón
+            if (!plat::ExtWindowIsOpen(s.ventana)) s.abierta = false;
+            plat::ExtWindowClose(s.ventana);
+            s.ventana = -1;
         }
-        const int slot = SlotCrudo(c);
-        if (!version_[slot]) continue;  // aún no ha llegado imagen
+        if (s.ventana < 0) continue;
         int w = 0, h = 0;
-        comp_->InputSize(slot, w, h);
-        const Look l = LookDe(c);
-        for (int k = 0; k < std::min(4, (int)l.salidas.size()); ++k) {
-            const auto pasos = PasosDe(l, l.salidas[k], c.vista, [&](const std::string& n) { return LutId(n); });
-            const std::string clave = std::to_string(slot) + "#" + std::to_string(version_[slot]) + Clave(pasos);
-            const int d = Destino(c, k);
-            if (hecho_[d] == clave) continue;
-            void* t = comp_->AcquireInputTexture(slot);
-            std::string e;
-            if (color_->Procesa(t, w, h, pasos, d, e)) { hecho_[d] = clave; hayImagen = true; }
-            else error = e;
-            comp_->ReleaseTexture(t);
-            comp_->SetExternalInput(SlotLook(c, k), color_->Nativa(d), w, h);
-        }
+        plat::ExtWindowSize(s.ventana, w, h);
+        const auto f = LaFoto();
+        if (w < 1 || h < 1 || !f) continue;
+        std::lock_guard<std::mutex> lk(gpu);
+        bool r = false;
+        if (comp_->RenderView(Capas(*f, s.layout, s.rango, w, h, !scopesLo_, r), w, h)) plat::ExtWindowPresent(s.ventana, comp_->ViewNativeTexture(), w, h);
     }
-    int hechas = 0;
-    for (auto& k : pr.clips) {  // miniaturas con su look, unas pocas por cuadro
-        if (k.mini < 0 || hechas >= 4) continue;
-        const auto pasos = PasosDe(k.look, k.look.salidas[0], 0, [&](const std::string& n) { return LutId(n); });
-        const std::string clave = std::to_string(k.mini) + Clave(pasos);
-        if (hechoMini_[k.id] == clave) continue;
-        if (!destMini_.count(k.id)) { const int n = kMiniLook + (int)destMini_.size(); destMini_[k.id] = n; }
-        std::string e;
-        void* t = color_->Textura(k.mini);
-        if (!t) continue;
-        if (color_->Procesa(t, k.miniW, 90, pasos, destMini_[k.id], e)) hechoMini_[k.id] = clave;
-        ++hechas;
-    }
-}
-
-void* Motor::Textura(const Camara& c, const std::string& sal) const {
-    const Look l = LookDe(c);
-    int k = 0;
-    for (int i = 0; i < (int)l.salidas.size(); ++i)
-        if (l.salidas[i] == sal) k = i;
-    return color_->Textura(Destino(c, k));
-}
-void Motor::Tamano(const Camara& c, int& w, int& h) const { comp_->InputSize(SlotLook(c, 0), w, h); }
-void* Motor::TexturaVivo(const Camara& c, int& w, int& h) const {
-    const int v = c.id == 'B' ? 1 : 0;
-    comp_->InputSize(v, w, h);
-    return c.play.empty() ? color_->Textura(Destino(c, 0)) : color_->Textura(30 + v);
 }
 void* Motor::Miniatura(const Clip& c) const {
     auto i = destMini_.find(c.id);
     return i == destMini_.end() ? nullptr : color_->Textura(i->second);
-}
-
-void Motor::DibujaMonitor(int i, int W, int H) {
-    if (i >= (int)monitores.size() || W < 1 || H < 1) return;
-    const Monitor& m = monitores[i];
-    std::vector<const Camara*> v;
-    if (m.layout != "Solo B") v.push_back(&cams[0]);
-    if (m.layout != "Solo A") v.push_back(&cams[1]);
-    std::vector<LayerDraw> capas;
-    for (size_t k = 0; k < v.size(); ++k) {
-        const int slot = SlotLook(*v[k], SalidaPara(LookDe(*v[k]), m.rango));
-        int w = 0, h = 0;
-        comp_->InputSize(slot, w, h);
-        if (w < 1 || h < 1) continue;
-        const float cw = (float)W / v.size(), esc = std::min(cw / w, (float)H / h);
-        const float dw = std::round(w * esc), dh = std::round(h * esc);
-        LayerDraw l = {};
-        l.slot = slot;
-        l.dest[0] = std::round(k * cw + (cw - dw) / 2);
-        l.dest[1] = std::round((H - dh) / 2);
-        l.dest[2] = dw;
-        l.dest[3] = dh;
-        l.crop[2] = l.crop[3] = 1;
-        l.kscale[0] = std::max(1.0f, w / dw);
-        l.kscale[1] = std::max(1.0f, h / dh);
-        l.lut = l.fc = -1;
-        l.antiRing = 0.8f;
-        capas.push_back(l);
-    }
-    comp_->RenderView(capas, W, H);
 }
 
 int Motor::LutId(const std::string& n) {
@@ -440,7 +935,9 @@ int Motor::LutId(const std::string& n) {
     if (r != rutaLut_.end()) {
         Lut3D l;
         std::string e;
-        if (LoadCube(r->second, l, e)) id = color_->CreaLut(l, e);
+        const bool ok = LoadCube(r->second, l, e);
+        std::lock_guard<std::mutex> lk(gpu);
+        if (ok) id = color_->CreaLut(l, e);
         if (id < 0) error = n + ": " + e;
     }
     return idLut_[n] = id;
@@ -451,6 +948,7 @@ bool Motor::CargaCube(const std::string& ruta, std::string& nombre, std::string&
     nombre = MediaFileName(ruta);
     const size_t p = nombre.find_last_of('.');
     if (p != std::string::npos) nombre = nombre.substr(0, p);
+    std::lock_guard<std::mutex> lk(gpu);
     const int id = color_->CreaLut(l, err);
     if (id < 0) return false;
     if (idLut_.count(nombre) && idLut_[nombre] >= 0) color_->BorraLut(idLut_[nombre]);

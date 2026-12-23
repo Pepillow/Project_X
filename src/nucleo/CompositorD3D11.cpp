@@ -69,6 +69,10 @@ CompositorD3D11::~CompositorD3D11() {
     SafeRelease(psScaleH_); SafeRelease(psScaleV_); SafeRelease(cbScale_);
     SafeRelease(mid_); SafeRelease(midRTV_); SafeRelease(midSRV_);
     ReleaseOutput();
+    for (auto& [k, o] : outs_) {
+        SafeRelease(o.comp); SafeRelease(o.enc); SafeRelease(o.staging); SafeRelease(o.preview);
+        SafeRelease(o.compRTV); SafeRelease(o.encRTV); SafeRelease(o.previewRTV); SafeRelease(o.compSRV); SafeRelease(o.previewSRV);
+    }
     SafeRelease(vs_); SafeRelease(psDecode_); SafeRelease(psLayer_); SafeRelease(psEncode_); SafeRelease(psPreview_); SafeRelease(psDecodeV210_); SafeRelease(psDecodeR210_); SafeRelease(psEncodeV210_);
     SafeRelease(cbDecode_); SafeRelease(cbLayer_); SafeRelease(cbEncode_);
     SafeRelease(rsScissor_); SafeRelease(rsNoScissor_);
@@ -246,6 +250,26 @@ void CompositorD3D11::ReleaseOutput() {
     SafeRelease(enc_); SafeRelease(encRTV_); SafeRelease(staging_);
     SafeRelease(preview_); SafeRelease(previewRTV_); SafeRelease(previewSRV_);
     outW_ = outH_ = 0;
+}
+
+void CompositorD3D11::SelectOutput(int i) {
+    if (i == outSel_) return;
+    outs_[outSel_] = {outW_, outH_, outTen_, comp_, enc_, staging_, preview_, compRTV_, encRTV_, previewRTV_, compSRV_, previewSRV_};
+    const Out o = outs_[i];
+    outs_.erase(i);
+    outSel_ = i;
+    outW_ = o.w; outH_ = o.h; outTen_ = o.ten;
+    comp_ = o.comp; enc_ = o.enc; staging_ = o.staging; preview_ = o.preview;
+    compRTV_ = o.compRTV; encRTV_ = o.encRTV; previewRTV_ = o.previewRTV;
+    compSRV_ = o.compSRV; previewSRV_ = o.previewSRV;
+}
+
+void CompositorD3D11::DropOutput(int i) {
+    if (i != outSel_ && !outs_.count(i)) return;
+    const int antes = outSel_;
+    SelectOutput(i);
+    ReleaseOutput();
+    if (antes != i) { SelectOutput(antes); outs_.erase(i); }
 }
 
 bool CompositorD3D11::SetOutputSize(int w, int h, bool ten, std::string& err) {
@@ -834,7 +858,7 @@ bool CompositorD3D11::Render(const std::vector<LayerDraw>& layers, const RenderO
     ctx_->RSSetState(rsNoScissor_);
     ctx_->OMSetRenderTargets(1, &encRTV_, nullptr);
     SetViewport(ctx_, outTen_ ? V210RowBytes(outW_) / 4 : outW_ / 2, outH_);
-    EncodeCB ecb = {{outW_, outH_}, opt.sharpen, 0};
+    EncodeCB ecb = {{outW_, outH_}, opt.sharpen, opt.rec2020 ? 1.0f : 0.0f};
     UpdateCB(cbEncode_, ecb);
     ctx_->PSSetShader(outTen_ ? psEncodeV210_ : psEncode_, nullptr, 0);
     ctx_->PSSetConstantBuffers(0, 1, &cbEncode_);
