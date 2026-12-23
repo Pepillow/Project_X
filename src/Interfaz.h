@@ -53,6 +53,7 @@ private:
     void PantallaMontaje();
     void Puesto(Camara& c);
     void PantallaProyectos();
+    void Ficha();
     void PantallaAjustes();
     void EligeArchivo(Camara& c);
     void Imagen(void* t, int w, int h, ImVec2 a, ImVec2 b, float radio = 0);

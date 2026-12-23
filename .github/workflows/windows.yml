@@ -36,14 +36,14 @@ jobs:
         timeout-minutes: 10
         run: |
           $v = "$PWD\pruebas\senal_logc4.mov"
-          $p = Start-Process -FilePath build/Release/ProjectX.exe -ArgumentList '--selftest','autoprueba','--video',$v,'--video2',$v -PassThru -Wait
+          $p = Start-Process -FilePath build/Release/ProjectX.exe -ArgumentList '--selftest','autoprueba','--video',$v,'--video2',$v,'--logo',"$PWD\pruebas\logo.png" -PassThru -Wait
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           if (Test-Path autoprueba/resultado.txt) { Get-Content autoprueba/resultado.txt -Encoding utf8 } else { Write-Host "sin resultado" }
           python -m pip install --quiet pillow
           python -c "import glob; from PIL import Image; [Image.open(f).save(f[:-4] + '.png') for f in glob.glob('autoprueba/*.ppm')]"
           Remove-Item autoprueba/*.ppm -ErrorAction SilentlyContinue
           python -c "import base64, io; from PIL import Image
-          for n in ('01_principal', '07_montaje', '12_playback_grabado', '14_menu_clip'):  # copias pequeñas en el registro
+          for n in ('01_principal', '07_montaje', '08_proyectos', '12_playback_grabado', '14_menu_clip'):  # copias pequeñas en el registro
               b = io.BytesIO(); Image.open('autoprueba/' + n + '.png').resize((1060, 618)).save(b, 'JPEG', quality=70)
               print('BEGIN_IMG ' + n); print(base64.encodebytes(b.getvalue()).decode()); print('END_IMG')"
           if ($p.ExitCode -ne 0) { Write-Host "La autoprueba ha fallado (código $($p.ExitCode))"; exit 1 }

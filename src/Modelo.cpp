@@ -272,12 +272,62 @@ const std::vector<Campo> kCampos = {{"th", "Thumbnail", false}, {"ban", "Bandera
     {"res", "Resolución", false}, {"codec", "Códec", false}, {"lut", "LUT", false}, {"odt", "ODT", false}, {"look", "Look", false},
     {"com", "Comentario", true}, {"val", "Valoración", true}, {"temp", "Temporada", true}, {"ep", "Episodio", true}, {"uni", "Unidad", true},
     {"loc", "Localización", true}, {"ie", "Int/Ext", true}, {"dn", "Día/Noche", true}, {"dir", "Dirección", true},
-    {"dop", "Dirección de foto", true}, {"dit", "DIT", true}};
+    {"dop", "Dirección de foto", true}, {"dit", "DIT", true}, {"prod", "Productora", true}, {"pror", "Producción", true}, {"ayd", "Ayte. de dirección", true},
+    {"ope", "Operador", true}, {"foq", "Foquista", true}, {"aux", "Auxiliar de cámara", true}, {"maq", "Maquinista", true}, {"son", "Sonido", true},
+    {"scr", "Script", true}, {"dm", "Data manager", true}, {"col", "Colorista", true}};
+const std::vector<std::string> kPuestos = {"dir", "ayd", "pror", "dop", "ope", "foq", "aux", "maq", "dit", "dm", "son", "scr", "col"};
 
 const Campo* BuscaCampo(const std::string& id) {
     for (const auto& c : kCampos)
         if (id == c.id) return &c;
     return nullptr;
+}
+
+std::vector<std::string> Proyecto::CamposFicha() const {
+    std::vector<std::string> r = {"prod", "uni", "temp", "ep"};
+    r.insert(r.end(), equipo.begin(), equipo.end());
+    return r;
+}
+int Proyecto::FaltaFicha() const {
+    int n = 0;
+    for (const auto& c : clips)
+        for (const auto& k : CamposFicha()) {
+            auto i = claqueta.find(k);
+            if (i != claqueta.end() && !i->second.empty() && c.D(k).empty()) { ++n; break; }
+        }
+    return n;
+}
+void Proyecto::PonFicha() {
+    for (auto& c : clips)
+        for (const auto& k : CamposFicha())
+            if (c.D(k).empty() && !claqueta[k].empty()) c.d[k] = claqueta[k];
+}
+std::string Proyecto::TextoFicha() const {
+    std::string s = "nombre\t" + nombre + "\nlogo\t" + logo + "\nequipo\t";
+    for (const auto& k : equipo) s += k + " ";
+    s += "\n";
+    for (const auto& k : CamposFicha()) { auto i = claqueta.find(k); if (i != claqueta.end()) s += k + "\t" + i->second + "\n"; }
+    return s;
+}
+void Proyecto::LeeFicha(const std::string& t) {
+    for (size_t a = 0; a < t.size();) {
+        size_t b = t.find('\n', a);
+        if (b == std::string::npos) b = t.size();
+        const std::string l = t.substr(a, b - a);
+        a = b + 1;
+        const size_t p = l.find('\t');
+        if (p == std::string::npos) continue;
+        const std::string k = l.substr(0, p), v = l.substr(p + 1);
+        if (k == "nombre") { if (!v.empty()) nombre = v; }
+        else if (k == "logo") logo = v;
+        else if (k == "equipo") {
+            equipo.clear();
+            for (size_t i = 0, j; (j = v.find(' ', i)) != std::string::npos; i = j + 1) {
+                const std::string q = v.substr(i, j - i);
+                if (std::find(kPuestos.begin(), kPuestos.end(), q) != kPuestos.end() && std::find(equipo.begin(), equipo.end(), q) == equipo.end()) equipo.push_back(q);
+            }
+        } else if (BuscaCampo(k)) claqueta[k] = v;
+    }
 }
 
 Clip* Proyecto::Busca(const std::string& id) {

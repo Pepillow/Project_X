@@ -1,4 +1,5 @@
 // Project X: arranque, bucle principal y autoprueba (--selftest carpeta).
+#include <functional>
 #include <algorithm>
 #include <cmath>
 #include <chrono>
@@ -152,21 +153,41 @@ void PruebaDatos(Prueba& p) {
     p.Di(ed.find("*ASC_SOP (1.020000 1.000000 0.970000)(-0.010000 0.000000 0.010000)(1.000000 1.000000 1.000000)") != std::string::npos, "el EDL lleva el CDL con 6 decimales y punto");
     const std::string cs = TextoCsv(pr, v);
     p.Di(cs.size() > 4 && (unsigned char)cs[0] == 0xFF && (unsigned char)cs[1] == 0xFE && cs[2] == 'F' && cs[3] == 0, "el CSV va en UTF-16 como el de DaVinci");
+    Proyecto f1 = ProyectoDePrueba();
+    f1.nombre = "Título, con coma";
+    f1.equipo = {"dir", "foq"};
+    f1.claqueta["dir"] = "Nombre Uno";
+    f1.claqueta["foq"] = "Nombre Dos";
+    f1.clips[0].d["foq"] = "Otro";
+    Proyecto f2 = ProyectoDePrueba();
+    f2.LeeFicha(f1.TextoFicha());
+    p.Di(f2.nombre == f1.nombre && f2.equipo == f1.equipo && f2.claqueta["foq"] == "Nombre Dos", "la ficha del rodaje se guarda y se recupera");
+    p.Di(f1.FaltaFicha() == 12, "cuenta los clips a los que les falta la ficha");
+    f1.PonFicha();
+    p.Di(f1.FaltaFicha() == 0 && f1.clips[0].D("foq") == "Otro" && f1.clips[1].D("foq") == "Nombre Dos", "la ficha rellena solo lo vacío");
+    const std::string ct = TextoCsv(f1, {&f1.clips[1]});
+    std::string pl;
+    for (size_t q = 2; q < ct.size(); q += 2) pl += ct[q + 1] ? '?' : ct[q];
+    auto campos = [](const std::string& l) { int n = 1; bool c = false; for (char q : l) { if (q == '"') c = !c; if (q == ',' && !c) ++n; } return n; };
+    const size_t nl = pl.find("\r\n");
+    p.Di(campos(pl.substr(0, nl)) == 38 && campos(pl.substr(nl + 2, pl.size() - nl - 4)) == 38, "el CSV lleva el mismo número de columnas en la cabecera y en los clips");
+    p.Di(pl.find("Nombre Uno") != std::string::npos && pl.find("Focus Puller") != std::string::npos, "el equipo viaja en el CSV con los nombres de DaVinci");
     p.Di(Numero(-0.0000001) == "0.000000" && Numero(-0.05) == "-0.050000", "los números no salen como -0");
 }
 
 // Una pantalla de la autoprueba: cómo se pone y, si acaso, un clic (en puntos del boceto; botón -1 = solo pasar por encima)
-struct Escena { const char* nombre; void (*pon)(Interfaz&, Motor&); float x = -1, y = -1; int boton = -1; };
+struct Escena { const char* nombre; std::function<void(Interfaz&, Motor&)> pon; float x = -1, y = -1; int boton = -1; };
 int erroresUi = 0;
 }  // namespace
 
 int ProjectXMain(int argc, char** argv) {
-    std::string prueba, video, video2;
+    std::string prueba, video, video2, logo;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--selftest" && i + 1 < argc) prueba = argv[++i];
         else if (a == "--video" && i + 1 < argc) video = argv[++i];
         else if (a == "--video2" && i + 1 < argc) video2 = argv[++i];
+        else if (a == "--logo" && i + 1 < argc) logo = argv[++i];
     }
     const bool test = !prueba.empty();
     Prueba pr;
@@ -208,6 +229,7 @@ int ProjectXMain(int argc, char** argv) {
 
     Motor motor;
     if (!motor.Init(*comp, *color, err)) return falla(err);
+    if (!test) motor.CargaFicha();
     Interfaz ventana(motor);
     if (!video.empty() && !motor.cams[0].vivo.Abre(video)) motor.error = motor.cams[0].vivo.error;
     if (!video2.empty() && !motor.cams[1].vivo.Abre(video2)) motor.error = motor.cams[1].vivo.error;
@@ -220,7 +242,7 @@ int ProjectXMain(int argc, char** argv) {
         {"05_sin_aces", [](Interfaz& v, Motor& m) { m.VuelveADirecto(); v.cam = 'B'; v.nodo = -1; Look l = m.cams[1].look; PonPipeline(l, Pipe::Log); m.PonLook(m.cams[1], l); m.cams[1].privado = true; }},
         {"06_exportar", [](Interfaz& v, Motor& m) { m.perdido.clear(); m.cams[1].privado = false; v.sel.clear(); for (const auto& c : m.pr.clips) v.expClips.push_back(c.id); v.expTitulo = "Rodaje"; v.op.edl = v.op.csv = true; v.op.carpeta = "Exportar"; v.exportando = true; }},
         {"07_montaje", [](Interfaz& v, Motor&) { v.exportando = false; v.pantalla = Interfaz::Montaje; }},
-        {"08_proyectos", [](Interfaz& v, Motor&) { v.pantalla = Interfaz::Proyectos; }},
+        {"08_proyectos", [&](Interfaz& v, Motor& m) { v.pantalla = Interfaz::Proyectos; m.pr.claqueta["prod"] = "Productora de prueba"; m.pr.claqueta["dir"] = "Nombre Apellido"; m.pr.claqueta["dit"] = "Nombre Apellido"; if (!logo.empty()) { int w = 0, h = 0; pr.Di(m.PonLogo(logo) && m.Logo(w, h) && w == 600 && h == 300, "el logo se carga de un PNG"); } }},
         {"09_ajustes", [](Interfaz& v, Motor&) { v.pantalla = Interfaz::Ajustes; v.ajuste = "etiquetas"; }},
         {"10_grabando", [](Interfaz& v, Motor& m) { v.pantalla = Interfaz::Principal; v.cam = 'A'; m.Graba(true); }},
         {"11_grabado", [](Interfaz& v, Motor& m) { m.pr.cortoSeg = 0; m.Graba(false); v.foco = "g1"; }},
@@ -290,6 +312,7 @@ int ProjectXMain(int argc, char** argv) {
         pr.Di(erroresUi == 0, "la interfaz no da errores" + (erroresUi ? ": " + std::to_string(erroresUi) : std::string()));
         pr.Di(motor.hayImagen && motor.error.empty(), "la imagen pasa por la cadena de color" + (motor.error.empty() ? std::string() : ": " + motor.error));
         pr.Di(motor.pr.clips.size() == 14, "la grabación simulada crea un clip por cámara");
+        pr.Di(motor.pr.clips[0].D("dir") == "Nombre Apellido" && motor.pr.clips[1].D("prod") == "Productora de prueba", "los clips nuevos heredan la ficha del rodaje");
         if (!video.empty()) {
             const Clip& c = motor.pr.clips[0];
             pr.Di(!c.archivo.empty() && c.out > c.in, "el clip grabado del archivo tiene su tramo: " + N(c.in) + " a " + N(c.out) + " s, TC " + c.D("tc") + " a " + c.D("tco"));
@@ -303,6 +326,7 @@ int ProjectXMain(int argc, char** argv) {
         fclose(pr.f);
         cod = pr.mal ? 1 : 0;
     }
+    if (!test) motor.GuardaFicha();
     motor.Cierra();
     plat::DestroyMainWindow();
     ImGui::DestroyContext();

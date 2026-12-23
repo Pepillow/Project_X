@@ -63,6 +63,7 @@ extern const char* kLutArri;
 // ---- clips
 struct Campo { const char* id; const char* nombre; bool editable; };
 extern const std::vector<Campo> kCampos;
+extern const std::vector<std::string> kPuestos;  // campos del equipo técnico
 const Campo* BuscaCampo(const std::string& id);
 
 struct Clip {
@@ -94,7 +95,14 @@ struct Proyecto {
     std::map<std::string, std::vector<std::string>> vistas;
     int cortoSeg = 3, cortoEs = 0;           // 0 clip falso, 1 claqueta de una serie
     ReglaCorta reglaFalso{0, 0}, reglaClaqueta{2, 2};
-    std::map<std::string, std::string> claqueta;  // d, sc, sh, tk, loc, ie, dn...
+    std::map<std::string, std::string> claqueta;  // d, sc, sh, tk, loc, ie, dn... y la ficha del rodaje: lo hereda cada clip nuevo
+    std::vector<std::string> equipo = {"dir", "dop", "foq", "dit"};  // puestos que se ven en la ficha, en orden
+    std::string logo;                        // imagen para los informes
+    std::vector<std::string> CamposFicha() const;  // los que se rellenan una vez para todo el rodaje
+    int FaltaFicha() const;                  // clips a los que les falta algún dato de la ficha
+    void PonFicha();                         // rellena solo lo vacío
+    std::string TextoFicha() const;          // para guardarla y recuperarla
+    void LeeFicha(const std::string& t);
     Clip* Busca(const std::string& id);
     std::string Valor(const Clip& c, const std::string& campo) const;   // lo que se ve en la tabla y en los grupos
     bool Cumple(const Clip& c, const Filtro& f) const;

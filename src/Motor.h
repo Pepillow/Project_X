@@ -82,6 +82,10 @@ public:
     bool CargaCube(const std::string& ruta, std::string& nombre, std::string& err);
     int LutId(const std::string& nombre);
     bool hayImagen = false;
+    void CargaFicha();                               // la ficha del rodaje se guarda entre sesiones
+    void GuardaFicha();
+    bool PonLogo(const std::string& ruta);           // "" lo quita
+    void* Logo(int& w, int& h) const;
 
     static std::vector<uint8_t> Carta(int w, int h, int variante, int& rowBytes);  // r210, LogC4, niveles de vídeo
 
@@ -95,7 +99,8 @@ private:
     Compositor* comp_ = nullptr;
     ColorGpu* color_ = nullptr;
     std::vector<uint8_t> carta_[2];
-    int cartaFila_ = 0;
+    int cartaFila_ = 0, logoW_ = 0, logoH_ = 0;
+    std::string fichaGuardada_;
     std::map<int, std::string> hecho_;               // destino -> qué se calculó (para no repetirlo)
     std::map<int, unsigned> version_;                // slot -> imágenes recibidas
     std::map<std::string, std::string> rutaLut_;

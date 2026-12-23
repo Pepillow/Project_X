@@ -134,6 +134,50 @@ bool Motor::Init(Compositor& comp, ColorGpu& color, std::string& err) {
     return err.empty();
 }
 
+void Motor::CargaFicha() {
+    FILE* f = plat::OpenFile(plat::ConfigPath("rodaje.txt"), "rb");
+    if (!f) return;
+    std::string t;
+    char b[4096];
+    for (size_t n; (n = fread(b, 1, sizeof(b), f)) > 0;) t.append(b, n);
+    fclose(f);
+    pr.LeeFicha(t);
+    fichaGuardada_ = pr.TextoFicha();
+    if (!pr.logo.empty() && !PonLogo(pr.logo)) error.clear();  // el archivo ya no está: sin logo, sin molestar
+}
+void Motor::GuardaFicha() {
+    const std::string t = pr.TextoFicha();
+    if (t == fichaGuardada_) return;
+    FILE* f = plat::OpenFile(plat::ConfigPath("rodaje.txt"), "wb");
+    if (!f) { error = "No se puede guardar la ficha del rodaje"; return; }
+    const bool ok = fwrite(t.data(), 1, t.size(), f) == t.size();
+    if (fclose(f) == 0 && ok) fichaGuardada_ = t;
+    else error = "No se ha podido guardar la ficha del rodaje";
+}
+bool Motor::PonLogo(const std::string& ruta) {
+    constexpr int kSlot = 14, kDest = 40;
+    logoW_ = logoH_ = 0;
+    pr.logo = ruta;
+    if (ruta.empty()) return true;
+    std::string e;
+    auto d = OpenMediaFile(ruta, e);
+    DecodedFrame f;
+    if (!d || !d->Next(f)) { error = "No se puede leer el logo: " + (e.empty() ? std::string("formato no admitido") : e); pr.logo.clear(); return false; }
+    if (!comp_->UploadInput(kSlot, f.data.data(), f.w & ~1, f.h, f.rowBytes, false, f.fmt, false)) { error = "El logo no cabe en la GPU"; pr.logo.clear(); return false; }
+    const double k = std::min(1.0, 600.0 / std::max(f.w, f.h));
+    const int w = std::max(2, (int)std::lround(f.w * k)), h = std::max(2, (int)std::lround(f.h * k));
+    void* t = comp_->AcquireInputTexture(kSlot);
+    const bool ok = color_->Procesa(t, w, h, {}, kDest, e);
+    comp_->ReleaseTexture(t);
+    if (ok) { logoW_ = w; logoH_ = h; }
+    return ok;
+}
+void* Motor::Logo(int& w, int& h) const {
+    w = logoW_;
+    h = logoH_;
+    return logoW_ ? color_->Textura(40) : nullptr;
+}
+
 void Motor::Cierra() {
     for (auto& c : cams) { c.vivo.Cierra(); c.clip.Cierra(); }
 }

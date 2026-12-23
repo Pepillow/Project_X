@@ -4,7 +4,7 @@ Copia del 23/12/2026
 
 ## Objetivo y alcance
 
-Un programa de etalonaje en directo para el DIT, separado de Rotato pero construido sobre su mismo núcleo: varias cámaras, CDL sobre ACES, una salida por monitor o caja LUT, clips grabados para reetalonar y una biblioteca de planos con sus metadatos.
+Un programa de etalonaje en directo para el DIT, independiente de Rotato: varias cámaras, CDL sobre ACES, una salida por monitor o caja LUT, clips grabados para reetalonar y una biblioteca de planos con sus metadatos.
 
 **Entra en la primera versión completa:**
 
@@ -146,6 +146,8 @@ Los datos van en dos grupos, y cuantos más haya, mejor:
 **AMF para DaVinci:** la casilla «AMF · DaVinci workflow» de Exportar copia cada AMF y sus CLF junto a su original de cámara, con el nombre del clip, como hace [AMF\_RESOLVE](https://github.com/Pepillow/AMF_RESOLVE). Dice cuántos originales ha encontrado y cuáles faltan. En DaVinci se enlazan todos de una vez. Cuando ya no hacen falta, un clic derecho en el día o en los clips quita solo los AMF y CLF que copió el programa. En Ajustes se eligen la carpeta de originales, la subcarpeta y si se copia el AMF de SDR o el de HDR.
 
 **Proyectos:** una carpeta raíz y, dentro, una por proyecto con todo lo suyo: clips por día, capturas, looks, importar, exportar y copias. Para pasar el proyecto a otra persona se copia la carpeta, con clips o sin ellos. El pipeline no es del proyecto, sino de cada look; los FPS se eligen en la entrada de cada cámara.
+
+**Ficha del rodaje:** título, productora, unidad, temporada, episodio y equipo técnico se rellenan una vez en Proyectos y cada clip nuevo los hereda. En el equipo se añaden solo los puestos que se usan. Un cambio en la ficha no toca los clips ya grabados: «Completar» rellena solo lo que tengan vacío. El logo sale en los informes.
 
 **CDL y AMF que llegan:** lo que se deja en la carpeta «Importar», o en otra que se elija, se aplica solo a su clip. Lee CDL, ALE, EDL y AMF, y reconoce el clip por el nombre; en los AMF usa el que llevan dentro, porque DaVinci cambia el del archivo. Si no puede, usa el timecode, pero solo dentro de la misma cámara y el mismo rollo, porque dos cámaras sincronizadas lo comparten. Lo dudoso queda por revisar, y todo se puede deshacer. Una vez aplicado, el archivo se puede borrar.
 

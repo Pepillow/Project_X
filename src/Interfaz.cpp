@@ -638,7 +638,7 @@ void Interfaz::LayoutsYDemas() {
         ImGui::BeginGroup();
         TxtFila("Rodaje", kTexto, 13, true, 22);
         struct { const char *k, *n; } g[] = {{"temp", "Temporada"}, {"ep", "Episodio"}, {"uni", "Unidad"}, {"d", "Día"}, {"sc", "Escena"}, {"sh", "Plano"}, {"tk", "Toma"},
-                                             {"loc", "Localización"}, {"ie", "INT/EXT"}, {"dn", "Día/Noche"}, {"dir", "Dirección"}, {"dop", "Dirección de foto"}, {"dit", "DIT"}};
+                                             {"loc", "Localización"}, {"ie", "INT/EXT"}, {"dn", "Día/Noche"}};
         for (auto& x : g) {
             const float y = ImGui::GetCursorPosX();
             TxtFila(x.n, kGris, 13, false, 26);
@@ -646,6 +646,7 @@ void Interfaz::LayoutsYDemas() {
             ImGui::SetCursorPosX(y + P(130));
             Texto(x.k, m.pr.claqueta[x.k], (mitad - P(130)) / S, 26);
         }
+        Parrafo("El equipo se pone una vez en la ficha del rodaje (Proyectos).", kGris2);
         ImGui::EndGroup();
         ImGui::SameLine(0, P(16));
         ImGui::BeginGroup();
@@ -1478,6 +1479,7 @@ void Interfaz::Suelta(const std::vector<std::string>& a, float x, float) {
     std::vector<std::string> v;
     for (const auto& f : a) if (IsMediaFile(f)) v.push_back(f);
     if (v.empty()) return;
+    if (pantalla == Proyectos) { if (IsStillImageFile(v[0])) m.PonLogo(v[0]); return; }
     for (size_t i = 0; i < v.size() && i < 2; ++i) {
         Camara& c = v.size() > 1 ? m.cams[i] : m.cams[pantalla == Montaje ? (x > ImGui::GetIO().DisplaySize.x / 2 ? 1 : 0) : (cam == 'B' ? 1 : 0)];
         if (!c.vivo.Abre(v[i])) m.error = MediaFileName(v[i]) + ": " + c.vivo.error;
@@ -1695,8 +1697,99 @@ void Interfaz::Puesto(Camara& c) {
 }
 
 // ------------------------------------------------------------------ proyectos y ajustes
+// Lo que se rellena una vez y hereda cada clip nuevo
+void Interfaz::Ficha() {
+    Tarjeta t("ficha", kPanel, 14, 10, 0, kLinea);
+    const float w = ImGui::GetContentRegionAvail().x, wl = P(170), g = P(22), w1 = std::floor((w - wl - 2 * g) * .42f), w2 = w - wl - 2 * g - w1;
+    Txt("Ficha del rodaje", kTexto, 13, true);
+    ImGui::SameLine(0, P(10));
+    Txt("Se escribe sola en cada clip que se grabe", kGris, 12);
+    Hueco(1, 2);
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    auto& q = m.pr.claqueta;
+    auto fila = [&](const char* id, const char* n, std::string& v, float x, float an) {
+        ImGui::SetCursorScreenPos(ImVec2(x, ImGui::GetCursorScreenPos().y));
+        ImGui::BeginGroup();
+        Rotulo(n);
+        Texto(id, v, an / S, 30);
+        ImGui::EndGroup();
+    };
+    fila("nom", "Título", m.pr.nombre, o.x, w1);
+    fila("prod", "Productora", q["prod"], o.x, w1);
+    const float tr = (w1 - P(16)) / 3, y = ImGui::GetCursorScreenPos().y;
+    fila("uni", "Unidad", q["uni"], o.x, tr);
+    ImGui::SetCursorScreenPos(ImVec2(o.x, y));
+    fila("temp", "Temporada", q["temp"], o.x + tr + P(8), tr);
+    ImGui::SetCursorScreenPos(ImVec2(o.x, y));
+    fila("ep", "Episodio", q["ep"], o.x + 2 * (tr + P(8)), tr);
+    float abajo = ImGui::GetCursorScreenPos().y;
+    // equipo: solo los puestos que se usen
+    const float xe = o.x + w1 + g;
+    ImGui::SetCursorScreenPos(ImVec2(xe, o.y));
+    Rotulo("Equipo", "Elige los puestos que quieras. Todos existen en DaVinci y viajan en el CSV");
+    auto libres = [&](const std::string& propio) {
+        std::vector<std::string> v;
+        for (const auto& k : kPuestos) if (k == propio || std::find(m.pr.equipo.begin(), m.pr.equipo.end(), k) == m.pr.equipo.end()) v.push_back(k);
+        return v;
+    };
+    auto nombres = [](const std::vector<std::string>& v) { std::vector<std::string> n; for (const auto& k : v) n.push_back(BuscaCampo(k)->nombre); return n; };
+    int quita = -1;
+    for (int i = 0; i < (int)m.pr.equipo.size(); ++i) {
+        std::string& k = m.pr.equipo[i];
+        ImGui::PushID(i);
+        ImGui::SetCursorScreenPos(ImVec2(xe, ImGui::GetCursorScreenPos().y));
+        const auto v = libres(k);
+        const int r = Desplegable("p", BuscaCampo(k)->nombre, nombres(v), 150, 30, kCaja);
+        if (r >= 0 && v[r] != k) { q[v[r]] = q[k]; q[k].clear(); k = v[r]; }
+        ImGui::SameLine();
+        Texto("n", q[k], (w2 - P(150 + 6 + 30)) / S, 30, "Nombre");
+        ImGui::SameLine(0, P(2));
+        if (Equis("q", "Quitar", 26, 30)) quita = i;
+        ImGui::PopID();
+    }
+    if (quita >= 0) { q[m.pr.equipo[quita]].clear(); m.pr.equipo.erase(m.pr.equipo.begin() + quita); }
+    const auto l = libres("");
+    if (!l.empty()) {
+        ImGui::SetCursorScreenPos(ImVec2(xe, ImGui::GetCursorScreenPos().y));
+        const int r = Desplegable("mas", "+ Puesto", nombres(l), 150, 28, kCampo2, nullptr, 12);
+        if (r >= 0) m.pr.equipo.push_back(l[r]);
+    }
+    abajo = std::max(abajo, ImGui::GetCursorScreenPos().y);
+    // logo
+    const ImVec2 pl(o.x + w - wl, o.y);
+    ImGui::SetCursorScreenPos(pl);
+    Rotulo("Logo para los informes");
+    const ImVec2 p(pl.x, ImGui::GetCursorScreenPos().y), z(wl, P(100));
+    ImGui::SetCursorScreenPos(p);
+    if (ImGui::InvisibleButton("logo", z)) { const std::string f = plat::ChooseFile("Elegir el logo", "Imagen", "png;jpg;jpeg;tif;tiff"); if (!f.empty()) m.PonLogo(f); }
+    const bool enc = ImGui::IsItemHovered();
+    Tip("Clic para elegirlo, o arrastra aquí una imagen. Los informes aún no salen en esta versión");
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    d->AddRectFilled(p, p + z, C(enc ? 0x30343a : kCaja), P(6));
+    int lw, lh;
+    void* tx = m.Logo(lw, lh);
+    if (tx) Imagen(tx, lw, lh, p + ImVec2(P(8), P(8)), p + z - ImVec2(P(8), P(8)));
+    else {
+        d->AddRect(p, p + z, C(0x4a5056), P(6));
+        Fuente f(12);
+        const char* a = "Arrastra una imagen";
+        d->AddText(p + (z - ImGui::CalcTextSize(a)) * .5f, C(kGris), a);
+    }
+    Bot b;
+    b.h = 26;
+    b.pt = 12;
+    if (tx) { ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + z.y + P(6))); if (Boton("Quitar logo", b)) m.PonLogo(""); }
+    ImGui::SetCursorScreenPos(ImVec2(o.x, std::max(abajo, p.y + z.y + P(38)) + P(4)));
+    const int n = m.pr.FaltaFicha();
+    if (n) {
+        b.h = 28;
+        b.tip = "Rellena solo lo que esté vacío. Lo que hayas escrito en un clip no se toca";
+        if (Boton((n == 1 ? std::string("Completar el clip ya grabado") : "Completar los " + std::to_string(n) + " clips ya grabados").c_str(), b)) { m.pr.PonFicha(); Avisa("Ficha del rodaje puesta en " + Clips(n)); }
+    } else Txt("Todos los clips llevan ya la ficha", kGris, 12);
+}
+
 void Interfaz::PantallaProyectos() {
-    if (Cabecera("Proyectos", "", "Abrir proyecto", true)) pantalla = Principal;
+    if (Cabecera("Proyectos", "", "Abrir proyecto", true)) { pantalla = Principal; m.GuardaFicha(); }
     const ImVec2 o = ImGui::GetCursorScreenPos();
     const float alto = ImGui::GetContentRegionAvail().y;
     ImGui::GetWindowDrawList()->AddRectFilled(o, o + ImVec2(P(270), alto), C(kPanel));
@@ -1732,8 +1825,10 @@ void Interfaz::PantallaProyectos() {
     ImGui::PopStyleVar();
     Txt(pr[proyecto].first, kTexto, 18, true);
     Hueco(1, 2);
-    Aviso("Pantalla de muestra: en esta versión el proyecto no se guarda en disco. Al cerrar el programa se vuelve a los datos inventados.", kAmbar, 0x33301f);
+    Aviso("En esta versión solo se guarda la ficha del rodaje. Los clips son inventados y vuelven a su sitio al cerrar el programa.", kAmbar, 0x33301f);
+    if (!m.error.empty()) Aviso(m.error, 0xff9b90, 0x3a1f1c);
     Hueco(1, 4);
+    if (proyecto == 0) { Ficha(); Hueco(1, 8); }
     {
         Tarjeta t("carp", kPanel, 14, 10, P(330), kLinea);
         Txt("Su carpeta", kTexto, 13, true);

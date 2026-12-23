@@ -117,7 +117,9 @@ std::string TextoEdl(const std::string& titulo, const std::vector<const Clip*>& 
 }
 
 std::string TextoCsv(const Proyecto& p, const std::vector<const Clip*>& v) {
-    std::string s = "File Name,Reel Name,Clip Color,Shot,Scene,Take,Day / Night,Location,Unit Name,Comments,Start TC,End TC,Look,LUT,ODT,Filtros,Etiqueta,Bandera\r\n";
+    std::string s = "File Name,Reel Name,Clip Color,Flags,Rating,Shoot Day,Scene,Shot,Take,Environment,Day / Night,Location,Unit Name,Series #,Episode #,Comments,Start TC,End TC,Production Name,Production Company,"
+                    "Producer,Director,Assistant Director,DOP,Camera Operator,Focus Puller,Camera Assistant,Key Grip,Digital Technician,Data Wrangler,Sound Mixer,Script Supervisor,Colorist,"
+                    "Look,LUT,ODT,Filtros,Etiqueta\r\n";
     auto celda = [](std::string x) {
         if (x == "—") x.clear();
         if (x.find_first_of(",\"\r\n") == std::string::npos) return x;
@@ -126,11 +128,13 @@ std::string TextoCsv(const Proyecto& p, const std::vector<const Clip*>& v) {
         return r + "\"";
     };
     for (const Clip* c : v) {
-        const std::string ie = p.Valor(*c, "ie"), dn = p.Valor(*c, "dn");
-        const std::string luz = (ie == "—" ? "" : ie) + (ie != "—" && dn != "—" ? " " : "") + (dn == "—" ? "" : dn);
-        const std::string f[] = {c->id + ExtensionDe(*c), c->id, c->etiqueta >= 0 ? p.etiquetas[c->etiqueta].davinci : "", p.Valor(*c, "sh"), p.Valor(*c, "sc"), p.Valor(*c, "tk"),
-                                 luz, p.Valor(*c, "loc"), p.Valor(*c, "uni"), p.Valor(*c, "com"), c->D("tc"), c->D("tco"), c->look.nombre, p.Valor(*c, "lut"),
-                                 p.Valor(*c, "odt"), p.Valor(*c, "filt"), c->etiqueta >= 0 ? p.etiquetas[c->etiqueta].nombre : "", c->bandera ? "Sí" : ""};
+        std::vector<std::string> f = {c->id + ExtensionDe(*c), c->id, c->etiqueta >= 0 ? p.etiquetas[c->etiqueta].davinci : "", c->bandera ? "Red" : ""};
+        for (const char* k : {"val", "d", "sc", "sh", "tk", "ie", "dn", "loc", "uni", "temp", "ep", "com"}) f.push_back(p.Valor(*c, k));
+        f.push_back(c->D("tc"));
+        f.push_back(c->D("tco"));
+        f.push_back(p.nombre);
+        for (const char* k : {"prod", "pror", "dir", "ayd", "dop", "ope", "foq", "aux", "maq", "dit", "dm", "son", "scr", "col", "look", "lut", "odt", "filt"}) f.push_back(p.Valor(*c, k));
+        f.push_back(c->etiqueta >= 0 ? p.etiquetas[c->etiqueta].nombre : "");
         bool pri = true;
         for (const auto& x : f) { s += (pri ? "" : ",") + celda(x); pri = false; }
         s += "\r\n";
