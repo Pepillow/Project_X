@@ -4,5 +4,5 @@ Programa de etalonaje en directo para el DIT: varias cámaras, CDL sobre ACES, s
 
 - `CLAUDE.md`: contexto y decisiones para seguir trabajando
 - `docs/`: documento de diseño
-- `diseño/`: boceto de la pantalla principal y de Ajustes
+- `diseño/`: boceto de la pantalla principal, Montaje, Proyectos y Ajustes
 - `herramientas/`: cartas de prueba para DaVinci

@@ -35,7 +35,7 @@ Mac Studio, un Mac Intel para pruebas y un PC (Ryzen 9 7950X3D, RTX 3070). AJA K
 - Conversión a CDL, exacta por canal. LGG: `slope = gain − lift`, `offset = lift`, `power = 1/gamma`. Los ajustes son `x·a + b` antes del LGG: `slope = a·(gain − lift)`, `offset = b·(gain − lift) + lift`. Se guardan los mandos además del CDL, para volver a abrirlos igual.
 - Con el trigger activado, si la cámara graba durante el playback, se graba el clip y el programa vuelve a directo (ajuste).
 - El pipeline de color (ACES 2.0, ACES 1.3 o sin ACES) pertenece al clip, no a la cámara ni al montaje. El puesto en directo tiene uno activo; al grabar, el clip se lo queda, y al cargarlo vuelve con él. Se cambia en un desplegable o pegando el look de otro clip, que trae pipeline, CDL y LUT. Al pasar entre ACEScct y log se conserva el CDL y se avisa de que no se verá igual.
-- ACES con CDL en ACEScct por defecto (1.3 o 2.0 por proyecto); CDL en log como alternativa. OpenColorIO 2.5 o posterior.
+- ACES con CDL en ACEScct por defecto (1.3 o 2.0, según el look); CDL en log como alternativa. OpenColorIO 2.5 o posterior.
 - En la tarjeta la cadena se calcula exacta por píxel; a la caja se le manda cocinada en un LUT 3D.
 - Rango: por defecto manda el programa, con la opción de que mande la caja. Se relee y se avisa si otra app lo cambia.
 - La caja conserva su LUT si se cierra el programa o se reinicia el ordenador. Al arrancar no se manda nada hasta recuperar el look. Si la caja se apaga y vuelve, se le reenvía el look actual, o el último aprobado si hay modo privado.
@@ -60,6 +60,16 @@ Mac Studio, un Mac Intel para pruebas y un PC (Ryzen 9 7950X3D, RTX 3070). AJA K
 
 ## Relación con Rotato
 https://github.com/Pepillow/Rotato, C++17, Dear ImGui, CMake, D3D11 y Metal. Reutilizable: `Compositor*`, `Shaders*`, `VideoIO`, `DeckLinkIO`, `AjaIO`, `FileInput` y decodificadores, `Scopes`, `FalseColor`, `Levels`, `Lut`, `Platform*`, y sus workflows de GitHub Actions. `App.cpp` (7.000 líneas) mezcla interfaz y lógica: no copiarlo, sacar de ahí solo lo necesario. Lo que se arregle en piezas comunes debe llegar a los dos programas; falta decidir cómo se comparten.
+
+## Cambiar el boceto
+- Es un artefacto de tipo Design: archivos `project/Main`, `Puestos` (Montaje), `Proyectos` y `Ajustes` `.dc.html`, y `canvas.json`. Leer la versión viva antes de editar, porque él también lo toca; publicar solo los archivos cambiados y copiarlos a `diseño/`.
+- Con cada decisión nueva: actualizar el boceto, el documento de diseño y este archivo.
+- Decirle «actualizado», no «publicado».
+
+## Por decidir
+- Cómo se comparte el código común con Rotato.
+- Dónde vive el código de las LUT boxes: aquí, en público, enseñaría los protocolos.
+- Si tiene o puede pedir prestado un panel de Blackmagic.
 
 ## Por dónde empezar (fase 1)
 1. Ventana con la interfaz del boceto y datos de prueba, sin tarjeta.

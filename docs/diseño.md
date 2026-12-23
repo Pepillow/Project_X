@@ -1,6 +1,6 @@
 # Programa de color en set: documento de diseño
 
-Dec 16, 2026
+Copia del 23/12/2026
 
 ## Objetivo y alcance
 
@@ -63,17 +63,23 @@ Cada cámara pasa por una cadena fija de nodos en la GPU; las plantillas solo ca
 
 Las transformaciones se toman de OpenColorIO: desde la 2.5 trae configuraciones ACES 2.0 integradas, con las transformaciones de salida como vistas ([OCIO 2.5](https://opencolorio.readthedocs.io/en/latest/releases/ocio_2_5.html)). Su licencia permite usarlo en un programa cerrado.
 
-**Modos de etalonaje:** cada clip guarda su modo, y el puesto en directo tiene uno activo que se puede cambiar entre tomas; el modo fija qué nodos hay, en qué orden y qué se puede exportar. Un CDL solo se puede exportar como CDL si la cadena tiene un orden fijo.
+**Pipeline y nodos:** cada clip guarda su pipeline: ACES 2.0, ACES 1.3 o sin ACES. Dentro, los nodos se añaden y se arrastran para ordenarlos, incluso después de la ODT. La IDT y la ODT se eligen en un desplegable. Cada nodo muestra dónde viaja al exportar.
 
-| Modo | Nodos | Orden | Exporta |
-| --- | --- | --- | --- |
-| CDL + LUT | CDL, saturación y un LUT 3D | Fijo | CDL, CDL + LUT, LUT 3D |
-| CDL avanzado | Varios CDL, saturación, curvas y LUT | Fijo | CDL, CDL + LUT, LUT 3D |
-| ACES CDL | CDL y saturación en ACEScct | Fijo | CDL, AMF, LUT 3D |
-| ACES avanzado | Varios CDL, saturación, curvas y LMT | Fijo | CDL, AMF, AMF + CLF, LUT 3D |
-| Libre (con o sin ACES) | Cualquiera | Libre | LUT 3D |
+**SDR y HDR a la vez:** un look puede tener varias salidas. Comparten los nodos de arriba (IDT, CDL, curvas, LUT) y cada una lleva su ODT y, si hace falta, nodos propios. Cada LUT box y cada monitor elige cuál recibe. El mismo CDL vale para las dos; si se retoca solo el HDR, sale un segundo CDL para HDR. Para ver las dos a la vez en una cámara hacen falta dos cajas, o dos canales. En los monitores del DIT, dos salidas SDI de la tarjeta.
+
+| Nodo | Dónde está | Viaja en |
+| --- | --- | --- |
+| CDL | Antes de la primera curva o LUT | El CDL del clip, el AMF y el LUT |
+| CDL | Detrás de una curva o un LUT, en ACES | El AMF (como CLF) y el LUT |
+| Curvas de hue, curvas RGB, LUT 3D | Antes de la ODT, en ACES | El AMF (como CLF) y el LUT |
+| Cualquiera | Después de la ODT | Solo el LUT y el vivo |
+| Curvas o LUT | Sin ACES | Solo el LUT y el vivo |
+
+**Un solo CDL por clip:** todos los nodos CDL seguidos se unen en uno, y la imagen se calcula con ese CDL unido. Así lo que se ve es lo que se exporta.
 
 AMF (el archivo de metadatos de ACES) y CLF (el formato común de LUT) son estándares de ACES: llevan a postproducción la cadena entera, no solo el CDL.
+
+**El pipeline va con el clip:** al grabar, el clip se queda con el modo activo, su CDL y su LUT, y al cargarlo vuelve con ellos. Se puede cambiar en un desplegable o pegando el look de otro clip, que trae las tres cosas. Si se pasa de ACES a log o al revés, el CDL se conserva y el programa avisa de que no se verá igual.
 
 El CDL se aplica y se exporta en el espacio del modo: ACEScct en los modos ACES y el log de la cámara en los modos CDL. La versión de ACES (1.3 o 2.0) se elige al crear el proyecto, después de acordarla con laboratorio y postproducción; cada vez más proyectos piden 2.0.
 
@@ -129,18 +135,40 @@ Los datos van en dos grupos, y cuantos más haya, mejor:
 
 **Referencias:** cualquier captura o clip de la biblioteca se puede llevar al multiview como referencia del plano que se etalona.
 
-**Grupos inteligentes:** la biblioteca se organiza sola por día, escena, plano y toma, por cámara y por look, y se pueden crear grupos con reglas sobre cualquier metadato (EI, lente, filtro, localización) para encontrar referencias rápido.
+**Grupos inteligentes:** puede haber varios a la vez, cada uno con su árbol. En cada grupo se elige el orden de los niveles (por defecto día, escena, plano, toma y cámara) y, si hace falta, una condición sobre cualquier metadato. Con clic derecho se edita o se exporta un grupo entero.
+
+**Exportar:** uno o varios clips, o un grupo. Una ventana pregunta la carpeta y qué sale: CDL, AMF con sus CLF, imagen de referencia, LUT 3D, ALE e informe. El nombre de los archivos se monta con los metadatos que se quieran, en el orden que se quiera. Los CDL y AMF solo se crean aquí: hasta entonces, los looks están en el archivo del proyecto.
+
+**AMF para DaVinci:** la casilla «AMF · DaVinci workflow» de Exportar copia cada AMF y sus CLF junto a su original de cámara, con el nombre del clip, como hace [AMF\_RESOLVE](https://github.com/Pepillow/AMF_RESOLVE). Dice cuántos originales ha encontrado y cuáles faltan. En DaVinci se enlazan todos de una vez. Cuando ya no hacen falta, un clic derecho en el día o en los clips quita solo los AMF y CLF que copió el programa. En Ajustes se eligen la carpeta de originales, la subcarpeta y si se copia el AMF de SDR o el de HDR.
+
+**Proyectos:** una carpeta raíz y, dentro, una por proyecto con todo lo suyo: clips por día, capturas, looks, importar, exportar y copias. Para pasar el proyecto a otra persona se copia la carpeta, con clips o sin ellos. El pipeline no es del proyecto, sino de cada look; los FPS se eligen en la entrada de cada cámara.
+
+**CDL y AMF que llegan:** lo que se deja en la carpeta «Importar», o en otra que se elija, se aplica solo a su clip. Lee CDL, ALE, EDL y AMF, y reconoce el clip por el nombre; en los AMF usa el que llevan dentro, porque DaVinci cambia el del archivo. Si no puede, usa el timecode, pero solo dentro de la misma cámara y el mismo rollo, porque dos cámaras sincronizadas lo comparten. Lo dudoso queda por revisar, y todo se puede deshacer. Una vez aplicado, el archivo se puede borrar.
 
 ## Salidas y aparatos externos
 
 Cada salida es un destino con su propia vista (una cámara, el multiview o un clip) y su transformación de pantalla; puede ser una salida de tarjeta, una caja LUT por red o la señal compartida con Rotato.
+
+**Montaje habitual:** la cámara entra en la tarjeta para capturarla y en la LUT box para verla con look. La salida de la LUT box va a un router (AJA Kumo o Videohub), que reparte a los monitores y al video assist. El programa no configura ese reparto.
+
+**Salidas a los monitores del DIT:** hay una entrada por cámara, pero las salidas van aparte. Pueden ser una o varias, cada una con un layout; por defecto, una con A | B. El hueco de cada cámara enseña su directo, su playback o sus pruebas en privado. El modo privado se activa por cámara.
+
+**Playback:** se lanza con doble clic en la miniatura de un clip; un solo clic selecciona, y doble clic en un campo lo edita. Los clips grabados juntos con el trigger salen en sync, cada uno en el hueco de su cámara. Se carga el pipeline del clip para retocar su look y dar continuidad a la secuencia, y esos cambios no llegan a las LUT boxes. Con el trigger activado, si la cámara empieza a grabar, el programa graba y vuelve a directo; se puede desactivar en Ajustes.
+
+**Configuración de cámara:** el modelo, la curva y el EI los pone el DIT, porque la señal muchas veces no trae metadatos. En ACES, la IDT sale sola de esos datos. Si la señal trae metadatos, el programa los confirma o avisa de que no cuadran.
+
+**Guardar un look:** lo que se cambia en un clip hay que guardarlo; si se sale sin guardar, el clip conserva el look que tenía y un aviso permite recuperar los cambios. Con clic derecho en un clip se usa su look en el directo, se copia, se pega o se exporta. «Reset color» pone el CDL y las curvas a cero y deja IDT, LUT y ODT.
+
+**Mandos de color:** hay dos juegos sobre el mismo CDL. Primero sale lift, gamma y gain, que es también lo que mueven las mesas de color; el otro, «Ajustes», tiene exposición, contraste, temperatura, tinte y saturación. En los ajustes del programa se puede elegir slope, offset y power. El programa lo convierte a slope, offset y power sin perder precisión. Se pueden añadir nodos de CDL, curvas o LUT.
+
+**Modos de vista:** con look, sin CDL (solo el paso a Rec 709 o el LUT) y limpio (la señal log). Cambian el monitor del DIT, nunca la LUT box.
 
 | Aparato | Para qué | Disponible para probar | Cómo se integra |
 | --- | --- | --- | --- |
 | AJA KONA 5 | Entradas, salidas, VANC/HANC | Sí | SDK de AJA, ya usado en Rotato |
 | DeckLink Duo 2 | Entradas, salidas, VANC | Sí | SDK de Blackmagic, ya usado en Rotato |
 | Tangent Ripple | Control de CDL con bolas y aros | Sí | Tangent Hub, que habla con el programa por red local ([protocolo documentado por terceros](https://docs.w3cub.com/hammerspoon/hs.tangent)) |
-| Cajas LUT (Teradek COLR, FSI BoxIO, IS-Mini, AJA ColorBox) | Aplicar el look en la cadena del monitor | Con préstamo | ColorBox: API pública de AJA. Las demás, pendientes de probar con cada caja |
+| Cajas LUT (Teradek COLR, FSI BoxIO, IS-Mini, AJA ColorBox) | Aplicar el look en la cadena del monitor | Con préstamo | ColorBox: API pública de AJA. BoxIO, IS-Mini (por red) y COLR: protocolo leído, pendiente de probar con cada caja |
 | Monitores con LUT por red (FSI, SmallHD) | Lo mismo sin caja | Con préstamo | Protocolo de cada fabricante, por conseguir |
 
 A las cajas LUT se les manda el look ya cocinado en un LUT 3D (entrada de cámara + CDL + salida), porque no ejecutan la cadena de nodos.
