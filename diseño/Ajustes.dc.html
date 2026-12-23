@@ -58,6 +58,7 @@ deck: ['Stream Deck', 'Cada botón hace una acción: salidas, layouts, grade, gr
 atajos: ['Atajos de teclado', 'Los mismos mandos que el Stream Deck, desde el teclado.', [['Privado', 'P'], ['Enviar look', 'Mayús + Intro'], ['Puesto anterior · siguiente', '↑ · ↓'], ['Layout 1 a 9 a la salida activa', '1 … 9'], ['Captura', 'S']]],
 proyecto: ['Proyecto', 'El pipeline va en cada look y los FPS en la entrada de cada cámara.', [['Nombre', '[NOMBRE DEL RODAJE]'], ['Unidad', 'Principal']]],
 grabacion: ['Grabación', 'Dónde y cómo se graban los clips de este proyecto.', [['Carpeta de clips', '/Volumes/RAID/[RODAJE]/Clips · 2,1 TB libres'], ['Códec', 'ProRes 422'], ['Timecode', 'El de la cámara'], ['Trigger', 'Graba y para todos los puestos armados'], ['Al acabar la toma', 'Subir el número de toma'], ['Cargar el clip para reproducir', 'No'], ['Con trigger, si graba durante el playback', 'Volver a directo']]],
+davinci: ['DaVinci', 'Copia los AMF y CLF a la carpeta de su rollo, para enlazarlos todos de una vez.', [['Originales de cámara', '/RAID/[RODAJE]'], ['Buscar dentro de las carpetas llamadas', '01_OCF'], ['AMF', 'Los looks de este proyecto (o una carpeta)'], ['Si entra un rollo nuevo', 'Copiar sus AMF al acabar la descarga'], ['Si cambia un look', 'Actualizar el AMF ya copiado'], ['Si el look tiene SDR y HDR', 'Copiar el AMF de SDR (o el de HDR)'], ['Nombre incompleto', 'Reconocer por los 10 primeros caracteres'], ['Después de cargarlos en DaVinci', 'Dejarlos (o quitarlos a mano, o al cerrar el rollo)']]],
 exportar: ['Exportar', 'Lo que sale marcado al abrir la ventana de Exportar.', [['CDL', '.cdl, uno por clip, con todos los nodos CDL unidos'], ['AMF', 'Uno por clip, con sus CLF'], ['Imagen de referencia', 'JPG, fotograma aleatorio'], ['LUT 3D', 'No'], ['ALE', 'Uno por día'], ['Informe', 'No'], ['Nombre de los archivos', 'Clip']]]
 };
 const p = P[cur];
@@ -68,7 +69,7 @@ const deck = [
 ];
 return {
 appTabs: mk([['general', 'General'], ['dispositivos', 'Dispositivos'], ['tangent', 'Mesas de color'], ['deck', 'Stream Deck'], ['atajos', 'Atajos de teclado']]),
-projTabs: mk([['proyecto', 'Proyecto'], ['grabacion', 'Grabación'], ['exportar', 'Exportar']]),
+projTabs: mk([['proyecto', 'Proyecto'], ['grabacion', 'Grabación'], ['exportar', 'Exportar'], ['davinci', 'DaVinci']]),
 title: p[0], intro: p[1], fields: p[2].map(([k, v]) => ({ k, v })),
 showDeck: cur === 'deck', deck
 };
