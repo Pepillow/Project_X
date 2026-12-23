@@ -137,7 +137,7 @@ Los datos van en dos grupos, y cuantos más haya, mejor:
 
 **Grupos inteligentes:** puede haber varios a la vez, cada uno con su árbol. En cada grupo se elige el orden de los niveles (por defecto día, escena, plano, toma y cámara) y, si hace falta, una condición sobre cualquier metadato. Con clic derecho se edita o se exporta un grupo entero.
 
-**Exportar:** uno o varios clips, o un grupo. Una ventana pregunta la carpeta y qué sale: CDL, AMF con sus CLF, imagen de referencia, LUT 3D, EDL para ColorTrace (por defecto, uno por cámara y rollo), ALE e informe. El nombre de los archivos se monta con los metadatos que se quieran, en el orden que se quiera. Los CDL y AMF solo se crean aquí: hasta entonces, los looks están en el archivo del proyecto.
+**Exportar:** uno o varios clips, o un grupo. Una ventana pregunta la carpeta y qué sale: CDL, AMF con sus CLF, imagen de referencia, LUT 3D, EDL para ColorTrace (por defecto, uno por cámara y rollo), ALE, CSV de metadatos para DaVinci e informe. El nombre de los archivos se monta con los metadatos que se quieran, en el orden que se quiera. Los CDL y AMF solo se crean aquí: hasta entonces, los looks están en el archivo del proyecto.
 
 **AMF para DaVinci:** la casilla «AMF · DaVinci workflow» de Exportar copia cada AMF y sus CLF junto a su original de cámara, con el nombre del clip, como hace [AMF\_RESOLVE](https://github.com/Pepillow/AMF_RESOLVE). Dice cuántos originales ha encontrado y cuáles faltan. En DaVinci se enlazan todos de una vez. Cuando ya no hacen falta, un clic derecho en el día o en los clips quita solo los AMF y CLF que copió el programa. En Ajustes se eligen la carpeta de originales, la subcarpeta y si se copia el AMF de SDR o el de HDR.
 
