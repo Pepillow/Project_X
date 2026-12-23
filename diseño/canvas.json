@@ -1,0 +1,5 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-16T05:50:00Z"},"title":"Programa de color en set · pantalla principal","launch":{"view":"canvas"},"pages":[],
+"boards":{"Main.dc.html":{"x":0,"y":0,"w":1440,"h":900,"title":"Pantalla principal","expand":"fill","is_interactive":true},
+"Ajustes.dc.html":{"x":1520,"y":0,"w":980,"h":680,"title":"Ajustes","is_interactive":true}},
+"order":["Main.dc.html","Ajustes.dc.html"],
+"notes":{"n1":{"x":1520,"y":760,"w":420,"text":"Las pestañas cambian la herramienta de cada zona: Grupos/Looks a la izquierda, Biblioteca/Layouts/Metadatos/Scopes en el centro y Color/Salida/Puesto a la derecha. Arriba solo hay miniaturas para comprobar que entra y sale señal: la imagen se juzga en los monitores. Pulsa Privado para ver cómo cambia.","fill":"blue"}},"designSystems":[]}

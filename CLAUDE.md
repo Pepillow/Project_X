@@ -1,0 +1,46 @@
+# Project X: contexto para trabajar
+
+Programa de etalonaje en directo en set, separado de Rotato. Lo usa un DIT de cine y publicidad.
+
+**Este repositorio es público.** No subir nunca los protocolos de BoxIO, IS-mini o COLR, manuales de terceros ni el programa de prueba de LUT boxes. Eso está en el zip «Project X privado», que se adjunta en la conversación. Si no está adjunto, pedirlo antes de tocar LUT boxes. Al descomprimirlo, hacerlo fuera del repositorio.
+
+## Cómo trabajar con él
+- Siempre en español, claro y breve. Preguntas en texto normal.
+- «debate», «divaga», «solo pregunto», «no compiles», «no hagas cambios»: solo hablar.
+- Medir, no suponer. Si algo no está probado con aparatos reales, decirlo.
+- Interfaz limpia, pocos botones, etiqueta gris pequeña sobre cada control y explicaciones en tooltips.
+- Nunca enseñar una imagen congelada cuando se pierde la señal.
+- Los LUT de fabricante no se tocan.
+- Compilaciones de prueba: Windows y Mac Intel.
+- No nombrar programas de la competencia en la interfaz, el código, los commits ni los textos del repositorio.
+
+## Equipo
+Mac Studio, un Mac Intel para pruebas y un PC (Ryzen 9 7950X3D, RTX 3070). AJA KONA 5, DeckLink Duo 2, Tangent Ripple, Stream Deck. Cámara habitual: ARRI Alexa 35 (LogC4, AWG4). LUT boxes solo en préstamo.
+
+## Fuentes de verdad
+- `docs/diseño.md` es una copia del 23/12/2026. El original vivo: https://claude.ai/artifact/J7SmE7mAYNMEmcJguu1By7
+- Boceto de pantalla (copia en `diseño/`): https://claude.ai/artifact/UM9W1bQsvsTG1GLJkjbK7d
+
+## Decisiones tomadas
+- ACES con CDL en ACEScct por defecto (1.3 o 2.0 por proyecto); CDL en log como alternativa. OpenColorIO 2.5 o posterior.
+- En la tarjeta la cadena se calcula exacta por píxel; a la caja se le manda cocinada en un LUT 3D.
+- Rango: por defecto manda el programa, con la opción de que mande la caja. Se relee y se avisa si otra app lo cambia.
+- La caja conserva su LUT si se cierra el programa o se reinicia el ordenador. Al arrancar no se manda nada hasta recuperar el look. Si la caja se apaga y vuelve, se le reenvía el look actual, o el último aprobado si hay modo privado.
+- El look se guarda en la memoria fija al cerrar el programa o a mano, nunca por toma. En modo privado, nunca.
+- Modo privado: el DIT ve sus pruebas en su monitor; las cajas y el video assist siguen con el look anterior hasta que él lo suelta.
+- Precisión medida en la carta LogC4, error medio sobre 1023: 33 puntos, 2 a 4; 26 puntos, 3 a 5; 17 puntos, 6 a 11. Pendiente: probar el LUT 1D de entrada de la BoxIO para mejorar los 17.
+
+## Relación con Rotato
+https://github.com/Pepillow/Rotato, C++17, Dear ImGui, CMake, D3D11 y Metal. Reutilizable: `Compositor*`, `Shaders*`, `VideoIO`, `DeckLinkIO`, `AjaIO`, `FileInput` y decodificadores, `Scopes`, `FalseColor`, `Levels`, `Lut`, `Platform*`, y sus workflows de GitHub Actions. `App.cpp` (7.000 líneas) mezcla interfaz y lógica: no copiarlo, sacar de ahí solo lo necesario. Lo que se arregle en piezas comunes debe llegar a los dos programas; falta decidir cómo se comparten.
+
+## Por dónde empezar (fase 1)
+1. Ventana con la interfaz del boceto y datos de prueba, sin tarjeta.
+2. Cadena de color LogC4 → ACEScct → CDL → salida, en GPU, comparada con OpenColorIO.
+3. Entradas y salidas SDI con el núcleo de Rotato, una transformación por salida.
+4. LUT boxes, cuando lleguen los registros de las pruebas reales.
+
+## Herramientas
+- `herramientas/cartas/hacer.py`: genera las cartas TIFF y las tablas ACES (pip: opencolorio numpy tifffile pillow). Ejecutar desde su carpeta, con `out/` creada.
+
+## GitHub Actions
+Compilar a mano (`workflow_dispatch`) o al terminar un bloque de trabajo, no en cada cambio pequeño.

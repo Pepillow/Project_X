@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Programa de color · pantalla principal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#9cc4ff;text-decoration:none}a:hover{color:#c7ddff}
+button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
+</style>
+</helmet>
+<div style="width:100%;min-width:1240px;height:900px;box-sizing:border-box;background:#161718;color:#e3e3e3;font-family:Inter,system-ui,sans-serif;font-size:13px;display:flex;flex-direction:column">
+
+<!-- barra superior -->
+<div style="height:52px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 16px;background:#202224;border-bottom:1px solid #2e3134">
+<span style="font-weight:600">Proyecto · [NOMBRE DEL RODAJE]</span>
+<span style="color:#a7adb3">ACES 2.0 · Día 3</span>
+<div style="flex:1"></div>
+<button onClick="{{togglePriv}}" style="{{privStyle}}"><span style="width:10px;height:10px;border-radius:5px;background:{{privDot}}"></span>{{privLabel}}</button>
+<sc-if value="{{priv}}" hint-placeholder-val="{{ false }}"><button style="height:34px;padding:0 14px;border:0;border-radius:6px;background:#3a5a80">Enviar look a cajas y video assist</button></sc-if>
+<button style="height:34px;padding:0 14px;border:1px solid #c0392b;border-radius:6px;background:#3a1f1c;display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:#ff5a4a"></span>Grabando A · B</button>
+<span style="padding:5px 10px;border-radius:12px;background:#26292c;color:#c4c9ce">Stream Deck ●</span>
+<span style="padding:5px 10px;border-radius:12px;background:#26292c;color:#c4c9ce">Tangent ●</span>
+<a href="Ajustes.dc.html" aria-label="Ajustes" style="width:34px;height:34px;border-radius:6px;background:#2a2d30;display:flex;align-items:center;justify-content:center;color:#c4c9ce"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"></path></svg></a>
+</div>
+
+<div style="flex:1;min-height:0;display:flex">
+
+<!-- izquierda: grupos o looks -->
+<div style="width:250px;flex-shrink:0;background:#1c1e20;border-right:1px solid #2e3134;display:flex;flex-direction:column">
+<div style="display:flex;gap:4px;padding:8px">
+<sc-for list="{{leftTabs}}" as="t" hint-placeholder-count="2"><button onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button></sc-for>
+</div>
+<sc-if value="{{leftGroups}}" hint-placeholder-val="{{ true }}">
+<div style="flex:1;overflow:auto;padding:0 8px 8px;display:flex;flex-direction:column;gap:2px">
+<sc-for list="{{groups}}" as="gr" hint-placeholder-count="14">
+<div style="display:flex;justify-content:space-between;padding:5px 8px 5px {{gr.pad}};border-radius:4px;background:{{gr.bg}};color:{{gr.color}};font-weight:{{gr.weight}}"><span>{{gr.label}}</span><span style="color:#8d949a;font-size:12px">{{gr.n}}</span></div>
+</sc-for>
+<button style="margin-top:8px;height:32px;border:1px dashed #3a3e42;border-radius:6px;background:transparent;color:#a7adb3">+ Grupo inteligente</button>
+<div style="font-size:11px;color:#8d949a;line-height:1.4">Reglas con cualquier metadato: cámara, EI, lente, filtro, look, localización…</div>
+</div>
+</sc-if>
+<sc-if value="{{leftLooks}}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;overflow:auto;padding:0 8px 8px;display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{looks}}" as="l" hint-placeholder-count="5">
+<div style="display:flex;gap:8px;align-items:center;padding:6px;border-radius:6px;background:#26292c"><div style="width:52px;height:30px;border-radius:3px;background:{{l.sw}}"></div><div style="display:flex;flex-direction:column"><span>{{l.n}}</span><span style="font-size:11px;color:#a7adb3">{{l.m}}</span></div></div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+
+<!-- centro -->
+<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+
+<!-- señales: comprobar que entra y sale -->
+<div style="flex-shrink:0;display:grid;grid-template-columns:repeat(8, minmax(0, 1fr));gap:8px;padding:10px 12px;border-bottom:1px solid #2e3134">
+<sc-for list="{{signals}}" as="s" hint-placeholder-count="8">
+<div style="min-width:0;display:flex;flex-direction:column;gap:3px">
+<div style="height:54px;border-radius:4px;background:#2a2f34;border:{{s.border}};position:relative"><span style="position:absolute;left:5px;top:4px;font-size:10px;color:#c4c9ce">{{s.kind}}</span><span style="position:absolute;right:5px;bottom:4px;font-size:10px;font-weight:600;color:{{s.tagColor}}">{{s.tag}}</span></div>
+<span style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{s.name}}</span>
+<span style="font-size:11px;color:#a7adb3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{s.sub}}</span>
+</div>
+</sc-for>
+</div>
+
+<!-- herramienta del centro -->
+<div style="display:flex;gap:4px;padding:8px 12px 0">
+<sc-for list="{{midTabs}}" as="t" hint-placeholder-count="4"><button onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button></sc-for>
+</div>
+<div style="flex:1;min-height:0;padding:10px 12px;overflow:auto">
+
+<sc-if value="{{midLib}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span style="color:#a7adb3">Día 3 › Escena 42 · 34 clips</span><div style="flex:1"></div><input placeholder="Buscar en todos los campos" aria-label="Buscar" style="width:240px;height:28px;border:0;border-radius:4px;background:#2a2d30;color:#e3e3e3;padding:0 8px;font:inherit"></div>
+<table style="width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;background:#1c1e20;border-radius:6px">
+<thead><tr style="color:#a7adb3;text-align:left"><th style="padding:6px 8px;font-weight:500">Captura</th><th style="padding:6px 8px;font-weight:500">Esc.</th><th style="padding:6px 8px;font-weight:500">Plano</th><th style="padding:6px 8px;font-weight:500">Toma</th><th style="padding:6px 8px;font-weight:500">Cám.</th><th style="padding:6px 8px;font-weight:500">Clip</th><th style="padding:6px 8px;font-weight:500">TC entrada</th><th style="padding:6px 8px;font-weight:500">EI</th><th style="padding:6px 8px;font-weight:500">Lente</th><th style="padding:6px 8px;font-weight:500">Filtros</th><th style="padding:6px 8px;font-weight:500">Look</th></tr></thead>
+<tbody><sc-for list="{{shots}}" as="t" hint-placeholder-count="6">
+<tr style="border-top:1px solid #2a2d30;background:{{t.bg}}"><td style="padding:4px 8px"><div style="width:56px;height:30px;border-radius:3px;background:#30353a"></div></td><td style="padding:4px 8px">{{t.sc}}</td><td style="padding:4px 8px">{{t.sh}}</td><td style="padding:4px 8px">{{t.tk}}</td><td style="padding:4px 8px">{{t.cam}}</td><td style="padding:4px 8px">{{t.clip}}</td><td style="padding:4px 8px">{{t.tc}}</td><td style="padding:4px 8px">{{t.ei}}</td><td style="padding:4px 8px">{{t.lens}}</td><td style="padding:4px 8px">{{t.filt}}</td><td style="padding:4px 8px">{{t.look}}</td></tr>
+</sc-for></tbody>
+</table>
+</sc-if>
+
+<sc-if value="{{midLay}}" hint-placeholder-val="{{ false }}">
+<div style="display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:12px">
+<sc-for list="{{layouts}}" as="y" hint-placeholder-count="5">
+<div style="background:#1c1e20;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px">
+<div style="height:96px;border-radius:4px;background:#101112;display:grid;grid-template-columns:{{y.cols}};gap:3px;padding:3px;box-sizing:border-box">
+<sc-for list="{{y.cells}}" as="c" hint-placeholder-count="2"><div style="border-radius:2px;background:#30353a;font-size:10px;color:#c4c9ce;display:flex;align-items:center;justify-content:center">{{c}}</div></sc-for>
+</div>
+<div style="display:flex;justify-content:space-between"><span style="font-weight:600">{{y.name}}</span><span style="font-size:11px;color:#6fd38f">{{y.on}}</span></div>
+<div style="display:flex;gap:4px;flex-wrap:wrap"><button style="border:0;border-radius:4px;padding:4px 8px;background:#2a2d30">→ DIT</button><button style="border:0;border-radius:4px;padding:4px 8px;background:#2a2d30">→ Video assist</button><button style="border:0;border-radius:4px;padding:4px 8px;background:#2a2d30">→ Rotato</button></div>
+</div>
+</sc-for>
+<button style="min-height:150px;border:1px dashed #3a3e42;border-radius:8px;background:transparent;color:#a7adb3">+ Nuevo layout</button>
+</div>
+</sc-if>
+
+<sc-if value="{{midMeta}}" hint-placeholder-val="{{ false }}">
+<div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:16px">
+<div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:600">Rodaje</span>
+<sc-for list="{{metaGlobal}}" as="f" hint-placeholder-count="8"><label style="display:flex;align-items:center;gap:8px;color:#a7adb3"><span style="width:130px">{{f.k}}</span><input value="{{f.v}}" style="flex:1;height:26px;border:0;border-radius:4px;background:#2a2d30;color:#e3e3e3;padding:0 6px;font:inherit"></label></sc-for>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:600">Cámara A · de la señal y a mano</span>
+<sc-for list="{{metaCam}}" as="f" hint-placeholder-count="8"><div style="display:flex;align-items:center;gap:8px;color:#a7adb3"><span style="width:110px">{{f.k}}</span><span style="flex:1;height:26px;line-height:26px;border-radius:4px;background:{{f.bg}};color:#e3e3e3;padding:0 6px">{{f.v}}</span></div></sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{midScopes}}" hint-placeholder-val="{{ false }}">
+<div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:12px">
+<div style="min-height:240px;border-radius:6px;background:#101112;border:1px solid #2e3134;padding:8px;color:#8d949a">Waveform · puesto A</div>
+<div style="min-height:240px;border-radius:6px;background:#101112;border:1px solid #2e3134;padding:8px;color:#8d949a">Vectorscopio · puesto A</div>
+</div>
+</sc-if>
+</div>
+
+<!-- claqueta rápida -->
+<div style="flex-shrink:0;display:flex;align-items:center;gap:14px;padding:8px 12px;background:#202224;border-top:1px solid #2e3134;white-space:nowrap;flex-wrap:wrap">
+<span style="font-weight:600">Claqueta</span>
+<sc-for list="{{slate}}" as="f" hint-placeholder-count="6"><label style="display:flex;align-items:center;gap:6px;color:#a7adb3">{{f.k}}<input value="{{f.v}}" style="width:{{f.w}};height:26px;border:0;border-radius:4px;background:#2a2d30;color:#e3e3e3;padding:0 6px;font:inherit"></label></sc-for>
+</div>
+</div>
+
+<!-- derecha: color, salida o puesto -->
+<div style="width:320px;flex-shrink:0;background:#1c1e20;border-left:1px solid #2e3134;display:flex;flex-direction:column">
+<div style="display:flex;gap:4px;padding:8px">
+<sc-for list="{{rightTabs}}" as="t" hint-placeholder-count="3"><button onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button></sc-for>
+</div>
+<div style="flex:1;overflow:auto;padding:4px 12px 12px;display:flex;flex-direction:column;gap:12px">
+
+<sc-if value="{{rColor}}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{priv}}" hint-placeholder-val="{{ false }}"><div style="padding:8px;border-radius:6px;background:#3d3214;color:#f2d27a;font-size:12px;line-height:1.4">Privado: este grade solo sale por el monitor DIT. Las cajas LUT y el video assist siguen con el último look enviado.</div></sc-if>
+<div><div style="font-size:11px;color:#a7adb3;margin-bottom:4px">Puesto A · modo de etalonaje</div><div style="height:30px;border-radius:4px;background:#2a2d30;display:flex;align-items:center;padding:0 8px">ACES CDL ▾</div></div>
+<div><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px"><span style="font-size:11px;color:#a7adb3">Look</span><button style="border:0;border-radius:4px;padding:3px 10px;background:#34383c">Guardar</button></div><div style="height:30px;border-radius:4px;background:#2a2d30;display:flex;align-items:center;padding:0 8px">Escena 42 · Interior día</div></div>
+<div style="display:flex;flex-direction:column;gap:4px"><div style="font-size:11px;color:#a7adb3">Cadena</div>
+<sc-for list="{{nodes}}" as="n" hint-placeholder-count="4"><div style="display:flex;align-items:center;gap:8px;height:30px;border-radius:4px;background:{{n.bg}};padding:0 8px"><span style="width:34px;font-size:10px;font-weight:600;color:#c4c9ce">{{n.type}}</span><span>{{n.name}}</span><div style="flex:1"></div><span style="font-size:11px;color:#a7adb3">{{n.note}}</span></div></sc-for>
+</div>
+<div style="display:flex;justify-content:space-between">
+<sc-for list="{{wheels}}" as="w" hint-placeholder-count="3">
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+<div style="width:84px;height:84px;border-radius:42px;background:conic-gradient(from 90deg,#d84f4f,#d8c24f,#4fd86a,#4fc8d8,#4f62d8,#c84fd8,#d84f4f);display:flex;align-items:center;justify-content:center"><div style="width:72px;height:72px;border-radius:36px;background:#1c1e20;position:relative"><div style="position:absolute;left:{{w.x}};top:{{w.y}};width:8px;height:8px;border-radius:4px;background:#e3e3e3"></div></div></div>
+<span style="font-weight:600">{{w.name}}</span><span style="font-size:11px;color:#a7adb3;font-variant-numeric:tabular-nums">{{w.vals}}</span>
+</div>
+</sc-for>
+</div>
+<div><div style="display:flex;justify-content:space-between;font-size:11px;color:#a7adb3;margin-bottom:6px"><span>Saturación</span><span>1,05</span></div><div style="height:2px;background:#3a3e42;position:relative"><div style="position:absolute;left:52%;top:-5px;width:12px;height:12px;margin-left:-6px;border-radius:6px;background:#e3e3e3"></div></div></div>
+<div style="display:flex;gap:6px"><button style="flex:1;border:0;border-radius:4px;padding:6px;background:#2a2d30">Copiar a B</button><button style="flex:1;border:0;border-radius:4px;padding:6px;background:#2a2d30">Sin grade</button><button style="flex:1;border:0;border-radius:4px;padding:6px;background:#2a2d30">Captura</button></div>
+</sc-if>
+
+<sc-if value="{{rOut}}" hint-placeholder-val="{{ false }}">
+<div style="font-weight:600">Video assist · KONA 5, salida 2</div>
+<sc-for list="{{outFields}}" as="f" hint-placeholder-count="4"><div><div style="font-size:11px;color:#a7adb3;margin-bottom:4px">{{f.k}}</div><div style="min-height:30px;border-radius:4px;background:#2a2d30;display:flex;align-items:center;padding:0 8px">{{f.v}}</div></div></sc-for>
+<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" checked>Bloquear lo que muestra</label>
+<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" checked>No recibe el grade en modo privado</label>
+</sc-if>
+
+<sc-if value="{{rSlot}}" hint-placeholder-val="{{ false }}">
+<div style="font-weight:600">Puesto A</div>
+<sc-for list="{{slotFields}}" as="f" hint-placeholder-count="5"><div><div style="font-size:11px;color:#a7adb3;margin-bottom:4px">{{f.k}}</div><div style="min-height:30px;border-radius:4px;background:#2a2d30;display:flex;align-items:center;padding:0 8px">{{f.v}}</div></div></sc-for>
+<div style="display:flex;background:#202224;border-radius:6px;padding:2px"><button style="flex:1;border:0;border-radius:4px;padding:5px;background:#3a5a80">Directo</button><button style="flex:1;border:0;border-radius:4px;padding:5px;background:transparent;color:#a7adb3">Reproducción</button><button style="flex:1;border:0;border-radius:4px;padding:5px;background:transparent;color:#a7adb3">Referencia</button></div>
+<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" checked>Armado para grabar</label>
+</sc-if>
+
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = this.state || {};
+const left = st.left || 'grupos', mid = st.mid || 'biblioteca', right = st.right || 'color', priv = !!st.priv;
+const tabs = (list, cur, key) => list.map(([id, label]) => ({ label, pick: () => this.setState({ [key]: id }),
+  style: 'border:0;border-radius:5px;padding:5px 12px;' + (id === cur ? 'background:#3a5a80;color:#fff' : 'background:#26292c;color:#a7adb3') }));
+const g = (label, depth, n, sel, head) => ({ label, n, pad: (8 + depth * 14) + 'px', bg: sel ? '#2c3e52' : 'transparent', color: head ? '#a7adb3' : '#e3e3e3', weight: head ? 600 : 400 });
+return {
+priv,
+togglePriv: () => this.setState({ priv: !priv }),
+privLabel: priv ? 'Privado: solo tu monitor' : 'Privado',
+privDot: priv ? '#f2b84b' : '#5c6166',
+privStyle: 'height:34px;padding:0 14px;border-radius:6px;display:flex;align-items:center;gap:8px;' + (priv ? 'border:1px solid #f2b84b;background:#3d3214;color:#f2d27a' : 'border:1px solid #3a3e42;background:#26292c'),
+leftTabs: tabs([['grupos', 'Grupos'], ['looks', 'Looks']], left, 'left'),
+leftGroups: left === 'grupos', leftLooks: left === 'looks',
+midTabs: tabs([['biblioteca', 'Biblioteca'], ['layouts', 'Layouts'], ['metadatos', 'Metadatos'], ['scopes', 'Scopes']], mid, 'mid'),
+midLib: mid === 'biblioteca', midLay: mid === 'layouts', midMeta: mid === 'metadatos', midScopes: mid === 'scopes',
+rightTabs: tabs([['color', 'Color'], ['salida', 'Salida'], ['puesto', 'Puesto']], right, 'right'),
+rColor: right === 'color', rOut: right === 'salida', rSlot: right === 'puesto',
+groups: [g('Todos los clips', 0, '236'), g('Por día', 0, '', false, true), g('Día 1', 1, '48'), g('Día 2', 1, '96'), g('Día 3', 1, '92'), g('Escena 41', 2, '22'), g('Escena 42', 2, '34', true), g('Plano 6', 3, '10'), g('Plano 7', 3, '12'), g('Escena 43', 2, '36'), g('Por cámara', 0, '', false, true), g('A · ALEXA 35', 1, '118'), g('B · VENICE 2', 1, '118'), g('Por look', 0, '', false, true), g('Interior día', 1, '64'), g('Noche ventana', 1, '30'), g('Referencias', 0, '18'), g('Media importada', 0, '7')],
+looks: [{ n: 'Interior día', m: 'ACES CDL', sw: '#5d5446' }, { n: 'Contraplano', m: 'ACES CDL', sw: '#4f5560' }, { n: 'Noche ventana', m: 'ACES avanzado', sw: '#2c3a52' }, { n: 'Exterior atardecer', m: 'ACES CDL', sw: '#6b4a36' }, { n: 'Neutro', m: 'ACES CDL', sw: '#555' }],
+signals: [
+{ kind: 'ENTRADA', name: 'A · ALEXA 35', sub: 'SDI 1 · 23,98', tag: '● REC', tagColor: '#ff6b5c', border: '1px solid #4a90e2' },
+{ kind: 'ENTRADA', name: 'B · VENICE 2', sub: 'SDI 2 · 23,98', tag: '● REC', tagColor: '#ff6b5c', border: '1px solid transparent' },
+{ kind: 'CLIP', name: 'C · 42-7-2-A', sub: 'Reproducción', tag: 'PAUSA', tagColor: '#9cc4ff', border: '1px solid transparent' },
+{ kind: 'SALIDA', name: 'Monitor DIT', sub: 'KONA 1 · A grande', tag: priv ? 'PRIVADO' : 'OK', tagColor: priv ? '#f2b84b' : '#6fd38f', border: '1px solid transparent' },
+{ kind: 'SALIDA', name: 'Video assist', sub: 'KONA 2 · A | B', tag: 'OK', tagColor: '#6fd38f', border: '1px solid transparent' },
+{ kind: 'CAJA LUT', name: 'ColorBox · A', sub: 'Red · último envío', tag: 'OK', tagColor: '#6fd38f', border: '1px solid transparent' },
+{ kind: 'CAJA LUT', name: 'BoxIO · B', sub: 'Red · último envío', tag: 'OK', tagColor: '#6fd38f', border: '1px solid transparent' },
+{ kind: 'COMPARTIDA', name: 'Rotato', sub: 'Quad A B C ref', tag: 'OK', tagColor: '#6fd38f', border: '1px solid transparent' }
+],
+shots: [
+{ sc: '42', sh: '7', tk: '3', cam: 'A', clip: 'A012C007', tc: '10:58:52:09', ei: '800', lens: '32 mm', filt: 'ND 0.6', look: 'Interior día', bg: '#24303d' },
+{ sc: '42', sh: '7', tk: '3', cam: 'B', clip: 'B008C007', tc: '10:58:52:11', ei: '800', lens: '75 mm', filt: '—', look: 'Interior día', bg: 'transparent' },
+{ sc: '42', sh: '7', tk: '2', cam: 'A', clip: 'A012C006', tc: '10:55:32:08', ei: '800', lens: '32 mm', filt: 'ND 0.6', look: 'Interior día', bg: 'transparent' },
+{ sc: '42', sh: '7', tk: '2', cam: 'B', clip: 'B008C006', tc: '10:55:32:10', ei: '800', lens: '75 mm', filt: '—', look: 'Interior día', bg: 'transparent' },
+{ sc: '42', sh: '6', tk: '3', cam: 'B', clip: 'B008C005', tc: '10:41:07:02', ei: '800', lens: '50 mm', filt: 'Pola', look: 'Contraplano', bg: 'transparent' },
+{ sc: '42', sh: '6', tk: '2', cam: 'A', clip: 'A012C004', tc: '10:37:20:16', ei: '800', lens: '25 mm', filt: 'ND 0.6', look: 'Contraplano', bg: 'transparent' }
+],
+layouts: [
+{ name: 'A grande', cols: '1fr', cells: ['A'], on: 'En: DIT' },
+{ name: 'A | B', cols: '1fr 1fr', cells: ['A', 'B'], on: 'En: Video assist' },
+{ name: 'Quad A B C ref', cols: '1fr 1fr', cells: ['A', 'B', 'C', 'Ref'], on: 'En: Rotato' },
+{ name: 'A + referencia', cols: '2fr 1fr', cells: ['A', 'Ref'], on: '' },
+{ name: 'A etalonada | log', cols: '1fr 1fr', cells: ['A', 'A log'], on: '' }
+],
+metaGlobal: [{ k: 'Temporada', v: '' }, { k: 'Episodio', v: '' }, { k: 'Unidad', v: 'Principal' }, { k: 'Día', v: '3' }, { k: 'Escena', v: '42' }, { k: 'Plano', v: '7' }, { k: 'Toma', v: '3' }, { k: 'Descripción', v: 'Plano medio' }, { k: 'Localización', v: '[LOCALIZACIÓN]' }, { k: 'INT/EXT · Día/Noche', v: 'INT · DÍA' }],
+metaCam: [{ k: 'Clip', v: 'A012C007', bg: '#202224' }, { k: 'FPS sensor', v: '23,98', bg: '#202224' }, { k: 'Grabando', v: 'Sí', bg: '#202224' }, { k: 'EI', v: '800', bg: '#202224' }, { k: 'Obturador', v: '172,8°', bg: '#202224' }, { k: 'Balance', v: '5600 K', bg: '#202224' }, { k: 'Lente', v: '32 mm · T2.8', bg: '#202224' }, { k: 'Filtros', v: 'ND 0.6', bg: '#2a2d30' }, { k: 'Comentario', v: '', bg: '#2a2d30' }],
+slate: [{ k: 'Día', v: '3', w: '40px' }, { k: 'Escena', v: '42', w: '48px' }, { k: 'Plano', v: '7', w: '40px' }, { k: 'Toma', v: '3', w: '40px' }, { k: 'Localización', v: '[LOCALIZACIÓN]', w: '150px' }, { k: 'INT/EXT', v: 'INT', w: '48px' }, { k: 'Día/Noche', v: 'DÍA', w: '56px' }],
+nodes: [{ type: 'IN', name: 'Entrada · LogC4 → ACES', note: 'auto', bg: '#26292c' }, { type: 'CDL', name: 'Balance', note: 'ACEScct', bg: '#2c3e52' }, { type: 'SAT', name: 'Saturación', note: '', bg: '#26292c' }, { type: 'OUT', name: 'Salida ACES 2.0', note: 'por salida', bg: '#26292c' }],
+wheels: [{ name: 'Slope', vals: '1,02 1,00 0,97', x: '36px', y: '28px' }, { name: 'Offset', vals: '−0,01 0,00 0,01', x: '30px', y: '34px' }, { name: 'Power', vals: '1,00 1,00 1,00', x: '32px', y: '32px' }],
+outFields: [{ k: 'Contenido', v: 'Layout A | B' }, { k: 'Pantalla', v: 'SDR · Rec 709 100 nits' }, { k: 'Modo de vista', v: 'Etalonado' }, { k: 'Caja LUT en esta cadena', v: 'Ninguna' }],
+slotFields: [{ k: 'Entrada', v: 'KONA 5 · SDI 1' }, { k: 'Cámara (de la señal)', v: 'ARRI ALEXA 35' }, { k: 'Curva y gamut', v: 'LogC4 · AWG4' }, { k: 'EI', v: '800' }, { k: 'Caja LUT', v: 'ColorBox · 172.16.10.2' }]
+};
+}
+}
+</script>
+</body>
+</html>
