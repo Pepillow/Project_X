@@ -35,6 +35,12 @@ std::vector<Fila> LeeFilas(const std::string& t) {
     }
     return r;
 }
+std::string MontajeViejo(const std::string& t) {
+    if (t.compare(0, 7, "camara\t")) return t;
+    std::string r;  // no llevaba cabecera, y las barras de las rutas de Windows iban tal cual
+    for (char c : t) { r += c; if (c == '\\') r += c; }
+    return r;
+}
 bool Entero(const std::string& t, const std::string& tipo) {
     const std::string fin = "\nfin\n";
     return t.compare(0, 9, "projectx\t") == 0 && t.size() > fin.size() && t.compare(t.size() - fin.size(), fin.size(), fin) == 0 &&
@@ -322,7 +328,7 @@ void Guardado::Carga() {
         mo.clear();
         di.push_back("El programa se ha cerrado solo dos veces seguidas al abrir. Esta vez ha entrado sin las entradas ni las salidas que tenías; los clips y los looks están");
     }
-    m_.LeeMontaje(mo);
+    m_.LeeMontaje(MontajeViejo(mo));
     AppConfig c;
     std::string e;
     const std::string rl = plat::ConfigPath("layouts.ini");

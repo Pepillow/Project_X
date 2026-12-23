@@ -200,6 +200,8 @@ void PruebaGuardado(Prueba& p) {
     int cuela = 0;
     for (size_t k = 0; k < t.size(); k += 211) cuela += LeeProyecto(t.substr(0, k), b);
     p.Di(cuela == 0, "un archivo a medias no se da nunca por bueno");
+    const auto vj = LeeFilas(MontajeViejo("camara\tA\tarchivo\tC:\\Vídeos\\nuevo\\toma.mov\tALEXA 35\n"));
+    p.Di(vj.size() == 1 && vj[0].size() == 5 && vj[0][3] == "C:\\Vídeos\\nuevo\\toma.mov", "las rutas de vídeo guardadas por la versión anterior se leen bien");
     const std::string f = plat::ConfigPath("prueba.txt");
     p.Di(EscribeSeguro(f, "uno") && EscribeSeguro(f, "dos") && LeeArchivo(f) == "dos" && LeeArchivo(f + ".anterior") == "uno", "se escribe de una vez y queda el anterior");
     const Clip q = a.clips[3];

@@ -22,6 +22,7 @@ struct Filas {
     std::string Fin() { F({"fin"}); return std::move(s); }
 };
 std::vector<Fila> LeeFilas(const std::string& t);
+std::string MontajeViejo(const std::string& t);                    // el de antes del autoguardado, puesto al día
 bool Entero(const std::string& t, const std::string& tipo);       // es de ese tipo y está completo
 std::string Num(double v);                                         // sin perder decimales
 double ANum(const Fila& f, size_t i, double si_no = 0);
