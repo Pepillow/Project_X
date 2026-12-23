@@ -3,7 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
+#include <cstdarg>
 #include <sstream>
 #include <cstdio>
 
@@ -147,9 +147,9 @@ static bool ParseLayer(const std::string& v, LayerConfig& l, std::string& err) {
     return true;
 }
 
-bool LoadConfig(const std::string& path, AppConfig& cfg, std::string& err) {
-    std::ifstream f(path);
-    if (!f) { err = "no se puede abrir " + path; return false; }
+bool LoadConfigTexto(const std::string& texto, AppConfig& cfg, std::string& err) {
+    if (texto.empty()) { err = "está vacío"; return false; }
+    std::istringstream f(texto);
     AppConfig c;
     std::string line, section;
     int sectionId = -1, lineNo = 0;
@@ -425,95 +425,106 @@ static const char* FitName(FitMode f) {
     return f == FitMode::Fill ? "fill" : f == FitMode::Stretch ? "stretch" : "fit";
 }
 
-bool SaveConfig(const std::string& path, const AppConfig& c) {
-    std::string tmp = path + ".tmp";
-    FILE* f = fopen(tmp.c_str(), "w");
-    if (!f) return false;
-    fprintf(f, "; Rotato - configuración (se guarda sola desde la aplicación)\n\n");
-    fprintf(f, "[general]\nversion = 2\nstart_layout = %d\nautopreview = %d\nfc_default_stops = %s\nfc_default_ire = %s",
+static void Pon(std::string& s, const char* fmt, ...) {
+    va_list a, b;
+    va_start(a, fmt);
+    va_copy(b, a);
+    const int n = vsnprintf(nullptr, 0, fmt, a);
+    va_end(a);
+    if (n > 0) {
+        const size_t k = s.size();
+        s.resize(k + n + 1);
+        vsnprintf(&s[k], (size_t)n + 1, fmt, b);
+        s.resize(k + n);
+    }
+    va_end(b);
+}
+
+std::string TextoConfig(const AppConfig& c) {
+    std::string f;
+    Pon(f, "; Layouts (se guardan solos desde la aplicación)\n\n");
+    Pon(f, "[general]\nversion = 2\nstart_layout = %d\nautopreview = %d\nfc_default_stops = %s\nfc_default_ire = %s",
             c.startLayout + 1, c.autoPreview ? 1 : 0, c.fcDefaultStops.c_str(), c.fcDefaultIre.c_str());
-    for (const ExtWindowConfig& w : c.extWindows) fprintf(f, "\next_window = %d %s", w.open ? 1 : 0, w.layout.c_str());
-    for (const auto& [t, sc] : c.scopeDefaults) fprintf(f, "\nscope_default = %s", ScopeText(sc).c_str());
-    fprintf(f, "\nreleased =");
-    for (int d : c.released) fprintf(f, " %d", d);
-    fprintf(f, "\n\n");
-    fprintf(f, "[output]\ndevice = %d\nconnector = %s\nmode = %s\npreroll = %d\nbits = %d\n\n",
+    for (const ExtWindowConfig& w : c.extWindows) Pon(f, "\next_window = %d %s", w.open ? 1 : 0, w.layout.c_str());
+    for (const auto& [t, sc] : c.scopeDefaults) Pon(f, "\nscope_default = %s", ScopeText(sc).c_str());
+    Pon(f, "\nreleased =");
+    for (int d : c.released) Pon(f, " %d", d);
+    Pon(f, "\n\n");
+    Pon(f, "[output]\ndevice = %d\nconnector = %s\nmode = %s\npreroll = %d\nbits = %d\n\n",
             c.output.device, c.output.conn.c_str(), c.output.mode.c_str(), c.output.preroll, c.output.tenBit ? 10 : 8);
     auto scalerName = [](int s) { return s == 1 ? "pixel" : s == 2 ? "lanczos4" : "lanczos"; };
     for (auto& e2 : c.luts) {
         std::string p;
         for (char ch : e2.path) p += ch == ';' ? "%3B" : ch == '#' ? "%23" : ch == '%' ? "%25" : std::string(1, ch);
-        fprintf(f, "[lut %s]\npath = %s\n\n", e2.id.c_str(), p.c_str());
+        Pon(f, "[lut %s]\npath = %s\n\n", e2.id.c_str(), p.c_str());
     }
     for (auto& p : c.scalePresets)
-        fprintf(f, "[scale_preset %s]\nname = %s\nscaler = %s\nantiring = %.2f\nsharpen = %.3f\n\n", p.id.c_str(),
+        Pon(f, "[scale_preset %s]\nname = %s\nscaler = %s\nantiring = %.2f\nsharpen = %.3f\n\n", p.id.c_str(),
                 p.name.c_str(), scalerName(p.s.scaler), p.s.antiRing, p.s.sharpen);
     for (auto& fs : c.fcScales) {
-        fprintf(f, "[false_color %s]\nname = %s\nmode = %s\nclip = %d %.4f %.4f %.4f %.4f\nfloor = %d %.4f %.4f %.4f %.4f\n",
+        Pon(f, "[false_color %s]\nname = %s\nmode = %s\nclip = %d %.4f %.4f %.4f %.4f\nfloor = %d %.4f %.4f %.4f %.4f\n",
                 fs.id.c_str(), fs.name.c_str(), fs.stops ? "stops" : "ire", fs.clipOn ? 1 : 0, fs.clipMargin, fs.clipRgb[0],
                 fs.clipRgb[1], fs.clipRgb[2], fs.floorOn ? 1 : 0, fs.floorMargin, fs.floorRgb[0], fs.floorRgb[1], fs.floorRgb[2]);
         for (auto& b : fs.bands)
-            fprintf(f, "band = %.5g %.4f %.4f %.4f %d %.5g %.3f\n", b.lo, b.rgb[0], b.rgb[1], b.rgb[2],
+            Pon(f, "band = %.5g %.4f %.4f %.4f %d %.5g %.3f\n", b.lo, b.rgb[0], b.rgb[1], b.rgb[2],
                     (b.blend ? 1 : 0) + (b.gray ? 2 : 0) + (b.fromClip ? 4 : 0), b.hi, b.blendW);
-        fprintf(f, "\n");
+        Pon(f, "\n");
     }
     for (auto& [id, in] : c.inputs) {
-        fprintf(f, "[input %d]\ndevice = %d\n", id, in.device);
-        if (!in.conn.empty()) fprintf(f, "connector = %s\n", in.conn.c_str());
-        if (!in.name.empty()) fprintf(f, "name = %s\n", in.name.c_str());
-        fprintf(f, "crop = %.5f %.5f %.5f %.5f\nlevels = %s\ncurve = %s\nei = %d\n", in.crop[0], in.crop[1], in.crop[2],
+        Pon(f, "[input %d]\ndevice = %d\n", id, in.device);
+        if (!in.conn.empty()) Pon(f, "connector = %s\n", in.conn.c_str());
+        if (!in.name.empty()) Pon(f, "name = %s\n", in.name.c_str());
+        Pon(f, "crop = %.5f %.5f %.5f %.5f\nlevels = %s\ncurve = %s\nei = %d\n", in.crop[0], in.crop[1], in.crop[2],
                 in.crop[3], in.fullLevels ? "full" : "video", FcCurveKey(in.curve), in.ei);
-        if (!FcCameras(in.curve).empty() && FcCameraOf(in).name[0]) fprintf(f, "camera_name = %s\n", FcCameraOf(in).name);
-        if (in.mode) fprintf(f, "mode = 1\n");
+        if (!FcCameras(in.curve).empty() && FcCameraOf(in).name[0]) Pon(f, "camera_name = %s\n", FcCameraOf(in).name);
+        if (in.mode) Pon(f, "mode = 1\n");
         for (auto& [k, m] : in.measures) {
             if (m.clipV < 0 && m.floorV < 0) continue;
             const int ei = atoi(k.c_str());
             const bool md = k.size() > 2 && k.substr(k.size() - 2) == ":1";
-            fprintf(f, "measure = %d %d %.6f %.6f %.6f %.6f %.6f\n", ei, md ? 1 : 0, m.clipV, m.floorV, m.clipCh[0], m.clipCh[1],
+            Pon(f, "measure = %d %d %.6f %.6f %.6f %.6f %.6f\n", ei, md ? 1 : 0, m.clipV, m.floorV, m.clipCh[0], m.clipCh[1],
                     m.clipCh[2]);
         }
-        fprintf(f, "\n");
+        Pon(f, "\n");
     }
     auto writeLayer = [&](const char* key, const LayerConfig& l) {
-        fprintf(f, "%s = %d  %.5f %.5f %.5f %.5f  rot=%d %s id=%d", key, l.input, l.cell[0], l.cell[1], l.cell[2],
+        Pon(f, "%s = %d  %.5f %.5f %.5f %.5f  rot=%d %s id=%d", key, l.input, l.cell[0], l.cell[1], l.cell[2],
                 l.cell[3], l.rotation, FitName(l.fit), l.id);
-        if (l.cropMode == 1) fprintf(f, " crop=%.5f,%.5f,%.5f,%.5f", l.crop[0], l.crop[1], l.crop[2], l.crop[3]);
-        if (l.cropMode == 2) fprintf(f, " croppx=%.1f,%.1f,%.1f,%.1f", l.crop[0], l.crop[1], l.crop[2], l.crop[3]);
-        if (!l.cropLock) fprintf(f, " free");
-        if (l.cropMode && !l.cropOn) fprintf(f, " cropoff");
-        if (l.scale != "auto") fprintf(f, " scale=%s", l.scale.c_str());
-        if (!l.lut.empty()) fprintf(f, " lut=%s", l.lut.c_str());
-        if (!l.fc.empty()) fprintf(f, " fc=%s", l.fc.c_str());
-        if (l.fcAfterLut) fprintf(f, " fcafterlut");
-        if (!l.scopeHiRes) fprintf(f, " scopelores");  // por defecto, alta resolución
-        if (l.vista) fprintf(f, " vista=%d", l.vista);
-        if (l.gamut) fprintf(f, " gamut");
-        for (size_t k = 0; k + 1 < l.pins.size(); k += 2) fprintf(f, " pin=%.5f,%.5f", l.pins[k], l.pins[k + 1]);
-        if (l.kind == 1) fprintf(f, " legend");
-        if (l.kind == 2) fprintf(f, " scope=%s", ScopeText(l.scope).c_str());
+        if (l.cropMode == 1) Pon(f, " crop=%.5f,%.5f,%.5f,%.5f", l.crop[0], l.crop[1], l.crop[2], l.crop[3]);
+        if (l.cropMode == 2) Pon(f, " croppx=%.1f,%.1f,%.1f,%.1f", l.crop[0], l.crop[1], l.crop[2], l.crop[3]);
+        if (!l.cropLock) Pon(f, " free");
+        if (l.cropMode && !l.cropOn) Pon(f, " cropoff");
+        if (l.scale != "auto") Pon(f, " scale=%s", l.scale.c_str());
+        if (!l.lut.empty()) Pon(f, " lut=%s", l.lut.c_str());
+        if (!l.fc.empty()) Pon(f, " fc=%s", l.fc.c_str());
+        if (l.fcAfterLut) Pon(f, " fcafterlut");
+        if (!l.scopeHiRes) Pon(f, " scopelores");  // por defecto, alta resolución
+        if (l.vista) Pon(f, " vista=%d", l.vista);
+        if (l.gamut) Pon(f, " gamut");
+        for (size_t k = 0; k + 1 < l.pins.size(); k += 2) Pon(f, " pin=%.5f,%.5f", l.pins[k], l.pins[k + 1]);
+        if (l.kind == 1) Pon(f, " legend");
+        if (l.kind == 2) Pon(f, " scope=%s", ScopeText(l.scope).c_str());
         if (l.parent) {
-            fprintf(f, " parent=%d", l.parent);
-            if (l.rel[2] > 0) fprintf(f, " rel=%.5f,%.5f,%.5f,%.5f", l.rel[0], l.rel[1], l.rel[2], l.rel[3]);
-            if (!l.anchored) fprintf(f, " unanchored");
+            Pon(f, " parent=%d", l.parent);
+            if (l.rel[2] > 0) Pon(f, " rel=%.5f,%.5f,%.5f,%.5f", l.rel[0], l.rel[1], l.rel[2], l.rel[3]);
+            if (!l.anchored) Pon(f, " unanchored");
         }
-        if (l.hidden) fprintf(f, " hidden");
+        if (l.hidden) Pon(f, " hidden");
         if (l.scaleCustom)
-            fprintf(f, " scalecustom=%s,%.2f,%.3f", l.custom.scaler == 1 ? "pixel" : l.custom.scaler == 2 ? "lanczos4" : "lanczos",
+            Pon(f, " scalecustom=%s,%.2f,%.3f", l.custom.scaler == 1 ? "pixel" : l.custom.scaler == 2 ? "lanczos4" : "lanczos",
                     l.custom.antiRing, l.custom.sharpen);
-        fprintf(f, "\n");
+        Pon(f, "\n");
     };
     auto writeLayout = [&](const char* section, const LayoutConfig& L) {
-        fprintf(f, "[%s]\nname = %s\npreset = %d\n", section, L.name.c_str(), L.preset);
-        if (L.autoLayout) fprintf(f, "auto = 1\n");
+        Pon(f, "[%s]\nname = %s\npreset = %d\n", section, L.name.c_str(), L.preset);
+        if (L.autoLayout) Pon(f, "auto = 1\n");
         for (auto& l : L.layers) writeLayer("layer", l);
         for (auto& l : L.saved) writeLayer("saved", l);
-        fprintf(f, "\n");
+        Pon(f, "\n");
     };
     for (auto& L : c.layouts) writeLayout("layout", L);
     for (auto& L : c.templates) writeLayout("template", L);
-    fclose(f);
-    std::remove(path.c_str());
-    return std::rename(tmp.c_str(), path.c_str()) == 0;
+    return f;
 }
 
 void ClampCell(float* c) {

@@ -13,8 +13,10 @@
 #include <vector>
 
 #include "ColorGpu.h"
+#include "Guardado.h"
 #include "Layouts.h"
 #include "Modelo.h"
+#include "Platform.h"
 #include "nucleo/Compositor.h"
 #include "nucleo/FileInput.h"
 #include "nucleo/Lut.h"
@@ -66,6 +68,7 @@ struct Salida {  // un monitor: por una toma de la tarjeta o en una ventana
     std::string nombre = "Monitor 1", toma, layout = "A | B", rango = "SDR", formato = "auto";
     bool abierta = false;           // la ventana (si no va por una toma)
     // en marcha
+    plat::Sitio sitio;              // dónde estaba la ventana, para volver a abrirla allí
     int uid = 0, ventana = -1;
     IPlayout* out = nullptr;
     std::string modo, error, nota;
@@ -143,10 +146,16 @@ public:
     bool CargaCube(const std::string& ruta, std::string& nombre, std::string& err);
     int LutId(const std::string& nombre);
     bool hayImagen = false;
-    void CargaFicha();                               // la ficha del rodaje se guarda entre sesiones
-    void GuardaFicha();
-    void CargaMontaje();                             // cámaras, salidas y layouts, también
-    void GuardaMontaje();
+    // autoguardado: qué se guarda y cómo se recupera (Guardado.h)
+    void CargaFicha();                               // de las versiones que solo guardaban la ficha
+    bool PonProyecto(const std::string& texto);
+    void PonLayouts(const AppConfig& c);
+    void PonSesion(Filas& f) const;                  // el color del directo, lo que esté sin guardar y lo que se esté grabando
+    std::string LeeSesion(const std::vector<Fila>& f);  // devuelve lo que haya que decir
+    void DatosDePrueba();
+    bool guardaYa = false, guarda = false;           // guardar en este cuadro; hay autoguardado en marcha
+    std::string errorGuardado;
+    std::vector<std::pair<std::string, std::string>> archivos;  // por escribir: ruta y contenido
     std::string TextoMontaje() const;
     void LeeMontaje(const std::string& t);
     bool PonLogo(const std::string& ruta);           // "" lo quita
@@ -191,14 +200,16 @@ private:
     void Latencia(Salida& s);
     double Ahora() const;
     bool Mini(Clip& c);
+    void CargaMini(Clip& c);
+    std::vector<Clip> HazClips(bool& corto) const;
+    void AnadeClips(const std::vector<Clip>& nuevos, bool corto);
 
     Compositor* comp_ = nullptr;
     ColorGpu* color_ = nullptr;
     std::unique_ptr<PintorCapas> pintor_;
     std::vector<uint8_t> carta_[2];
     int cartaFila_ = 0, logoW_ = 0, logoH_ = 0;
-    std::string fichaGuardada_, montajeGuardado_;
-    double tMontaje_ = 0, tInfo_ = -10;
+    double tInfo_ = -10;
     std::mutex mFoto_;
     std::shared_ptr<const Foto> foto_;
     std::atomic<bool> scopesLo_{false};

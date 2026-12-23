@@ -1,6 +1,7 @@
 // Project X en Windows: ventana Win32, interfaz con Direct3D 11, diálogos, rutas y vigilante.
 #include <windows.h>
 #include <objbase.h>
+#include <io.h>
 #include <commdlg.h>
 #include <shellapi.h>
 #include <shobjidl.h>
@@ -56,16 +57,6 @@ std::string Utf8(const wchar_t* w) {
     std::string s(n > 1 ? n - 1 : 0, '\0');
     if (n > 1) WideCharToMultiByte(CP_UTF8, 0, w, -1, &s[0], n, nullptr, nullptr);
     return s;
-}
-
-bool Exists(const char* p) { return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES; }
-
-std::string ExeDir() {
-    char p[MAX_PATH];
-    GetModuleFileNameA(nullptr, p, MAX_PATH);
-    std::string s(p);
-    size_t k = s.find_last_of("\\/");
-    return k == std::string::npos ? "" : s.substr(0, k + 1);
 }
 
 LONG WINAPI CrashHandler(EXCEPTION_POINTERS* e) {
@@ -196,7 +187,7 @@ void SaveBackbuffer(const std::string& path) {
         gCtx->CopyResource(st, bb);
         D3D11_MAPPED_SUBRESOURCE m;
         if (SUCCEEDED(gCtx->Map(st, 0, D3D11_MAP_READ, 0, &m))) {
-            if (FILE* f = fopen(path.c_str(), "wb")) {
+            if (FILE* f = _wfopen(Wide(path).c_str(), L"wb")) {
                 fprintf(f, "P6 %u %u 255\n", d.Width, d.Height);
                 for (UINT y = 0; y < d.Height; ++y) {
                     const uint8_t* row = (const uint8_t*)m.pData + (size_t)y * m.RowPitch;
@@ -246,13 +237,24 @@ void StartGuardian() { LaunchGuardian(GetCurrentProcessId(), false); }
 
 // Configuración en la carpeta estándar de Windows para los ajustes de cada usuario
 // (%APPDATA%\Project X, oculta como la Library de macOS), no junto al programa.
+static std::string gAjustes;
+void SetConfigDir(const std::string& dir) { gAjustes = dir; }
 std::string ConfigPath(const char* file) {
-    std::string dir;
-    if (const char* ad = getenv("APPDATA")) dir = std::string(ad) + "\\Project X\\";
-    if (dir.empty() || (!CreateDirectoryA(dir.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS))
-        return ExeDir() + file;  // sin AppData utilizable: como antes
-    std::string path = dir + file;
-    return path;
+    if (gAjustes.empty()) {
+        if (const wchar_t* ad = _wgetenv(L"APPDATA")) gAjustes = Utf8(ad) + "\\Project X\\";  // en UTF-8: el nombre del usuario puede llevar acentos
+        if (gAjustes.empty() || (!CreateDirectoryW(Wide(gAjustes).c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)) gAjustes = BundledPath("");  // sin AppData utilizable: junto al programa
+    }
+    return gAjustes + file;
+}
+bool AlDisco(FILE* f) { return fflush(f) == 0 && _commit(_fileno(f)) == 0; }
+bool Sustituye(const std::string& nuevo, const std::string& ruta, const std::string& anterior) {
+    const std::wstring n = Wide(nuevo), r = Wide(ruta), a = Wide(anterior);
+    for (int k = 0; k < 20; ++k) {  // un antivirus o una copia de seguridad puede tenerlo cogido un momento
+        if (GetFileAttributesW(r.c_str()) != INVALID_FILE_ATTRIBUTES && CopyFileW(r.c_str(), (a + L".nuevo").c_str(), FALSE)) MoveFileExW((a + L".nuevo").c_str(), a.c_str(), MOVEFILE_REPLACE_EXISTING);
+        if (MoveFileExW(n.c_str(), r.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+        Sleep(25);
+    }
+    return false;
 }
 
 void MakeDir(const std::string& path) { CreateDirectoryW(Wide(path).c_str(), nullptr); }
@@ -559,6 +561,36 @@ void ExtWindowSize(int i, int& w, int& h) {
     h = r.bottom - r.top;
 }
 
+namespace {
+bool EnPantalla(const Sitio& s) { const RECT r = {s.x, s.y, s.x + s.w, s.y + s.h}; return s.w >= 100 && s.h >= 100 && MonitorFromRect(&r, MONITOR_DEFAULTTONULL); }
+}
+void ExtWindowSitio(int i, Sitio& s) {
+    if (!ExtWindowIsOpen(i) || IsIconic(gExt[i].hwnd)) return;
+    RECT r;
+    if (gExt[i].full) r = gExt[i].restore;
+    else GetWindowRect(gExt[i].hwnd, &r);
+    s = {(int)r.left, (int)r.top, (int)(r.right - r.left), (int)(r.bottom - r.top), gExt[i].full};
+}
+void ExtWindowPon(int i, const Sitio& s) {
+    if (!ExtWindowIsOpen(i) || !EnPantalla(s)) return;
+    SetWindowPos(gExt[i].hwnd, nullptr, s.x, s.y, s.w, s.h, SWP_NOZORDER);
+    ExtFullscreen(gExt[i], s.entera);
+}
+void MainWindowSitio(Sitio& s) {
+    WINDOWPLACEMENT p = {sizeof(p)};
+    if (!gHwnd || IsIconic(gHwnd) || !GetWindowPlacement(gHwnd, &p)) return;
+    const RECT& r = p.rcNormalPosition;
+    s = {(int)r.left, (int)r.top, (int)(r.right - r.left), (int)(r.bottom - r.top), IsZoomed(gHwnd) != 0};
+}
+void MainWindowPon(const Sitio& s) {
+    if (!gHwnd || !EnPantalla(s)) return;
+    WINDOWPLACEMENT p = {sizeof(p)};
+    GetWindowPlacement(gHwnd, &p);
+    p.rcNormalPosition = {s.x, s.y, s.x + s.w, s.y + s.h};
+    p.showCmd = SW_SHOWNORMAL;  // primero en su pantalla; luego, si estaba, maximizada en ella
+    SetWindowPlacement(gHwnd, &p);
+    if (s.entera) ShowWindow(gHwnd, SW_SHOWMAXIMIZED);
+}
 bool ExtWindowFullscreen(int i) { return i >= 0 && i < kExtWindows && gExt[i].full; }
 void ExtWindowSetFullscreen(int i, bool on) {
     if (i >= 0 && i < kExtWindows) ExtFullscreen(gExt[i], on);
@@ -597,6 +629,29 @@ void DestroyMainWindow() {
 
 }  // namespace plat
 
+// Con autoguardado, dos copias abiertas a la vez se pisarían. Si la que hay se ha colgado, se ofrece cerrarla. False: no seguir
+static bool UnicaCopia() {
+    HANDLE h = CreateMutexW(nullptr, FALSE, L"Local\\ProjectXAbierto");  // se suelta solo al acabar el proceso
+    if (!h) return true;
+    for (int k = 0; k < 40; ++k) {
+        const DWORD w = WaitForSingleObject(h, 250);
+        if (w == WAIT_OBJECT_0 || w == WAIT_ABANDONED) return true;
+        const HWND v = FindWindowW(L"Project X", nullptr);
+        if (!v) continue;  // está arrancando o acabando
+        DWORD_PTR nada = 0;
+        if (SendMessageTimeoutW(v, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 4000, &nada)) {  // contesta
+            if (IsIconic(v)) ShowWindow(v, SW_RESTORE);
+            SetForegroundWindow(v);
+            return false;
+        }
+        if (MessageBoxW(nullptr, L"Project X ya está abierto, pero no responde.\n\n¿Cerrarlo y volver a abrirlo? Sigue como estaba.", L"Project X", MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND) != IDYES) return false;
+        DWORD pid = 0;
+        GetWindowThreadProcessId(v, &pid);
+        if (HANDLE p = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid)) { TerminateProcess(p, 1); WaitForSingleObject(p, 5000); CloseHandle(p); }
+    }
+    return true;
+}
+
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
     gInst = hInst;
     for (int i = 1; i + 1 < __argc; ++i) {
@@ -604,6 +659,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
         if (a == "--vigilante") return RunGuardian((DWORD)strtoul(__argv[i + 1], nullptr, 10));
         if (a == "--lanzar-vigilante") { LaunchGuardian((DWORD)strtoul(__argv[i + 1], nullptr, 10), true); return 0; }
     }
+    if (__argc < 2 && !UnicaCopia()) return 0;
     SetUnhandledExceptionFilter(CrashHandler);
     ImGui_ImplWin32_EnableDpiAwareness();
     if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return 1;

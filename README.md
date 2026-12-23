@@ -16,6 +16,6 @@ Windows (Visual Studio 2022 y CMake); sin `FFMPEG_DIR` compila igual, pero no le
     cmake -B build -A x64 -DFFMPEG_DIR=C:/ruta/ffmpeg-win64-lgpl-shared
     cmake --build build --config Release
 
-Autoprueba: `ProjectX.exe --selftest carpeta [--video archivo.mov]`. Compara la GPU con OpenColorIO, prueba los nodos, la exportación y las salidas SDI con tarjetas simuladas, y guarda una captura de cada pantalla.
+Autoprueba: `ProjectX.exe --selftest carpeta [--video archivo.mov]`. Compara la GPU con OpenColorIO, prueba los nodos, la exportación las salidas SDI con tarjetas simuladas y el autoguardado, y guarda una captura de cada pantalla.
 
 El código de macOS está escrito, pero todavía no se ha compilado ni probado.

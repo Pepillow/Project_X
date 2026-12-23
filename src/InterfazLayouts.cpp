@@ -1205,7 +1205,6 @@ void Interfaz::BarraMenus(float alto) {
                     if (!v.empty()) Exporta(v, varios ? std::to_string(v.size()) + " elegidos" : m.pr.NombreRuta(foco));
                 }
                 Item("Importar CDL, ALE, EDL o AMF…", false, "Aún no");
-                Item("Guardar el proyecto", false, "Aún no");
                 ImGui::Separator();
                 if (Item("Abrir la carpeta de ajustes")) plat::OpenFolder(plat::ConfigPath(""));
                 if (Item("Salir")) salir = true;
@@ -1261,6 +1260,14 @@ void Interfaz::BarraMenus(float alto) {
     if (Boton((t + "##trig").c_str(), b)) m.Graba(!m.grabando);
     d->AddCircleFilled(ImGui::GetItemRectMin() + ImVec2(P(16), P(14)), P(4.5f), C(0xe0564f), 16);
     float x = ImGui::GetItemRectMin().x - P(14);
+    if (!m.errorGuardado.empty()) {
+        Fuente f(12, true);
+        const char* s = "No se está guardando";
+        x -= ImGui::CalcTextSize(s).x + P(14);
+        ImGui::SetCursorScreenPos(ImVec2(x, o.y + P(7)));
+        TxtFila(s, 0xff9b90, 12, true, 28);
+        Tip(m.errorGuardado.c_str());
+    }
     if (m.preparando) { Fuente f(12); const char* s = "Preparando el color…"; x -= ImGui::CalcTextSize(s).x; d->AddText(ImVec2(x, o.y + P(13)), C(kAmbar), s); }
     ImGui::SetCursorScreenPos(o + ImVec2(0, alto));
 }

@@ -538,6 +538,7 @@ Proyecto ProyectoDePrueba() {
         Clip c;
         c.id = x.clip;
         c.look = *x.l;
+        c.miniDe = "carta";
         c.fpsTc = 24;
         c.falso = c.id == "A012C003";
         c.bandera = c.id == "A012C006";

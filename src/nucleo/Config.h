@@ -229,8 +229,8 @@ bool SameLayers(const std::vector<LayerConfig>& a, const std::vector<LayerConfig
 // reparte sobre la pantalla en vertical y cada capa va girada 90°.
 LayoutConfig GridLayout(int cols, int rows, bool vertical, const std::vector<int>& inputs);
 
-bool LoadConfig(const std::string& path, AppConfig& cfg, std::string& err);
-bool SaveConfig(const std::string& path, const AppConfig& cfg);
+bool LoadConfigTexto(const std::string& texto, AppConfig& cfg, std::string& err);
+std::string TextoConfig(const AppConfig& cfg);  // al disco lo lleva Guardado
 // Layouts de partida (side by side, quad, apiladas...) sobre las entradas 0,1,2.
 std::vector<LayoutConfig> DefaultLayouts();
 

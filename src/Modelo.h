@@ -79,6 +79,7 @@ struct Clip {
     bool sinVideo = false;                   // grabado de una toma SDI: de momento solo se guardan sus datos
     double in = 0, out = 0;
     int mini = -1, miniW = 160;              // miniatura en la GPU (sin look) y su ancho
+    std::string miniDe;                      // de dónde sale: "carta", su archivo en Miniaturas/ o nada
     char Cam() const { return id.empty() ? 'A' : id[0]; }
     std::string D(const std::string& k) const { auto i = d.find(k); return i == d.end() ? std::string() : i->second; }
 };
@@ -102,6 +103,7 @@ struct Proyecto {
     ReglaCorta reglaFalso{0, 0}, reglaClaqueta{2, 2};
     std::map<std::string, std::string> claqueta;  // d, sc, sh, tk, loc, ie, dn... y la ficha del rodaje: lo hereda cada clip nuevo
     std::vector<std::string> equipo = {"dir", "dop", "foq", "dit"};  // puestos que se ven en la ficha, en orden
+    std::map<std::string, std::string> luts; // los LUT cargados: nombre y archivo en LUT/
     std::string logo;                        // imagen para los informes
     std::vector<std::string> CamposFicha() const;  // los que se rellenan una vez para todo el rodaje
     int FaltaFicha() const;                  // clips a los que les falta algún dato de la ficha

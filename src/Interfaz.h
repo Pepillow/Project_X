@@ -15,6 +15,10 @@ public:
     void Dibuja();  // un cuadro
     void Suelta(const std::vector<std::string>& archivos, float x, float y);  // arrastrados a la ventana
 
+    void PonSesion(Filas& f) const;  // cómo está la pantalla, para volver a abrirla igual
+    void LeeSesion(const std::vector<Fila>& f);
+    plat::Sitio sitio;               // de la ventana principal
+
     enum Pantalla { Principal, Proyectos, Ajustes } pantalla = Principal;
     // Estado, público para la autoprueba
     int izq = 0;

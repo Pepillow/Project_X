@@ -1,5 +1,7 @@
 #include "Motor.h"
 
+#include "Guardado.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -167,7 +169,6 @@ bool Motor::Init(Compositor& comp, ColorGpu& color, std::string& err) {
         comp.ReleaseTexture(t);
     }
     sigMini_ = 2;
-    for (auto& c : pr.clips) c.mini = kMiniCruda + (c.Cam() == 'B' ? 1 : 0);
     return err.empty();
 }
 Motor::~Motor() { Cierra(); }
@@ -189,17 +190,7 @@ void Motor::CargaFicha() {
     for (size_t n; (n = fread(b, 1, sizeof(b), f)) > 0;) t.append(b, n);
     fclose(f);
     pr.LeeFicha(t);
-    fichaGuardada_ = pr.TextoFicha();
     if (!pr.logo.empty() && !PonLogo(pr.logo)) error.clear();  // el archivo ya no está: sin logo, sin molestar
-}
-void Motor::GuardaFicha() {
-    const std::string t = pr.TextoFicha();
-    if (t == fichaGuardada_) return;
-    FILE* f = plat::OpenFile(plat::ConfigPath("rodaje.txt"), "wb");
-    if (!f) { error = "No se puede guardar la ficha del rodaje"; return; }
-    const bool ok = fwrite(t.data(), 1, t.size(), f) == t.size();
-    if (fclose(f) == 0 && ok) fichaGuardada_ = t;
-    else error = "No se ha podido guardar la ficha del rodaje";
 }
 bool Motor::PonLogo(const std::string& ruta) {
     constexpr int kDest = 40;
@@ -228,20 +219,17 @@ void* Motor::Logo(int& w, int& h) const {
 
 // ------------------------------------------------------------------ cámaras, salidas y layouts entre sesiones
 std::string Motor::TextoMontaje() const {
-    std::string s;
-    auto fila = [&](std::initializer_list<std::string> v) { bool p = false; for (const auto& x : v) { s += (p ? "\t" : "") + x; p = true; } s += "\n"; };
-    for (const auto& c : cams) fila({"camara", std::string(1, c.id), c.vivo.sdi ? "sdi" : "archivo", c.vivo.ruta, c.modelo, c.curva, c.ei, c.caja, c.ip, c.manda, c.entra, c.sale, c.recibe});
-    for (const auto& x : salidas) fila({"salida", x.nombre, x.toma, x.layout, x.rango, x.formato, x.abierta ? "1" : "0"});
-    return s;
+    Filas f;
+    for (const auto& c : cams) f.F({"camara", std::string(1, c.id), c.vivo.sdi ? "sdi" : "archivo", c.vivo.ruta, c.modelo, c.curva, c.ei, c.caja, c.ip, c.manda, c.entra, c.sale, c.recibe});
+    for (const auto& x : salidas) {
+        const auto& p = x.sitio;
+        f.F({"salida", x.nombre, x.toma, x.layout, x.rango, x.formato, x.abierta ? "1" : "0", std::to_string(p.x), std::to_string(p.y), std::to_string(p.w), std::to_string(p.h), p.entera ? "1" : "0"});
+    }
+    return f.s;
 }
 void Motor::LeeMontaje(const std::string& t) {
-    std::istringstream es(t);
-    std::string l;
-    std::vector<std::vector<std::string>> cs, ss;
-    while (std::getline(es, l)) {
-        if (!l.empty() && l.back() == '\r') l.pop_back();
-        std::vector<std::string> v;
-        for (size_t a = 0;;) { const size_t b = l.find('\t', a); v.push_back(l.substr(a, b == std::string::npos ? b : b - a)); if (b == std::string::npos) break; a = b + 1; }
+    std::vector<Fila> cs, ss;
+    for (const Fila& v : LeeFilas(t)) {
         if (v[0] == "camara" && v.size() >= 13 && v[1].size() == 1 && v[1][0] >= 'A' && v[1][0] < 'A' + kMaxCams) cs.push_back(v);
         if (v[0] == "salida" && v.size() >= 7) ss.push_back(v);
     }
@@ -269,38 +257,80 @@ void Motor::LeeMontaje(const std::string& t) {
         for (const auto& v : ss) {
             Salida& s = AnadeSalida();
             s.nombre = v[1]; s.toma = v[2]; s.layout = v[3]; s.rango = v[4]; s.formato = v[5]; s.abierta = v[6] == "1";
+            if (v.size() > 11) { s.sitio.x = (int)ANum(v, 7); s.sitio.y = (int)ANum(v, 8); s.sitio.w = (int)ANum(v, 9); s.sitio.h = (int)ANum(v, 10); s.sitio.entera = v[11] == "1"; }
         }
     }
 }
-void Motor::CargaMontaje() {
-    if (FILE* f = plat::OpenFile(plat::ConfigPath("montaje.txt"), "rb")) {
-        std::string t;
-        char b[4096];
-        for (size_t n; (n = fread(b, 1, sizeof(b), f)) > 0;) t.append(b, n);
-        fclose(f);
-        LeeMontaje(t);
-    }
-    AppConfig c;
-    std::string e;
-    if (LoadConfig(plat::ConfigPath("layouts.ini"), c, e) && !c.layouts.empty()) {
-        cfg = c;
-        EnsureScalePresets(cfg);
-        FcEnsureScales(cfg);
-        for (auto& l : cfg.layouts) SyncSubLayers(l);
-    }
-    montajeGuardado_ = TextoMontaje();
+void Motor::PonLayouts(const AppConfig& c) {
+    cfg = c;
+    EnsureScalePresets(cfg);
+    FcEnsureScales(cfg);
+    for (auto& l : cfg.layouts) SyncSubLayers(l);
 }
-void Motor::GuardaMontaje() {
-    const std::string t = TextoMontaje();
-    if (t != montajeGuardado_)
-        if (FILE* f = plat::OpenFile(plat::ConfigPath("montaje.txt"), "wb")) {
-            fwrite(t.data(), 1, t.size(), f);
-            fclose(f);
-            montajeGuardado_ = t;
+
+// ------------------------------------------------------------------ autoguardado (Guardado.cpp)
+bool Motor::PonProyecto(const std::string& t) {
+    if (!LeeProyecto(t, pr)) return false;
+    listaLut_ = {kLutArri};
+    for (const auto& l : pr.luts) { rutaLut_[l.first] = plat::ConfigPath("LUT/") + l.second; listaLut_.push_back(l.first); }
+    idLut_.clear();
+    hecho_.clear();
+    hechoMini_.clear();
+    logoW_ = logoH_ = 0;
+    if (!pr.logo.empty() && !PonLogo(pr.logo)) error.clear();  // el archivo ya no está: sin logo, sin molestar
+    for (auto& c : cams) c.look = c.enviado = pr.looks[0];
+    return true;
+}
+void Motor::DatosDePrueba() {
+    VuelveADirecto();
+    if (guarda) EscribeSeguro(plat::ConfigPath("Copias/antes_de_los_datos_de_prueba.txt"), TextoProyecto(pr));
+    perdido.clear();
+    Proyecto p = ProyectoDePrueba();
+    p.luts = pr.luts;  // los LUT cargados no estorban
+    pr = p;
+    hechoMini_.clear();
+    logoW_ = logoH_ = 0;
+    guardaYa = true;
+}
+void Motor::PonSesion(Filas& f) const {
+    for (const auto& c : cams) {
+        f.F({"cam", std::string(1, c.id), std::to_string(c.vista), c.privado ? "1" : "0"});
+        f.F({"directo"}); ::PonLook(f, c.look);
+        f.F({"enviado"}); ::PonLook(f, c.enviado);
+    }
+    std::map<std::string, Look> b = borrador;
+    b.insert(perdido.begin(), perdido.end());
+    for (const auto& x : b) { f.F({"singuardar", x.first}); ::PonLook(f, x.second); }
+    if (grabando) {  // si se corta a mitad, el clip no se pierde: se queda hasta aquí
+        bool corto;
+        for (const auto& k : HazClips(corto)) PonClip(f, "encurso", k);
+    }
+}
+std::string Motor::LeeSesion(const std::vector<Fila>& f) {
+    Camara* c = nullptr;
+    std::string cual, dichos;
+    std::vector<Clip> nuevos;
+    for (size_t i = 1; i < f.size(); ++i) {
+        const Fila& q = f[i];
+        if (q[0] == "cam") {
+            c = q.size() > 3 && q[1].size() == 1 ? Busca(q[1][0]) : nullptr;
+            if (c) { c->vista = std::clamp((int)ANum(q, 2), 0, 2); c->privado = q[3] == "1"; }
+        } else if (q[0] == "directo" || q[0] == "enviado" || q[0] == "singuardar") {
+            Look l;
+            if (i + 1 >= f.size() || !LeeLook(f, ++i, l) || l.nodos.empty()) continue;
+            if (q[0] == "singuardar") { if (pr.Busca(ATexto(q, 1))) perdido[q[1]] = l; }
+            else if (c) (q[0] == "directo" ? c->look : c->enviado) = l;
+        } else if (q[0] == "encurso") {
+            Clip k;
+            if (LeeClip(f, i, k) && !pr.Busca(k.id)) nuevos.push_back(k);
         }
-    AppConfig c = cfg;
-    c.inputs.clear();
-    SaveConfig(plat::ConfigPath("layouts.ini"), c);
+    }
+    for (const auto& k : nuevos) dichos += (dichos.empty() ? "" : " y ") + k.id;
+    if (nuevos.empty()) return "";
+    const std::string hasta = nuevos[0].D("tco");
+    const bool corto = pr.cortoSeg > 0 && nuevos[0].falso;
+    AnadeClips(nuevos, corto);
+    return dichos + ": se estaba grabando al cerrarse el programa. En la biblioteca hasta " + hasta;
 }
 
 // ------------------------------------------------------------------ cámaras
@@ -410,14 +440,50 @@ void Motor::Graba(bool si) {
             c.posIni = c.vivo.rep ? c.vivo.rep->Position() : 0;
         }
         t0_ = std::chrono::steady_clock::now();
-        grabando = true;
+        grabando = guardaYa = true;
         return;
     }
+    bool corto;
+    std::vector<Clip> nuevos = HazClips(corto);
     grabando = false;
+    guardaYa = true;
+    for (auto& k : nuevos) {
+        const Camara* c = Busca(k.Cam());
+        std::lock_guard<std::mutex> lk(gpu);
+        void* t = c && version_[c->N()] ? comp_->AcquireInputTexture(c->N()) : nullptr;
+        if (!t) continue;
+        int w = 0, h = 0;
+        comp_->InputSize(c->N(), w, h);
+        std::string e;
+        k.mini = kMiniCruda + sigMini_++;
+        k.miniW = h > 0 ? std::clamp(90 * w / h, 60, 240) : 160;
+        color_->Procesa(t, k.miniW, 90, {}, k.mini, e);
+        comp_->ReleaseTexture(t);
+        std::vector<float> v;
+        if (!color_->Lee(k.mini, v, w, h)) continue;
+        std::string d = "PXMINI " + std::to_string(w) + " " + std::to_string(h) + "\n";  // 16 bits por canal, de -0,1 a 1,2
+        for (float x : v) { const unsigned q = (unsigned)std::lround(std::clamp((x + .1f) / 1.3f, 0.f, 1.f) * 65535); d += (char)(q & 255); d += (char)(q >> 8); }
+        k.miniDe = k.id + ".mini";
+        archivos.push_back({plat::ConfigPath("Miniaturas/") + k.miniDe, d});
+    }
+    AnadeClips(nuevos, corto);
+    aviso.clear();
+    for (size_t i = 0; i < nuevos.size(); ++i) aviso += (i ? i + 1 == nuevos.size() ? " y " : ", " : "") + nuevos[i].id;
+    aviso += (corto ? (pr.cortoEs == 0 ? ": clip corto, marcado como falso. No sube la toma" : ": clip corto, marcado como claqueta. No sube la toma") : " en la biblioteca");
+}
+void Motor::AnadeClips(const std::vector<Clip>& nuevos, bool corto) {
+    pr.clips.insert(pr.clips.begin(), nuevos.begin(), nuevos.end());
+    pr.claqueta["com"].clear();  // el comentario es de ese clip
+    std::string& tk = pr.claqueta["tk"];
+    if (!corto && !tk.empty() && tk.find_first_not_of("0123456789") == std::string::npos) tk = std::to_string(atoi(tk.c_str()) + 1);  // un texto (SRS) no sube
+}
+// Los clips tal como quedarían si la grabación acabara ahora
+std::vector<Clip> Motor::HazClips(bool& corto) const {
     const double seg = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0_).count();  // tiempo real, no timecode
-    const bool corto = pr.cortoSeg > 0 && seg < pr.cortoSeg;
+    corto = pr.cortoSeg > 0 && seg < pr.cortoSeg;
     std::vector<Clip> nuevos;
-    for (auto& c : cams) {
+    auto clq = [&](const std::string& k) { auto i = pr.claqueta.find(k); return i == pr.claqueta.end() ? std::string() : i->second; };
+    for (const auto& c : cams) {
         std::string rollo = std::string(1, c.id) + "001";
         int num = 0;
         for (const auto& k : pr.clips)
@@ -443,7 +509,7 @@ void Motor::Graba(bool si) {
                {"dur", std::to_string(std::lround(dur)) + " s"}, {"ei", c.ei}, {"mod", c.modelo}};
         if (c.vivo.cap) k.d["codec"] = c.vivo.cap->GetStatus().note;
         for (const auto& x : pr.claqueta) if (x.first.compare(0, 4, "filt")) k.d[x.first] = x.second;
-        k.d["filt"] = pr.claqueta[std::string("filt") + c.id];  // los filtros van por cámara
+        k.d["filt"] = clq(std::string("filt") + c.id);  // los filtros van por cámara
         if (corto) {
             k.falso = pr.cortoEs == 0;
             k.etiqueta = pr.cortoEs == 0 ? 0 : 6;
@@ -452,26 +518,9 @@ void Motor::Graba(bool si) {
                 if (pr.reglaClaqueta.toma != 2) k.d["tk"] = pr.reglaClaqueta.toma ? "" : "—";
             }
         }
-        std::lock_guard<std::mutex> lk(gpu);
-        void* t = version_[c.N()] ? comp_->AcquireInputTexture(c.N()) : nullptr;
-        if (t) {
-            int w = 0, h = 0;
-            comp_->InputSize(c.N(), w, h);
-            std::string e;
-            k.mini = kMiniCruda + sigMini_++;
-            k.miniW = h > 0 ? std::clamp(90 * w / h, 60, 240) : 160;
-            color_->Procesa(t, k.miniW, 90, {}, k.mini, e);
-            comp_->ReleaseTexture(t);
-        }
         nuevos.push_back(k);
     }
-    pr.clips.insert(pr.clips.begin(), nuevos.begin(), nuevos.end());
-    pr.claqueta["com"].clear();  // el comentario es de ese clip
-    std::string& tk = pr.claqueta["tk"];
-    if (!corto && !tk.empty() && tk.find_first_not_of("0123456789") == std::string::npos) tk = std::to_string(atoi(tk.c_str()) + 1);  // un texto (SRS) no sube
-    aviso.clear();
-    for (size_t i = 0; i < nuevos.size(); ++i) aviso += (i ? i + 1 == nuevos.size() ? " y " : ", " : "") + nuevos[i].id;
-    aviso += (corto ? (pr.cortoEs == 0 ? ": clip corto, marcado como falso. No sube la toma" : ": clip corto, marcado como claqueta. No sube la toma") : " en la biblioteca");
+    return nuevos;
 }
 
 // ------------------------------------------------------------------ tomas de la tarjeta
@@ -874,11 +923,26 @@ void Motor::Cuadro() {
             c.tex = color_->Textura(d);
             hayImagen = true;
         }
+        int leidas = 0;
+        for (auto& k : pr.clips) if (k.mini < 0 && !k.miniDe.empty() && leidas < 8) { CargaMini(k); ++leidas; }  // las de la última vez
         int hechas = 0;
         for (auto& k : pr.clips) if (k.mini >= 0 && hechas < 4 && Mini(k)) ++hechas;  // miniaturas con su look, unas pocas por cuadro
         if (!errorGpu_.empty()) { error = errorGpu_; errorGpu_.clear(); }
     }
-    if (Ahora() - tMontaje_ > 5) { tMontaje_ = Ahora(); if (!prueba) GuardaMontaje(); }
+}
+void Motor::CargaMini(Clip& k) {  // con 'gpu'
+    if (k.miniDe == "carta") { k.mini = kMiniCruda + (k.Cam() == 'B' ? 1 : 0); return; }
+    const std::string t = LeeArchivo(plat::ConfigPath("Miniaturas/") + k.miniDe);
+    k.miniDe.clear();
+    int w = 0, h = 0;
+    const size_t p = t.find('\n');
+    if (p == std::string::npos || sscanf(t.c_str(), "PXMINI %d %d", &w, &h) != 2 || w < 1 || h < 1 || w > 512 || h > 512 || t.size() != p + 1 + (size_t)w * h * 6) return;  // no está o no sirve: sin miniatura
+    std::vector<float> v((size_t)w * h * 3);
+    for (size_t i = 0; i < v.size(); ++i) v[i] = ((uint8_t)t[p + 1 + i * 2] | (uint8_t)t[p + 2 + i * 2] << 8) / 65535.f * 1.3f - .1f;
+    k.mini = kMiniCruda + sigMini_++;
+    k.miniW = w;
+    if (color_->Sube(v.data(), w, h, k.mini)) k.miniDe = k.id + ".mini";
+    else k.mini = -1;
 }
 bool Motor::Mini(Clip& k) {  // con 'gpu' cogido: los LUT ya están cargados
     const auto ps = PasosDe(k.look, k.look.salidas[0], 0, [&](const std::string& n) { auto i = idLut_.find(n); return i == idLut_.end() ? -1 : i->second; });
@@ -907,12 +971,14 @@ void Motor::Ventanas() {
             for (int i = 0; i < plat::kExtWindows && s.ventana < 0; ++i) if (!usada[i]) { s.ventana = i; usada[i] = true; }
             if (s.ventana < 0) { s.abierta = false; aviso = "No caben más de " + std::to_string(plat::kExtWindows) + " ventanas a la vez"; continue; }
             if (!plat::ExtWindowOpen(s.ventana, s.nombre.c_str())) { s.ventana = -1; s.abierta = false; continue; }
+            if (s.sitio.w > 0) plat::ExtWindowPon(s.ventana, s.sitio);  // en la pantalla en la que estaba
         } else if (s.ventana >= 0 && (!quiere || !plat::ExtWindowIsOpen(s.ventana))) {  // quitada, o cerrada con su botón
             if (!plat::ExtWindowIsOpen(s.ventana)) s.abierta = false;
             plat::ExtWindowClose(s.ventana);
             s.ventana = -1;
         }
         if (s.ventana < 0) continue;
+        plat::ExtWindowSitio(s.ventana, s.sitio);
         int w = 0, h = 0;
         plat::ExtWindowSize(s.ventana, w, h);
         const auto f = LaFoto();
@@ -948,12 +1014,25 @@ bool Motor::CargaCube(const std::string& ruta, std::string& nombre, std::string&
     nombre = MediaFileName(ruta);
     const size_t p = nombre.find_last_of('.');
     if (p != std::string::npos) nombre = nombre.substr(0, p);
+    // Se guarda una copia: el look tiene que verse igual aunque el original se mueva o se borre
+    const std::string datos = LeeArchivo(ruta), base = nombre;
+    for (int n = 2; rutaLut_.count(nombre); ++n) {  // otro LUT con el mismo nombre no puede cambiar los looks que ya usan el primero
+        if (LeeArchivo(rutaLut_[nombre]) == datos) { if (LutId(nombre) >= 0) return true; break; }
+        nombre = base + " (" + std::to_string(n) + ")";
+    }
+    std::string copia = ruta;
+    if (!prueba || guarda) {
+        plat::MakeDir(plat::ConfigPath("LUT"));
+        copia = plat::ConfigPath("LUT/") + nombre + ".cube";
+        if (!EscribeSeguro(copia, datos)) { err = "no se puede copiar a la carpeta de ajustes"; return false; }
+    }
+    pr.luts[nombre] = nombre + ".cube";
     std::lock_guard<std::mutex> lk(gpu);
     const int id = color_->CreaLut(l, err);
     if (id < 0) return false;
     if (idLut_.count(nombre) && idLut_[nombre] >= 0) color_->BorraLut(idLut_[nombre]);
     idLut_[nombre] = id;
-    rutaLut_[nombre] = ruta;
+    rutaLut_[nombre] = copia;
     if (std::find(listaLut_.begin(), listaLut_.end(), nombre) == listaLut_.end()) listaLut_.push_back(nombre);
     hecho_.clear();
     hechoMini_.clear();

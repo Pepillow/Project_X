@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <fcntl.h>
 #include <csignal>
 #include <spawn.h>
 #include <vector>
@@ -121,11 +122,22 @@ namespace plat {
 void StartGuardian() { LaunchGuardian(getpid()); }
 
 // ~/Library/Application Support/Project X (la carpeta estándar de ajustes de cada usuario en macOS)
+static std::string gAjustes;
+void SetConfigDir(const std::string& dir) { gAjustes = dir; }
 std::string ConfigPath(const char* file) {
-    NSArray* dirs = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES);
-    std::string dir = dirs.count ? std::string([dirs[0] UTF8String]) + "/Project X/" : std::string(getenv("HOME") ?: ".") + "/.projectx/";
-    mkdir(dir.c_str(), 0755);
-    return dir + file;
+    if (gAjustes.empty()) {
+        NSArray* dirs = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES);
+        gAjustes = dirs.count ? std::string([dirs[0] UTF8String]) + "/Project X/" : std::string(getenv("HOME") ?: ".") + "/.projectx/";
+        mkdir(gAjustes.c_str(), 0755);
+    }
+    return gAjustes + file;
+}
+bool AlDisco(FILE* f) { return fflush(f) == 0 && (fcntl(fileno(f), F_FULLFSYNC) == 0 || fsync(fileno(f)) == 0); }
+bool Sustituye(const std::string& nuevo, const std::string& ruta, const std::string& anterior) {
+    const std::string t = anterior + ".nuevo";
+    unlink(t.c_str());
+    if (link(ruta.c_str(), t.c_str()) == 0) rename(t.c_str(), anterior.c_str());
+    return rename(nuevo.c_str(), ruta.c_str()) == 0;
 }
 
 void MakeDir(const std::string& path) { mkdir(path.c_str(), 0755); }
@@ -411,6 +423,46 @@ void ExtWindowSize(int i, int& w, int& h) {
     glfwGetFramebufferSize(gExt[i].win, &w, &h);
 }
 
+namespace {
+bool EnPantalla(const Sitio& s) {
+    if (s.w < 100 || s.h < 100) return false;
+    int n = 0;
+    GLFWmonitor** m = glfwGetMonitors(&n);
+    for (int i = 0; i < n; ++i) {
+        int x, y, w, h;
+        glfwGetMonitorWorkarea(m[i], &x, &y, &w, &h);
+        if (s.x < x + w && x < s.x + s.w && s.y < y + h && y < s.y + s.h) return true;
+    }
+    return false;
+}
+}  // namespace
+void ExtWindowSitio(int i, Sitio& s) {
+    if (!ExtWindowIsOpen(i) || glfwGetWindowAttrib(gExt[i].win, GLFW_ICONIFIED)) return;
+    if (gExt[i].full) { s.entera = true; return; }  // se queda con el sitio que tenía como ventana
+    glfwGetWindowPos(gExt[i].win, &s.x, &s.y);
+    glfwGetWindowSize(gExt[i].win, &s.w, &s.h);
+    s.entera = false;
+}
+void ExtWindowPon(int i, const Sitio& s) {
+    if (!ExtWindowIsOpen(i) || !EnPantalla(s)) return;
+    glfwSetWindowPos(gExt[i].win, s.x, s.y);
+    glfwSetWindowSize(gExt[i].win, s.w, s.h);
+    ExtFullscreen(gExt[i], s.entera);
+}
+void MainWindowSitio(Sitio& s) {
+    if (!gWin || glfwGetWindowAttrib(gWin, GLFW_ICONIFIED)) return;
+    s.entera = glfwGetWindowAttrib(gWin, GLFW_MAXIMIZED) != 0;
+    if (s.entera && s.w) return;
+    glfwGetWindowPos(gWin, &s.x, &s.y);
+    glfwGetWindowSize(gWin, &s.w, &s.h);
+}
+void MainWindowPon(const Sitio& s) {
+    if (!gWin || !EnPantalla(s)) return;
+    glfwRestoreWindow(gWin);
+    glfwSetWindowPos(gWin, s.x, s.y);
+    glfwSetWindowSize(gWin, s.w, s.h);
+    if (s.entera) glfwMaximizeWindow(gWin);
+}
 bool ExtWindowFullscreen(int i) { return i >= 0 && i < kExtWindows && gExt[i].full; }
 void ExtWindowSetFullscreen(int i, bool on) {
     if (i >= 0 && i < kExtWindows) ExtFullscreen(gExt[i], on);

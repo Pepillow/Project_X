@@ -12,6 +12,7 @@
 
 #include "ColorGpu.h"
 #include "Exportar.h"
+#include "Guardado.h"
 #include "Interfaz.h"
 #include "Layouts.h"
 #include "Motor.h"
@@ -179,6 +180,61 @@ void PruebaDatos(Prueba& p) {
     p.Di(Numero(-0.0000001) == "0.000000" && Numero(-0.05) == "-0.050000", "los números no salen como -0");
 }
 
+void PruebaGuardado(Prueba& p) {
+    fprintf(p.f, "\n== Autoguardado\n");
+    Proyecto a = ProyectoDePrueba();
+    a.nombre = "Tabulador\t, barra \\n, salto\nfin\n y «ñ»";
+    a.claqueta["com"] = "\\\t\r\n";
+    a.luts["Uno"] = "Uno.cube";
+    Clip& c = a.clips[0];
+    c.d["com"] = "línea 1\nlínea 2\t\\";
+    c.archivo = "C:\\Vídeos\\nuevo.mov";
+    c.in = 1.0 / 3; c.out = 2.0 / 3;
+    AnadeSalida(c.look);
+    c.look.nodos[AnadeNodo(c.look, Nodo::Curvas)].c["r"] = {.1, -1.0 / 7, 0};
+    c.look.nodos[1].g.gain[0] = 1.0 / 7;
+    const std::string t = TextoProyecto(a);
+    Proyecto b;
+    p.Di(LeeProyecto(t, b) && TextoProyecto(b) == t, "un proyecto guardado y vuelto a abrir es el mismo, " + std::to_string(t.size() / 1024) + " kB");
+    p.Di(b.nombre == a.nombre && b.clips[0].D("com") == c.D("com") && b.clips[0].archivo == c.archivo && b.clips[0].in == c.in && IgualLook(b.clips[0].look, c.look) && b.clips[0].look.nodos[1].g.gain[0] == 1.0 / 7, "también con tabuladores, saltos de línea, rutas y todos los decimales");
+    int cuela = 0;
+    for (size_t k = 0; k < t.size(); k += 211) cuela += LeeProyecto(t.substr(0, k), b);
+    p.Di(cuela == 0, "un archivo a medias no se da nunca por bueno");
+    const std::string f = plat::ConfigPath("prueba.txt");
+    p.Di(EscribeSeguro(f, "uno") && EscribeSeguro(f, "dos") && LeeArchivo(f) == "dos" && LeeArchivo(f + ".anterior") == "uno", "se escribe de una vez y queda el anterior");
+    const Clip q = a.clips[3];
+    for (int k = 0; k < 2000; ++k) { a.clips.push_back(q); a.clips.back().id = "A" + std::to_string(100000 + k); }
+    const auto t0 = std::chrono::steady_clock::now();
+    const size_t n = TextoProyecto(a).size();
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    p.Di(ms < 200, "con 2.000 clips, mirar si hay cambios cuesta " + N(ms) + " ms por segundo (" + std::to_string(n / 1024) + " kB)");
+}
+
+// ---- cierre a la fuerza: '--prueba-cierre carpeta' cambia cosas sin parar hasta que la matan, y '--revisa carpeta' mira qué se ha recuperado
+void Trajina(Motor& m, int n) {
+    m.cams[0].look.nodos[1].g.gain[0] = 1 + n * 1e-4;  // el directo, también durante el playback
+    m.cams[0].enviado = m.cams[0].look;
+    Look l;
+    if (n == 2) { m.cams[1].privado = true; l = m.cams[1].look; l.nodos[1].g.exp = -.5; m.PonLook(m.cams[1], l); }
+    if (n == 4) m.Graba(true);
+    if (n == 8) { m.pr.cortoSeg = 0; m.Graba(false); m.pr.clips[1].d["com"] = "comentario"; m.pr.clips[1].d["val"] = "4"; }
+    if (n == 10) { m.Reproduce("A012C007"); l = m.LookDe(m.cams[0]); l.nodos[1].g.sat = .5; m.PonLook(m.cams[0], l); }
+    if (n == 13) m.Graba(true);
+}
+int Revisa(Prueba& p, Motor& m, const std::string& dir) {
+    const int visto = atoi(LeeArchivo(dir + "/visto.txt").c_str()), n = (int)std::lround((m.cams[0].look.nodos[1].g.gain[0] - 1) * 1e4);
+    fprintf(p.f, "      %s\n", m.aviso.c_str());
+    p.Di(m.aviso.find("dañado") == std::string::npos && Entero(LeeArchivo(dir + "/machaca.txt"), "machaca"), "ningún archivo a medias");
+    p.Di(n >= visto - 2 || visto < 3, "iba por el cambio " + std::to_string(visto) + " y vuelve en el " + std::to_string(n));
+    if (visto > 5) p.Di(m.cams[1].privado && m.cams[1].look.nodos[1].g.exp == -.5 && m.cams[1].enviado.nodos[1].g.exp == 0, "la cámara B sigue en privado, con su prueba y con lo enviado");
+    if (visto > 13) p.Di(m.perdido.count("A012C007") && m.perdido["A012C007"].nodos[1].g.sat == .5, "el look del playback sin guardar se puede recuperar");
+    if (visto > 18) {
+        p.Di(m.pr.clips.size() == 16 && m.aviso.find("se estaba grabando") != std::string::npos, "lo que se estaba grabando está en la biblioteca: " + std::to_string(m.pr.clips.size()) + " clips");
+        p.Di(m.pr.clips[3].D("com") == "comentario" && m.pr.clips[3].D("val") == "4", "el clip grabado antes conserva comentario y estrellas");
+    }
+    return p.mal;
+}
+
 // Una pantalla de la autoprueba: cómo se pone y, si acaso, un clic (en puntos del boceto; botón -1 = solo pasar por encima)
 struct Escena {
     const char* nombre;
@@ -201,22 +257,34 @@ int Y210(const std::vector<uint8_t>& d, int fila, int x, int y) {
 }  // namespace
 
 int ProjectXMain(int argc, char** argv) {
-    std::string prueba, video, video2, logo, solo;
+    std::string prueba, video, video2, logo, solo, cierre, revisa;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--selftest" && i + 1 < argc) prueba = argv[++i];
         else if (a == "--video" && i + 1 < argc) video = argv[++i];
         else if (a == "--video2" && i + 1 < argc) video2 = argv[++i];
         else if (a == "--solo" && i + 1 < argc) solo = "," + std::string(argv[++i]) + ",";  // solo esas pantallas, para probar rápido
+        else if (a == "--ajustes" && i + 1 < argc) plat::SetConfigDir(std::string(argv[++i]) + "/");
+        else if (a == "--prueba-cierre" && i + 1 < argc) cierre = argv[++i];
+        else if (a == "--revisa" && i + 1 < argc) revisa = argv[++i];
         else if (a == "--logo" && i + 1 < argc) logo = argv[++i];
     }
     const bool test = !prueba.empty();
     Prueba pr;
+    if (!cierre.empty() || !revisa.empty()) {
+        const std::string d = cierre + revisa;
+        plat::SetNoDialogs(true);
+        plat::MakeDir(d);
+        plat::SetConfigDir(d + "/");
+        if (!revisa.empty()) pr.f = plat::OpenFile(d + "/revisa.txt", "w");
+    }
     if (test) {
         plat::SetNoDialogs(true);
         plat::MakeDir(prueba);
         pr.f = plat::OpenFile(prueba + "/resultado.txt", "w");
         if (!pr.f) return 2;
+        plat::MakeDir(prueba + "/ajustes");
+        plat::SetConfigDir(prueba + "/ajustes/");
     }
     auto falla = [&](const std::string& e) {
         if (pr.f) { fprintf(pr.f, "MAL   %s\n", e.c_str()); fclose(pr.f); }
@@ -230,7 +298,7 @@ int ProjectXMain(int argc, char** argv) {
     if (!paq.Carga(plat::BundledPath("color.pak"), err)) return falla(err);
     auto color = CreaColorGpu();
     if (!color->Init(paq, comp->NativeDevice(), comp->NativeQueue(), err)) return falla(err);
-    if (test && solo.empty()) { PruebaDatos(pr); PruebaColor(pr, *color, paq); }
+    if (test && solo.empty()) { PruebaDatos(pr); PruebaGuardado(pr); PruebaColor(pr, *color, paq); }
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -239,7 +307,7 @@ int ProjectXMain(int argc, char** argv) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.ConfigInputTextCursorBlink = !test;
     if (test) ImGui::GetCurrentContext()->ErrorCallback = [](ImGuiContext*, void*, const char* t) { ++erroresUi; fprintf(stderr, "interfaz: %s\n", t); };
-    if (!plat::CreateMainWindow(1600, 960, !test, *comp, err)) return falla(err);
+    if (!plat::CreateMainWindow(1600, 960, !test && !pr.f && cierre.empty(), *comp, err)) return falla(err);
     ui::S = plat::WindowDpi();
     const plat::Fonts fu = plat::SystemFonts();
     ui::normal = fu.regular.empty() ? nullptr : io.Fonts->AddFontFromFileTTF(fu.regular.c_str(), 13);
@@ -251,14 +319,33 @@ int ProjectXMain(int argc, char** argv) {
     Motor motor;
     motor.prueba = test;
     if (!motor.Init(*comp, *color, err)) return falla(err);
-    if (!test) {
-        AjaLog("arranque");
-        plat::StartGuardian();
-        motor.CargaFicha();
-        motor.CargaMontaje();
-        motor.BuscaTarjetas();
-    }
     Interfaz ventana(motor);
+    Guardado guardado(motor, ventana);
+    if (!test) {
+        motor.guarda = true;
+        guardado.Carga();
+        if (!revisa.empty()) {
+            const int n = Revisa(pr, motor, revisa);
+            for (int i = 0; i < 6; ++i) { motor.Cuadro(); motor.FinCuadro(); }
+            int con = 0;
+            for (const auto& c : motor.pr.clips) con += motor.Miniatura(c) != nullptr;
+            pr.Di(con >= 12, std::to_string(con) + " de " + std::to_string(motor.pr.clips.size()) + " miniaturas");
+            fclose(pr.f);
+            return n || pr.mal ? 1 : 0;
+        }
+        if (cierre.empty()) {
+            AjaLog("arranque");
+            plat::StartGuardian();
+            motor.BuscaTarjetas();
+        }
+    }
+    if (!cierre.empty()) {
+        guardado.cada = 0;
+        std::thread([] {  // y a la vez, otro archivo escrito sin descanso
+            const std::string r = plat::ConfigPath("machaca.txt");
+            for (int k = 0;; ++k) { Filas f("machaca"); for (int i = 0; i < 6000; ++i) f.F({"vuelta", std::to_string(k), "relleno para que tarde en escribirse"}); EscribeSeguro(r, f.Fin()); }
+        }).detach();
+    }
     for (int i = 0; i < 2 && i < (int)motor.cams.size(); ++i) {
         const std::string& v = i ? video2 : video;
         if (!v.empty() && !motor.PonEntrada(motor.cams[i], v, false)) motor.error = motor.cams[i].vivo.error;
@@ -332,9 +419,7 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(m.TextoMontaje() == t && m.cams.size() == 3 && m.salidas.size() == 2, "cámaras y salidas se guardan y se recuperan");
              std::string e;
              AppConfig c;
-             const std::string f = prueba + "/layouts.ini";
-             SaveConfig(f, m.cfg);
-             pr.Di(LoadConfig(f, c, e) && c.layouts.size() == m.cfg.layouts.size() && c.layouts.back().name == "C reducida" && c.layouts.back().layers[0].vista == 2, "y los layouts, con lo que enseña cada capa");
+             pr.Di(LoadConfigTexto(TextoConfig(m.cfg), c, e) && c.layouts.size() == m.cfg.layouts.size() && c.layouts.back().name == "C reducida" && c.layouts.back().layers[0].vista == 2, "y los layouts, con lo que enseña cada capa");
              m.QuitaSalida(1);
              m.QuitaCamara('C');
              m.salidas[0].toma.clear();
@@ -397,6 +482,14 @@ int ProjectXMain(int argc, char** argv) {
             }
             if (++cuadro >= 14 && std::chrono::duration<double>(std::chrono::steady_clock::now() - tEsc).count() >= es.segundos) { foto = prueba + "/" + es.nombre + ".ppm"; cuadro = 0; }
         }
+        if (!cierre.empty()) {
+            Trajina(motor, (int)++cuadros);
+            guardado.Cuadro();
+            if (FILE* f = plat::OpenFile(cierre + "/visto.txt", "wb")) { fprintf(f, "%ld", cuadros - 1); fclose(f); }  // hasta el anterior tiene que estar
+        } else if (!test) {
+            plat::MainWindowSitio(ventana.sitio);
+            guardado.Cuadro();
+        }
         motor.Cuadro();
         motor.Ventanas();
         plat::BeginFrame(motor.gpu);
@@ -407,7 +500,7 @@ int ProjectXMain(int argc, char** argv) {
         plat::EndFrame(motor.gpu, foto);
         motor.FinCuadro();
         if (!foto.empty() && esc[escena].mira) esc[escena].mira(ventana, motor);
-        ++cuadros;
+        if (cierre.empty()) ++cuadros;
     }
     int cod = 0;
     if (test) {
@@ -429,8 +522,7 @@ int ProjectXMain(int argc, char** argv) {
         fclose(pr.f);
         cod = pr.mal ? 1 : 0;
     }
-    if (!test) motor.GuardaMontaje();
-    if (!test) motor.GuardaFicha();
+    guardado.Cierra();
     motor.Cierra();
     plat::DestroyMainWindow();
     ImGui::DestroyContext();

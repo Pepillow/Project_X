@@ -47,6 +47,24 @@ jobs:
               b = io.BytesIO(); Image.open('autoprueba/' + n + '.png').resize((1200, 656)).save(b, 'JPEG', quality=70)
               print('BEGIN_IMG ' + n); print(base64.encodebytes(b.getvalue()).decode()); print('END_IMG')"
           if ($p.ExitCode -ne 0) { Write-Host "La autoprueba ha fallado (código $($p.ExitCode))"; exit 1 }
+      - name: Autoguardado (matar el programa a mitad y volver a abrirlo)
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          New-Item -ItemType Directory -Force cierre | Out-Null
+          $mal = 0; $n = 0
+          foreach ($t in 5, 9, 14, 20, 28) {
+            $n++; $d = "$PWD\cierre\$n"
+            $p = Start-Process build/Release/ProjectX.exe -ArgumentList '--prueba-cierre',$d -PassThru
+            Start-Sleep -Seconds $t
+            Stop-Process -Id $p.Id -Force; $p.WaitForExit()
+            $q = Start-Process build/Release/ProjectX.exe -ArgumentList '--revisa',$d -PassThru -Wait
+            Write-Host "== matado a los $t s"
+            if (Test-Path "$d/revisa.txt") { Get-Content "$d/revisa.txt" -Encoding utf8 } else { Write-Host 'sin resultado' }
+            if ($q.ExitCode -ne 0) { $mal = 1 }
+          }
+          exit $mal
       - uses: actions/upload-artifact@v4
         if: always()
         with:

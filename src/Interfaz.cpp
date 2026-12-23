@@ -283,6 +283,46 @@ std::vector<std::string> Interfaz::ALos(const std::string& c) const {
     return std::find(sel.begin(), sel.end(), c) != sel.end() ? sel : std::vector<std::string>{c};
 }
 
+// Cómo está la pantalla, para volver a abrirla igual
+void Interfaz::PonSesion(Filas& f) const {
+    auto lista = [&](const char* k, const std::vector<std::string>& v) { Fila q = {k}; q.insert(q.end(), v.begin(), v.end()); f.F(q); };
+    auto n = [](int v) { return std::to_string(v); };
+    f.F({"ventana", n(sitio.x), n(sitio.y), n(sitio.w), n(sitio.h), sitio.entera ? "1" : "0"});
+    f.F({"pantalla", n(izq), std::string(1, cam), n(nodo), rama, n(layout), n(capa), n(colDer), escAbierto ? "1" : "0", iman ? "1" : "0", Num(reparto)});
+    f.F({"tabla", foco, vista, ordenCol, ordenAsc ? "1" : "0", busca, ancla});
+    lista("orden", orden);
+    lista("sel", sel);
+    lista("abiertos", {abiertos.begin(), abiertos.end()});
+    for (const auto& a : anchos) f.F({"ancho", a.first, Num(std::round(a.second))});
+    f.F({"exportar", op.cdl ? "1" : "0", op.amf ? "1" : "0", op.edl ? "1" : "0", op.csv ? "1" : "0", op.carpeta, n(op.cdlTipo), n(op.edlTipo), op.sep});
+    for (const auto& p : op.piezas) f.F({"pieza", p.first, p.second});
+}
+void Interfaz::LeeSesion(const std::vector<Fila>& f) {
+    bool pieza = false;
+    auto si = [](const Fila& q, size_t i) { return ATexto(q, i) == "1"; };
+    auto resto = [](const Fila& q) { return std::vector<std::string>(q.begin() + 1, q.end()); };
+    for (const Fila& q : f) {
+        const std::string& k = q[0];
+        if (k == "ventana" && q.size() > 5) { sitio = {(int)ANum(q, 1), (int)ANum(q, 2), (int)ANum(q, 3), (int)ANum(q, 4), si(q, 5)}; plat::MainWindowPon(sitio); }
+        else if (k == "pantalla" && q.size() > 10) {
+            izq = (int)ANum(q, 1) == 1;
+            if (q[2].size() == 1 && m.Busca(q[2][0])) cam = q[2][0];
+            nodo = (int)ANum(q, 3); rama = q[4];
+            layout = std::clamp((int)ANum(q, 5), 0, std::max(0, (int)m.cfg.layouts.size() - 1));
+            capa = (int)ANum(q, 6); colDer = (int)ANum(q, 7) == 1; escAbierto = si(q, 8); iman = si(q, 9);
+            reparto = std::clamp((float)ANum(q, 10, .44), .16f, .8f);
+        } else if (k == "tabla" && q.size() > 6) {
+            foco = q[1]; ordenCol = BuscaCampo(q[3]) ? q[3] : ""; ordenAsc = si(q, 4); busca = q[5]; ancla = q[6];
+            if (m.pr.vistas.count(q[2])) vista = q[2];
+        } else if (k == "orden") { orden.clear(); for (const auto& c : resto(q)) if (BuscaCampo(c)) orden.push_back(c); }
+        else if (k == "sel") { sel.clear(); for (const auto& c : resto(q)) if (m.pr.Busca(c)) sel.push_back(c); }
+        else if (k == "abiertos") { const auto v = resto(q); abiertos = {v.begin(), v.end()}; }
+        else if (k == "ancho" && q.size() > 2) anchos[q[1]] = (float)std::clamp(ANum(q, 2, 80), 20.0, 900.0);
+        else if (k == "exportar" && q.size() > 5) { op.cdl = si(q, 1); op.amf = si(q, 2); op.edl = si(q, 3); op.csv = si(q, 4); op.carpeta = q[5]; op.cdlTipo = std::clamp((int)ANum(q, 6), 0, 2); op.edlTipo = std::clamp((int)ANum(q, 7), 0, 1); op.sep = ATexto(q, 8, "_"); }
+        else if (k == "pieza" && q.size() > 2) { if (!pieza) op.piezas.clear(); pieza = true; op.piezas.push_back({q[1], q[2]}); }
+    }
+}
+
 void Interfaz::Biblioteca() {
     if (!m.perdido.empty()) {
         std::string n;
@@ -1508,7 +1548,7 @@ void Interfaz::Ficha() {
 }
 
 void Interfaz::PantallaProyectos() {
-    if (Cabecera("Proyectos", "", "Abrir proyecto", true)) { pantalla = Principal; m.GuardaFicha(); }
+    if (Cabecera("Proyectos", "", "Abrir proyecto", true)) pantalla = Principal;
     const ImVec2 o = ImGui::GetCursorScreenPos();
     const float alto = ImGui::GetContentRegionAvail().y;
     ImGui::GetWindowDrawList()->AddRectFilled(o, o + ImVec2(P(270), alto), C(kPanel));
@@ -1544,7 +1584,21 @@ void Interfaz::PantallaProyectos() {
     ImGui::PopStyleVar();
     Txt(pr[proyecto].first, kTexto, 18, true);
     Hueco(1, 2);
-    Aviso("En esta versión se guardan la ficha del rodaje, las cámaras, los layouts y las salidas. Los clips son inventados y vuelven a su sitio al cerrar el programa.", kAmbar, 0x33301f);
+    {
+        Tarjeta t("solo", kCaja, 8);
+        TxtFila("Todo se guarda solo. Al abrir el programa sigue como lo dejaste. Los clips de partida son inventados.", kGris, 12, false, 26);
+        Derecha(ImGui::CalcTextSize("Volver a los datos de prueba").x + P(24));
+        Bot q;
+        q.h = 26;
+        q.pt = 12;
+        q.tip = "Solo en esta versión de prueba: clips, looks y grupos, como la primera vez. Lo de ahora se queda en la carpeta Copias";
+        if (Boton("Volver a los datos de prueba", q)) ImGui::OpenPopup("deprueba");
+        if (ImGui::BeginPopup("deprueba")) {
+            Txt("Los clips y looks que tienes se quitan del programa.", kTexto, 12);
+            if (Boton("Quitarlos")) { m.DatosDePrueba(); sel.clear(); foco = "g1\x1f" "3\x1f" "42"; nodo = -1; ImGui::CloseCurrentPopup(); }
+            ImGui::EndPopup();
+        }
+    }
     if (!m.error.empty()) Aviso(m.error, 0xff9b90, 0x3a1f1c);
     Hueco(1, 4);
     if (proyecto == 0) { Ficha(); Hueco(1, 8); }
@@ -1581,7 +1635,7 @@ void Interfaz::PantallaProyectos() {
             for (const char* h : {"Llega en", "Clip", "Reconocido por", "Estado"}) { ImGui::TableNextColumn(); Txt(h, kGris, 12); }
             for (auto& x : f) {
                 if ((filtroImp == 1 && !x.ok) || (filtroImp == 2 && x.ok)) continue;
-                ImGui::TableNextRow(ImGuiTableRowFlags_Headers, P(28));  // sin esta marca no se pueden ensanchar
+                ImGui::TableNextRow(0, P(28));
                 ImGui::TableNextColumn(); Txt(x.a, kTexto, 12);
                 ImGui::TableNextColumn(); Txt(x.c, kTexto, 12);
                 ImGui::TableNextColumn(); Txt(x.p, 0xb4babf, 12);

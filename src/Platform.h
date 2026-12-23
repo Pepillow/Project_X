@@ -16,6 +16,9 @@ namespace plat {
 
 // ---- proceso y archivos
 std::string ConfigPath(const char* file);   // carpeta de ajustes del usuario (+ archivo)
+void SetConfigDir(const std::string& dir);  // otra carpeta de ajustes, para las pruebas
+bool AlDisco(FILE* f);                      // que lo escrito esté de verdad en el disco, no en memoria
+bool Sustituye(const std::string& nuevo, const std::string& ruta, const std::string& anterior);  // de una vez: nunca queda a medias
 std::string BundledPath(const char* name);  // recurso incluido con la app (junto al .exe o dentro del .app)
 void MakeDir(const std::string& path);
 FILE* OpenFile(const std::string& utf8Path, const char* mode);  // rutas UTF-8 con acentos
@@ -56,6 +59,11 @@ void DestroyMainWindow();
 // la pone a pantalla completa; Esc la devuelve a ventana. El lienzo es su tamaño en píxeles.
 // Ventanas virtuales (hasta kExtWindows): cada una con su layout, para llevarla a otro monitor.
 constexpr int kExtWindows = 4;
+struct Sitio { int x = 0, y = 0, w = 0, h = 0; bool entera = false; };  // de una ventana; w = 0: sin saber
+void MainWindowSitio(Sitio& s);                 // no cambia nada si está minimizada
+void MainWindowPon(const Sitio& s);             // si esa pantalla ya no está, no la mueve
+void ExtWindowSitio(int i, Sitio& s);
+void ExtWindowPon(int i, const Sitio& s);
 bool ExtWindowOpen(int i, const char* title);   // la crea o la muestra
 void ExtWindowClose(int i);
 bool ExtWindowIsOpen(int i);                    // false si el usuario la ha cerrado
