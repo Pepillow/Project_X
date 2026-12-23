@@ -34,6 +34,7 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 <div style="flex:1;min-height:30px;border-radius:4px;background:#2a2d30;display:flex;align-items:center;padding:0 10px">{{f.v}}</div>
 </div>
 </sc-for>
+<sc-if value="{{showEt}}" hint-placeholder-val="{{ false }}"><sc-for list="{{ets}}" as="e" hint-placeholder-count="7"><div style="display:flex;align-items:center;gap:12px"><span style="width:16px;height:16px;border-radius:50%;background:{{e.c}}"></span><input aria-label="Nombre" defaultValue="{{e.n}}" style="flex:1;height:30px;border:0;border-radius:4px;background:#2a2d30;color:#e3e3e3;padding:0 10px;font:inherit"><select aria-label="Color en DaVinci" defaultValue="{{e.d}}" style="width:170px;height:30px;border:0;border-radius:4px;background:#2a2d30;color:#e3e3e3;padding:0 8px;font:inherit"><sc-for list="{{colDv}}" as="x" hint-placeholder-count="3"><option value="{{x}}">{{x}}</option></sc-for></select></div></sc-for></sc-if>
 <sc-if value="{{showDeck}}" hint-placeholder-val="{{ false }}">
 <div style="display:grid;grid-template-columns:repeat(5, minmax(0, 1fr));gap:8px;max-width:520px">
 <sc-for list="{{deck}}" as="d" hint-placeholder-count="15"><div style="height:72px;border-radius:8px;background:{{d.bg}};display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;line-height:1.3;padding:4px;box-sizing:border-box;color:{{d.color}}">{{d.l}}</div></sc-for>
@@ -57,7 +58,8 @@ tangent: ['Mesas de color', 'Bolas y aros mueven lift, gamma y gain. El programa
 deck: ['Stream Deck', 'Cada botón hace una acción: salidas, layouts, grade, grabación.', [['Dispositivo', 'Stream Deck MK.2 · 15 botones'], ['Página', '1 · Rodaje']]],
 atajos: ['Atajos de teclado', 'Los mismos mandos que el Stream Deck, desde el teclado.', [['Privado', 'P'], ['Enviar look', 'Mayús + Intro'], ['Puesto anterior · siguiente', '↑ · ↓'], ['Layout 1 a 9 a la salida activa', '1 … 9'], ['Captura', 'S']]],
 proyecto: ['Proyecto', 'El pipeline va en cada look y los FPS en la entrada de cada cámara.', [['Nombre', '[NOMBRE DEL RODAJE]'], ['Unidad', 'Principal']]],
-grabacion: ['Grabación', 'Dónde y cómo se graban los clips de este proyecto.', [['Carpeta de clips', '/Volumes/RAID/[RODAJE]/Clips · 2,1 TB libres'], ['Códec', 'ProRes 422'], ['Timecode', 'El de la cámara'], ['Trigger', 'Graba y para todos los puestos armados'], ['Al acabar la toma', 'Subir el número de toma'], ['Cargar el clip para reproducir', 'No'], ['Con trigger, si graba durante el playback', 'Volver a directo']]],
+grabacion: ['Grabación', 'Dónde y cómo se graban los clips de este proyecto.', [['Carpeta de clips', '/Volumes/RAID/[RODAJE]/Clips · 2,1 TB libres'], ['Códec', 'ProRes 422'], ['Timecode', 'El de la cámara'], ['Trigger', 'Graba y para todos los puestos armados'], ['Al acabar la toma', 'Subir el número de toma'], ['Clip falso si dura menos de', '3 segundos (0 para no usarlo)'], ['Etiqueta del clip falso', 'Rojo · Clip falso'], ['Cargar el clip para reproducir', 'No'], ['Con trigger, si graba durante el playback', 'Volver a directo']]],
+etiquetas: ['Etiquetas', 'Qué significa cada color en este proyecto. A la derecha, el color de clip con el que llega a DaVinci, que no tiene rojo ni gris.', []],
 davinci: ['DaVinci', 'Dónde copia los AMF la opción «AMF · DaVinci workflow» de Exportar.', [['Originales de cámara', '/RAID/[RODAJE]'], ['Subcarpeta de los originales', '01_OCF'], ['Si el look tiene SDR y HDR', 'AMF de SDR']]],
 exportar: ['Exportar', 'Lo que sale marcado al abrir la ventana de Exportar.', [['CDL', '.cdl, uno por clip, con todos los nodos CDL unidos'], ['AMF', 'Uno por clip, con sus CLF'], ['Imagen de referencia', 'JPG, fotograma aleatorio'], ['LUT 3D', 'No'], ['EDL · ColorTrace', 'No (o uno por cámara y rollo)'], ['ALE', 'Uno por día'], ['CSV de metadatos', 'No (o uno para todos)'], ['Informe', 'No'], ['Nombre de los archivos', 'Clip']]]
 };
@@ -69,8 +71,9 @@ const deck = [
 ];
 return {
 appTabs: mk([['general', 'General'], ['dispositivos', 'Dispositivos'], ['tangent', 'Mesas de color'], ['deck', 'Stream Deck'], ['atajos', 'Atajos de teclado']]),
-projTabs: mk([['proyecto', 'Proyecto'], ['grabacion', 'Grabación'], ['exportar', 'Exportar'], ['davinci', 'DaVinci']]),
+projTabs: mk([['proyecto', 'Proyecto'], ['grabacion', 'Grabación'], ['etiquetas', 'Etiquetas'], ['exportar', 'Exportar'], ['davinci', 'DaVinci']]),
 title: p[0], intro: p[1], fields: p[2].map(([k, v]) => ({ k, v })),
+showEt: cur === 'etiquetas', colDv: ['Orange', 'Apricot', 'Yellow', 'Lime', 'Olive', 'Green', 'Teal', 'Navy', 'Blue', 'Purple', 'Violet', 'Pink', 'Tan', 'Beige', 'Brown', 'Chocolate'], ets: [['#e5534b', 'Clip falso', 'Chocolate'], ['#e8913a', 'Revisar', 'Orange'], ['#e6c84a', 'Referencia', 'Yellow'], ['#57b868', 'Toma buena', 'Green'], ['#5b9be6', 'Look base', 'Blue'], ['#a478e0', 'VFX', 'Purple'], ['#9aa0a6', 'Carta o prueba', 'Beige']].map(([c, n, d]) => ({ c, n, d })),
 showDeck: cur === 'deck', deck
 };
 }
