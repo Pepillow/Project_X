@@ -98,7 +98,7 @@ void Interfaz::Entradas(float w, float h) {
     auto tarjeta = [&](Camara& c) {
         const bool ref = EsRef(c.id);
         ImGui::PushID(c.id);
-        const ImVec2 p = ImGui::GetCursorScreenPos(), z(an, ai + P(ref ? 44 : 60));
+        const ImVec2 p = ImGui::GetCursorScreenPos(), z(an, ai + P(ref ? 44.f : 60.f));
         ImDrawList* d = ImGui::GetWindowDrawList();
         d->AddRectFilled(p, p + z, C(kPanel), P(6));
         ImGui::SetNextItemAllowOverlap();
@@ -814,7 +814,7 @@ void Interfaz::Capas(float w, float h) {
             if (ImGui::BeginDragDropTarget()) { if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("capa")) { de = *(const int*)pl->Data; a = l.id; } ImGui::EndDragDropTarget(); }
         }
         Tip("La primera de la lista queda delante. Arrastra para cambiar el orden");
-        const float x = p.x + P(l.parent ? 22 : 8);
+        const float x = p.x + P(l.parent ? 22.f : 8.f);
         d->AddRectFilled(ImVec2(x, p.y + P(9)), ImVec2(x + P(9), p.y + P(18)), l.hidden ? ConAlfa(ColCapa(l), 90) : ColCapa(l), P(2));
         Fuente f(12);
         const std::string n = NombreCapa(l);
@@ -882,7 +882,7 @@ void Interfaz::CapaElegida(LayoutConfig& L) {
     if (r >= 0) { TipoCapa(L, capa, r - 1); return; }
     const std::vector<std::string> vis = {"Con look", "Sin CDL", "Limpio · log"};
     r = campo("vi", l.kind == 2 ? "Qué mide" : "Imagen", vis[l.vista], vis, "Con look sigue a la vista elegida en Color. Limpio es la señal de la cámara, y permite medir en Stops");
-    if (r >= 0) l.vista = r;
+    if (r >= 0) { l.vista = r; Sincroniza(L); return; }
     if (l.kind == 2) { OpcionesScope(l); Hueco(1, 2); }
     else {
         Escalado(l);

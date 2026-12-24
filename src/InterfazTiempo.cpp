@@ -84,7 +84,7 @@ void Interfaz::LineaTiempo(float w, float h) {
     TxtFila(m.TcDe(*t, t->t), kTexto, 16, true, 28);
     ImGui::SameLine(0, P(14));
     const bool dir = !g || m.EnPlayback();
-    const float der = P(dir ? 336 : 214), ancho = an - (ImGui::GetCursorScreenPos().x - o.x) - der;
+    const float der = P(dir ? 336.f : 214.f), ancho = an - (ImGui::GetCursorScreenPos().x - o.x) - der;
     if (ancho > P(50)) {
         std::string n, s;
         for (const auto& p : t->p) n += (n.empty() ? "" : "  +  ") + p.clip;
@@ -218,10 +218,10 @@ void Interfaz::Teclas() {
 // Clic en la curva: punto nuevo. Doble clic o clic derecho en un punto: quitarlo
 bool Interfaz::EditorCurva(const std::string& id, std::vector<double>& v) {
     const bool rgb = CurvaRgb(id), vuelta = CurvaDaVuelta(id);
-    const ImVec2 p = ImGui::GetCursorScreenPos(), z(ImGui::GetContentRegionAvail().x, P(rgb ? 190 : 132));
+    const ImVec2 p = ImGui::GetCursorScreenPos(), z(ImGui::GetContentRegionAvail().x, P(rgb ? 190.f : 132.f));
     ImGui::InvisibleButton("cv", z);
     const ImVec2 mo = ImGui::GetIO().MousePos;
-    const float x0 = p.x + P(8), an = z.x - P(16), y0 = p.y + P(8), al = z.y - P(rgb ? 16 : 28);
+    const float x0 = p.x + P(8), an = z.x - P(16), y0 = p.y + P(8), al = z.y - P(rgb ? 16.f : 28.f);
     auto X = [&](double x) { return x0 + (float)x * an; };
     auto Y = [&](double y) { return rgb ? y0 + al * (float)(1 - y) : y0 + al * (float)(.5 - y / 2); };
     std::vector<double> q = v.empty() ? CurvaDePartida(id) : v;

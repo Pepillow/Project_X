@@ -365,7 +365,7 @@ void Interfaz::Biblioteca() {
         if (hay) ++i; else sel.erase(sel.begin() + i);
     }
     // fila de herramientas
-    const float x0 = ImGui::GetCursorPosX(), total = ImGui::GetContentRegionAvail().x, der_ = P(128 + 82 + 150 + 12 + (sel.size() > 1 ? 210 : 0));
+    const float x0 = ImGui::GetCursorPosX(), total = ImGui::GetContentRegionAvail().x, der_ = P(128 + 82 + 150 + 12 + (sel.size() > 1 ? 210.f : 0.f));
     const std::string ruta = m.pr.NombreRuta(foco), cuantos = Clips(lista.size());
     TxtFila("Biblioteca", kTexto, 13, true);
     ImGui::SameLine(0, P(12));
@@ -642,7 +642,7 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
                     const bool edita = campo->editable && !(c.falso && (k == "sc" || k == "sh" || k == "tk"));
                     if (edita) {
                         ImGui::SetNextItemAllowOverlap();
-                        ImGui::InvisibleButton("t", ImVec2(std::max(P(k == "com" ? 90 : 26), ImGui::CalcTextSize(v.c_str()).x), P(34)));
+                        ImGui::InvisibleButton("t", ImVec2(std::max(P(k == "com" ? 90.f : 26.f), ImGui::CalcTextSize(v.c_str()).x), P(34)));
                         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) { editando = clave; textoEd = v == "—" ? "" : v; enfocaEd = true; }
                         Tip("Doble clic para cambiarlo. Con varios clips elegidos, se aplica a todos");
                         ImGui::SetCursorScreenPos(p);
@@ -686,7 +686,7 @@ void Interfaz::PanelColor() {
         if (ImGui::InvisibleButton("cam", z)) { cam = c.id; nodo = -1; }
         ImDrawList* d = ImGui::GetWindowDrawList();
         d->AddRectFilled(p, p + z, C(on ? ref ? 0x55407a : pl ? 0x2f6b46 : kAzul : kCaja), P(6));
-        d->PushClipRect(p, p + z - ImVec2(P(cad ? 26 : 5), 0), true);
+        d->PushClipRect(p, p + z - ImVec2(P(cad ? 26.f : 5.f), 0), true);
         { Fuente f(13, true); d->AddText(p + ImVec2(P(9), P(6)), C(on ? 0xffffff : kTexto), (ref ? NombreDe(c.id) : pl ? c.play : (nc > 3 ? std::string() : std::string("Directo ")) + c.id).c_str()); }
         { Fuente f(11); d->AddText(p + ImVec2(P(9), P(24)), C(ref ? 0xdccbf5 : pl ? 0xc6ecd2 : c.privado ? kAmbar : 0xc4c9ce), (ref ? c.play : pl ? "Playback" : c.privado ? "En privado" : c.look.nombre).c_str()); }
         d->PopClipRect();
@@ -901,7 +901,7 @@ void Interfaz::PanelNodos(Look& l, bool& cambia) {
         const ImVec2 t = ImGui::CalcTextSize(nom.c_str());
         ImGui::RenderTextEllipsis(d, ImVec2(p.x + P(44), std::floor(p.y + (z.y - t.y) / 2)), ImVec2(x, p.y + z.y), x, nom.c_str(), nullptr, &t);
         if (rest) {
-            ImGui::SetCursorScreenPos(ImVec2(p.x + z.x - P(fija ? 26 : 46), p.y));
+            ImGui::SetCursorScreenPos(ImVec2(p.x + z.x - P(fija ? 26.f : 46.f), p.y));
             if (Restablece("r", n.t == Nodo::Lut ? "Quitar el LUT de este nodo" : "Restablecer este nodo", tocado, 22, 28)) {
                 NodoColor& q = l.nodos[i];
                 q.g = Mandos();

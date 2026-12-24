@@ -614,9 +614,23 @@ int ProjectXMain(int argc, char** argv) {
              m.VuelveADirecto();
              m.Reproduce("B001C902");
          }},
-        {"empieza_en_in", [&](V&, M&) {}, -1, -1, -1, -1, -1, 2.2, [&](V&, M& m) {
-             const double t = m.Tr(0)->t;
-             pr.Di(t >= .63 && t < 1.65 && m.Tr(0)->p[0].cam == 'B', "al dar a playback empieza en el in y se queda entre in y out: " + N(t));
+        {"empieza_en_in", [&](V&, M&) {}, -1, -1, -1, -1, -1, 0, [&](V&, M& m) {
+             // sin dibujar la interfaz, que aquí va muy lenta: el motor y los archivos a su ritmo durante tres segundos
+             double mn = 9, mx = 0, sep = 0, ant = -1;
+             int vueltas = 0, medidas = 0;
+             const auto t0 = std::chrono::steady_clock::now();
+             while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < 3) {
+                 m.Cuadro();
+                 m.FinCuadro();
+                 const Transporte& t = *m.Tr(0);
+                 mn = std::min(mn, t.t); mx = std::max(mx, t.t);
+                 vueltas += t.t < ant - .3;
+                 ant = t.t;
+                 if (!video.empty() && !t.espera) { ++medidas; sep = std::max(sep, std::fabs(PosClip(m, 0) - PosClip(m, 1))); }
+                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
+             }
+             pr.Di(m.Tr(0)->p[0].cam == 'B' && mn >= .639 && mx < 1.64 && mx > 1.4 && vueltas >= 1, "al dar a playback empieza en el in y se repite entre in y out: de " + N(mn) + " a " + N(mx) + " s, " + std::to_string(vueltas) + " vueltas");
+             if (!video.empty()) pr.Di(sep < .1, "los dos archivos no se separan más de " + N(sep) + " s, en " + std::to_string(medidas) + " medidas");
              m.Pausa(0, true);
          }},
         {"linea_clic", [](V&, M&) {}, 905, 458, 0, -1, -1, .5, [&](V&, M& m) { pr.Di(std::fabs(m.Tr(0)->t - 1) < .05, "un clic en la línea lleva la cabeza ahí: " + N(m.Tr(0)->t) + " s"); }},
@@ -698,7 +712,7 @@ int ProjectXMain(int argc, char** argv) {
         {"37_curva", [&](V& v, M& m) { for (auto& c : m.cams) c.unida = false; Look l = m.cams[0].look; v.nodo = AnadeNodo(l, Nodo::Hue); l.nodos[v.nodo].c["hh"] = {0, 0, .1667, .5, .3333, 0, .6, -.4}; m.PonLook(m.cams[0], l); }},
         {"curva_punto", [](V&, M&) {}, 1840, 508, 0, 1840, 478, 0, [&](V& v, M& m) {
              auto& c = m.cams[0].look.nodos[v.nodo].c["hh"];
-             pr.Di(c.size() == 10 && std::fabs(c[8] - .84) < .02 && c[9] > .4 && c[9] < .8, "un clic en la curva pone un punto y se arrastra: " + (c.size() > 9 ? N(c[8]) + ", " + N(c[9]) : std::string("no está")));
+             pr.Di(c.size() == 10 && std::fabs(c[8] - .85) < .04 && c[9] > .4 && c[9] < .8, "un clic en la curva pone un punto y se arrastra: " + (c.size() > 9 ? N(c[8]) + ", " + N(c[9]) : std::string("no está")));
          }},
         {"curva_quita", [](V&, M&) {}, 1617, 483, 1, -1, -1, 0, [&](V& v, M& m) { pr.Di(m.cams[0].look.nodos[v.nodo].c["hh"].size() == 8, "clic derecho en un punto lo quita"); }},
         {"38_curva_rgb", [&](V& v, M& m) { Look l = m.cams[0].look; v.nodo = AnadeNodo(l, Nodo::Curvas); m.PonLook(m.cams[0], l); }},

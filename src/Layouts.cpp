@@ -194,11 +194,13 @@ std::vector<LayerDraw> PintorCapas::Capas(const std::vector<LayerConfig>& layers
             r.push_back(Scope(sc, f.slot, sw, sh, pl.crop, l.rotation, dest, log ? &f.in : nullptr, hd && l.scopeHiRes));
             continue;
         }
-        if (l.kind == 1) {
-            if (l.fc.empty() || !pide(l.input, l.vista, !l.fcAfterLut, f)) continue;
+        if (l.kind == 1) {  // siempre la escala que esté usando su capa
+            const int de = LayerIndexById(layers, l.parent);
+            const LayerConfig& d = de >= 0 ? layers[de] : l;
+            if (d.fc.empty() || !pide(d.input, d.vista, !d.fcAfterLut, f)) continue;
             const bool gira = l.rotation == 90 || l.rotation == 270;
             const int lw = std::clamp((int)std::lround(gira ? l.cell[3] * oh : l.cell[2] * ow) & ~1, 16, 4096), lh = std::clamp((int)std::lround(gira ? l.cell[2] * ow : l.cell[3] * oh), 8, 2160);
-            f.slot = Leyenda(cfg, l.input, f.in, EscalaFc(cfg, l, f.in), lw, lh);
+            f.slot = Leyenda(cfg, d.input, f.in, EscalaFc(cfg, d, f.in), lw, lh);
             if (f.slot < 0) continue;
         } else if (!pide(l.input, l.vista, !l.fc.empty() && !l.fcAfterLut, f)) continue;
         c_.InputSize(f.slot, sw, sh);
