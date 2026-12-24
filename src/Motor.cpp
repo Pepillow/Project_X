@@ -317,10 +317,7 @@ void Motor::PonSesion(Filas& f) const {
     b.insert(perdido.begin(), perdido.end());
     for (const auto& x : b) { f.F({"singuardar", x.first}); ::PonLook(f, x.second); }
     for (const auto& r : refs) { const auto t = tr_.find(r.id); f.F({"ref", std::string(1, r.id), r.play, Num(t == tr_.end() ? 0 : t->second.t), std::to_string(r.vista)}); }
-    if (grabando) {  // si se corta a mitad, el clip no se pierde: se queda hasta aquí
-        bool corto;
-        for (const auto& k : HazClips(corto)) PonClip(f, "encurso", k);
-    }
+    for (const auto& k : cams) if (k.rec) { bool corto; PonClip(f, "encurso", HazClip(k, corto)); }  // si se corta a mitad, el clip no se pierde: se queda hasta aquí
 }
 std::string Motor::LeeSesion(const std::vector<Fila>& f) {
     Camara* c = nullptr;
@@ -348,7 +345,8 @@ std::string Motor::LeeSesion(const std::vector<Fila>& f) {
     if (nuevos.empty()) return "";
     const std::string hasta = nuevos[0].D("tco");
     const bool corto = pr.cortoSeg > 0 && nuevos[0].falso;
-    AnadeClips(nuevos, corto);
+    pr.clips.insert(pr.clips.begin(), nuevos.begin(), nuevos.end());
+    CierraToma(!corto);
     return dichos + ": se estaba grabando al cerrarse el programa. En la biblioteca hasta " + hasta;
 }
 
@@ -376,7 +374,7 @@ void Motor::QuitaCamara(char id) {
     if (cams.size() < 2) return;
     for (size_t i = 0; i < cams.size(); ++i)
         if (cams[i].id == id) {
-            if (grabando) Graba(false);
+            Graba(false, id);
             if (!cams[i].play.empty()) VuelveADirecto();
             cams[i].vivo.Cierra();
             cams[i].clip.Cierra();
@@ -404,25 +402,40 @@ void Motor::PonLookClip(const std::string& id, const Look& l) {
     if (Clip* k = pr.Busca(id)) { k->look = l; k->modificado = true; }
 }
 
-void Motor::Graba(bool si) {
-    if (si == grabando) return;
+void Motor::Graba(bool si, char solo) {
+    std::vector<Camara*> v;
+    for (auto& c : cams) if (c.rec != si && (!solo || c.id == solo)) v.push_back(&c);
+    if (v.empty()) return;
     if (si) {
         if (EnPlayback()) VuelveADirecto();  // si la cámara graba durante el playback, vuelve a directo
-        for (auto& c : cams) {
-            int fps;
-            c.tcIni = c.vivo.Tc(fps);
-            c.posIni = c.vivo.rep ? c.vivo.rep->Position() : 0;
+        const auto ya = std::chrono::steady_clock::now();
+        if (!grabando) {
+            t0_ = ya;
+            idGrab_ = std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+            grabIn = -1;
+            grabMarcas.clear();
+            buenos_.clear();
         }
-        t0_ = std::chrono::steady_clock::now();
-        idGrab_ = std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
-        grabIn = -1;
-        grabMarcas.clear();
+        for (Camara* c : v) {
+            int fps;
+            c->tcIni = c->vivo.Tc(fps);
+            c->posIni = c->vivo.rep ? c->vivo.rep->Position() : 0;
+            c->recEn = std::chrono::duration<double>(ya - t0_).count();
+            c->rec = true;
+        }
         grabando = guardaYa = true;
         return;
     }
-    bool corto;
-    std::vector<Clip> nuevos = HazClips(corto);
-    grabando = false;
+    std::vector<Clip> nuevos;
+    std::vector<std::string> bien, cortos;  // para el aviso
+    for (Camara* c : v) {
+        bool corto;
+        nuevos.push_back(HazClip(*c, corto));
+        (corto ? cortos : bien).push_back(nuevos.back().id);
+        if (!corto) buenos_.push_back(nuevos.back().id);
+        c->rec = false;
+    }
+    grabando = std::any_of(cams.begin(), cams.end(), [](const Camara& c) { return c.rec; });
     guardaYa = true;
     for (auto& k : nuevos) {
         const Camara* c = Busca(k.Cam());
@@ -443,77 +456,84 @@ void Motor::Graba(bool si) {
         k.miniDe = k.id + ".mini";
         archivos.push_back({plat::ConfigPath("Miniaturas/") + k.miniDe, d});
     }
-    AnadeClips(nuevos, corto);
-    aviso.clear();
-    for (size_t i = 0; i < nuevos.size(); ++i) aviso += (i ? i + 1 == nuevos.size() ? " y " : ", " : "") + nuevos[i].id;
-    aviso += (corto ? (pr.cortoEs == 0 ? ": clip corto, marcado como falso. No sube la toma" : ": clip corto, marcado como claqueta. No sube la toma") : " en la biblioteca");
-}
-void Motor::AnadeClips(const std::vector<Clip>& nuevos, bool corto) {
     pr.clips.insert(pr.clips.begin(), nuevos.begin(), nuevos.end());
-    pr.claqueta["com"].clear();  // el comentario es de ese clip
-    std::string& tk = pr.claqueta["tk"];
-    if (!corto && !tk.empty() && tk.find_first_not_of("0123456789") == std::string::npos) tk = std::to_string(atoi(tk.c_str()) + 1);  // un texto (SRS) no sube
+    auto lista = [](const std::vector<std::string>& l) { std::string t; for (size_t i = 0; i < l.size(); ++i) t += (i ? i + 1 == l.size() ? " y " : ", " : "") + l[i]; return t; };
+    aviso = bien.empty() ? "" : lista(bien) + " en la biblioteca";
+    if (!cortos.empty()) aviso += (bien.empty() ? "" : ". ") + lista(cortos) + (pr.cortoEs == 0 ? ": clip corto, marcado como falso" : ": clip corto, marcado como claqueta");
+    if (grabando) return;  // la toma se cierra cuando para la última
+    CierraToma(!buenos_.empty());
+    if (buenos_.empty()) aviso += ". No sube la toma";
+    // pasar a playback, si está puesto en Ajustes. Un clip corto no, y si mientras grababa se ha abierto otro clip, tampoco se le quita
+    if (!pr.alParar || buenos_.empty() || EnPlayback()) return;
+    const std::string* k = nullptr;
+    for (const auto& x : buenos_) if (const Clip* q = DeClip(x); q && !q->sinVideo) k = &x;
+    if (k) Reproduce(*k);  // con las demás cámaras que grababan a la vez, desde el in
+    else aviso += ". Sigue en directo: de la señal SDI todavía no se guarda la imagen";
 }
-// Los clips tal como quedarían si la grabación acabara ahora
-std::vector<Clip> Motor::HazClips(bool& corto) const {
-    const double seg = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0_).count();  // tiempo real, no timecode
+void Motor::CierraToma(bool buena) {
+    pr.claqueta["com"].clear();  // el comentario es de esa toma
+    std::string& tk = pr.claqueta["tk"];
+    if (buena && !tk.empty() && tk.find_first_not_of("0123456789") == std::string::npos) tk = std::to_string(atoi(tk.c_str()) + 1);  // un texto (SRS) no sube
+}
+// El clip de una cámara tal como quedaría si parara ahora
+Clip Motor::HazClip(const Camara& c, bool& corto) const {
+    const double seg = Grabado() - c.recEn;  // tiempo real, no timecode
     corto = pr.cortoSeg > 0 && seg < pr.cortoSeg;
-    std::vector<Clip> nuevos;
     auto clq = [&](const std::string& k) { auto i = pr.claqueta.find(k); return i == pr.claqueta.end() ? std::string() : i->second; };
-    for (const auto& c : cams) {
-        std::string rollo = std::string(1, c.id) + "001";
-        int num = 0;
-        for (const auto& k : pr.clips)
-            if (k.Cam() == c.id && k.id.size() >= 8) rollo = std::max(rollo, k.id.substr(0, 4));
-        for (const auto& k : pr.clips)
-            if (k.id.compare(0, 4, rollo) == 0) num = std::max(num, atoi(k.id.c_str() + 5));
-        Clip k;
-        char b[32];
-        snprintf(b, sizeof(b), "%sC%03d", rollo.c_str(), num + 1);
-        k.id = b;
-        int fps;
-        c.vivo.Tc(fps);
-        k.fpsTc = fps;
-        k.look = c.look;
-        k.archivo = c.vivo.sdi ? "" : c.vivo.ruta;
-        k.sinVideo = c.vivo.sdi;  // de una toma SDI aún no se graba la imagen
-        k.in = c.posIni;
-        k.out = c.posIni + seg;
-        const double largo = c.vivo.rep && !c.vivo.rep->IsStill() ? c.vivo.rep->Duration() : 0;
-        const bool vuelta = largo > 0 && k.out > largo;  // el vídeo que hace de cámara va en bucle: si ha dado la vuelta, el clip es el vídeo entero
-        if (vuelta) { k.in = 0; k.out = largo; }
-        const std::string tcIni = vuelta ? TcMas(c.tcIni, -std::lround(c.posIni * fps), fps) : c.tcIni;
-        auto en = [&](double x) { return vuelta ? std::fmod(c.posIni + x, largo) : x; };  // dónde queda en el clip algo marcado mientras se grababa
-        if (c.vivo.rep && c.vivo.rep->IsStill()) k.in = k.out = 0;
-        const double dur = c.vivo.rep && !c.vivo.rep->IsStill() ? k.out - k.in : seg;
-        k.grab = idGrab_;  // el mismo trigger: se reproducen juntos aunque los timecodes no cuadren
-        if (grabIn >= 0 && en(grabIn) < dur) k.desde = en(grabIn);
-        for (double x : grabMarcas) if (en(x) < dur) k.marcas.push_back(en(x));
-        std::sort(k.marcas.begin(), k.marcas.end());
-        k.d = {{"cam", std::string(1, c.id)}, {"reel", rollo}, {"tc", tcIni}, {"tco", TcMas(tcIni, std::max(1L, std::lround(dur * fps)), fps)},
-               {"dur", std::to_string(std::lround(dur)) + " s"}, {"ei", c.ei}, {"mod", c.modelo}};
-        k.d["curva"] = c.curva;
-        k.d["pfps"] = ConComa(fps, 0);
-        k.d["fgrab"] = Fecha();
-        if (c.w > 0) k.d["res"] = std::to_string(c.w) + " × " + std::to_string(c.h);
-        if (c.vivo.cap) {
-            const CaptureStatus s = c.vivo.cap->GetStatus();
-            k.d["codec"] = s.note;
-            if (s.fps > 1) k.d["pfps"] = std::fabs(s.fps - std::round(s.fps)) < .004 ? ConComa(s.fps, 0) : ConComa(s.fps, 2);
-        }
-        for (const auto& x : pr.claqueta) if (x.first.compare(0, 4, "filt")) k.d[x.first] = x.second;
-        k.d["filt"] = clq(std::string("filt") + c.id);  // los filtros van por cámara
-        if (corto) {
-            k.falso = pr.cortoEs == 0;
-            k.etiqueta = pr.cortoEs == 0 ? 0 : 6;
-            if (!k.falso) {  // claqueta de una serie: su regla
-                for (const char* q : {"sc", "sh"}) if (pr.reglaClaqueta.escena != 2) k.d[q] = pr.reglaClaqueta.escena ? "" : "—";
-                if (pr.reglaClaqueta.toma != 2) k.d["tk"] = pr.reglaClaqueta.toma ? "" : "—";
-            }
-        }
-        nuevos.push_back(k);
+    std::string rollo = std::string(1, c.id) + "001";
+    int num = 0;
+    for (const auto& k : pr.clips)
+        if (k.Cam() == c.id && k.id.size() >= 8) rollo = std::max(rollo, k.id.substr(0, 4));
+    for (const auto& k : pr.clips)
+        if (k.id.compare(0, 4, rollo) == 0) num = std::max(num, atoi(k.id.c_str() + 5));
+    Clip k;
+    char b[32];
+    snprintf(b, sizeof(b), "%sC%03d", rollo.c_str(), num + 1);
+    k.id = b;
+    int fps;
+    c.vivo.Tc(fps);
+    k.fpsTc = fps;
+    k.look = c.look;
+    k.archivo = c.vivo.sdi ? "" : c.vivo.ruta;
+    k.sinVideo = c.vivo.sdi;  // de una toma SDI aún no se graba la imagen
+    k.in = c.posIni;
+    k.out = c.posIni + seg;
+    const double largo = c.vivo.rep && !c.vivo.rep->IsStill() ? c.vivo.rep->Duration() : 0;
+    const bool vuelta = largo > 0 && k.out > largo;  // el vídeo que hace de cámara va en bucle: si ha dado la vuelta, el clip es el vídeo entero
+    if (vuelta) { k.in = 0; k.out = largo; }
+    const std::string tcIni = vuelta ? TcMas(c.tcIni, -std::lround(c.posIni * fps), fps) : c.tcIni;
+    auto en = [&](double x) { return vuelta ? std::fmod(c.posIni + x, largo) : x; };  // dónde queda en el clip algo marcado mientras se grababa
+    if (c.vivo.rep && c.vivo.rep->IsStill()) k.in = k.out = 0;
+    const double dur = c.vivo.rep && !c.vivo.rep->IsStill() ? k.out - k.in : seg;
+    k.grab = idGrab_;  // grabados a la vez: se reproducen juntos aunque los timecodes no cuadren
+    k.grabEn = c.recEn;
+    k.grabSeg = seg;
+    const double q = grabIn - c.recEn;  // los inicios y las marcas cuentan desde que arrancó la primera cámara
+    if (grabIn >= 0 && q >= 0 && en(q) < dur) k.desde = en(q);
+    for (double x : grabMarcas) if (x >= c.recEn && en(x - c.recEn) < dur) k.marcas.push_back(en(x - c.recEn));
+    std::sort(k.marcas.begin(), k.marcas.end());
+    k.d = {{"cam", std::string(1, c.id)}, {"reel", rollo}, {"tc", tcIni}, {"tco", TcMas(tcIni, std::max(1L, std::lround(dur * fps)), fps)},
+           {"dur", std::to_string(std::lround(dur)) + " s"}, {"ei", c.ei}, {"mod", c.modelo}};
+    k.d["curva"] = c.curva;
+    k.d["pfps"] = ConComa(fps, 0);
+    k.d["fgrab"] = Fecha();
+    if (c.w > 0) k.d["res"] = std::to_string(c.w) + " × " + std::to_string(c.h);
+    if (c.vivo.cap) {
+        const CaptureStatus s = c.vivo.cap->GetStatus();
+        k.d["codec"] = s.note;
+        if (s.fps > 1) k.d["pfps"] = std::fabs(s.fps - std::round(s.fps)) < .004 ? ConComa(s.fps, 0) : ConComa(s.fps, 2);
     }
-    return nuevos;
+    for (const auto& x : pr.claqueta) if (x.first.compare(0, 4, "filt")) k.d[x.first] = x.second;
+    k.d["filt"] = clq(std::string("filt") + c.id);  // los filtros van por cámara
+    if (corto) {
+        k.falso = pr.cortoEs == 0;
+        k.etiqueta = pr.cortoEs == 0 ? 0 : 6;
+        if (!k.falso) {  // claqueta de una serie: su regla
+            for (const char* q : {"sc", "sh"}) if (pr.reglaClaqueta.escena != 2) k.d[q] = pr.reglaClaqueta.escena ? "" : "—";
+            if (pr.reglaClaqueta.toma != 2) k.d["tk"] = pr.reglaClaqueta.toma ? "" : "—";
+        }
+    }
+    return k;
 }
 
 // ------------------------------------------------------------------ tomas de la tarjeta

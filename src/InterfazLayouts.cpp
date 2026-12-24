@@ -94,7 +94,7 @@ void Interfaz::Entradas(float w, float h) {
     if (Boton("+ Cámara", b)) if (Camara* c = m.AnadeCamara()) { cam = c->id; nodo = -1; entradaDe = c->id; }
     ImGui::EndDisabled();
     const float an = ImGui::GetContentRegionAvail().x, ai = std::floor(m.cams.size() + m.refs.size() > 2 ? an * .4f : an * 9 / 16);
-    char quita = 0, carga = 0;
+    char quita = 0, carga = 0, graba = 0;
     std::string clip, trae;  // el que se suelta, y en qué referencia; y el que está encima
     auto cae = [&](char id) {
         bool suelta = false;
@@ -127,7 +127,8 @@ void Interfaz::Entradas(float w, float h) {
             d->AddText(q + ImVec2(P(4), P(2)), C(col), t.c_str());
         };
         chapa(ref ? NombreDe(c.id) : std::string(1, c.id), false, 0xffffff, true);
-        const float tw = an - P(48);
+        const bool sola = !ref && m.cams.size() > 1;  // con una sola cámara basta el botón de arriba
+        const float tw = an - P(sola ? 80.f : 48.f);
         if (ref) {
             ImGui::SetCursorScreenPos(p + ImVec2(P(8), ai + P(6)));
             TxtCorto(c.play, tw, kTexto, 12, true);
@@ -142,10 +143,10 @@ void Interfaz::Entradas(float w, float h) {
             CaptureStatus s;
             if (c.vivo.cap) s = c.vivo.cap->GetStatus();
             const bool pl = !c.play.empty();
-            if (m.grabando) chapa("● REC", true, 0xff6b5c, false);
+            if (c.rec) chapa("● REC", true, 0xff6b5c, false);
             else if (c.tex) chapa(c.vivo.sdi ? s.modeName : c.vivo.cap ? "Archivo" : "Carta", true, 0xd5e8da, false);
-            const unsigned estado = m.grabando ? kRojo : pl ? 0x4fb872 : kAcento;  // rojo grabando, verde en playback, azul en directo
-            d->AddRect(p, p + z, C(estado, cam == c.id || m.grabando || pl ? 1.f : .5f), P(6), cam == c.id ? P(2.5f) : P(1.2f));
+            const unsigned estado = c.rec ? kRojo : pl ? 0x4fb872 : kAcento;  // rojo grabando, verde en playback, azul en directo
+            d->AddRect(p, p + z, C(estado, cam == c.id || c.rec || pl ? 1.f : .5f), P(6), cam == c.id ? P(2.5f) : P(1.2f));
             const Toma* t = c.vivo.sdi ? m.BuscaToma(c.vivo.ruta) : nullptr;
             const std::string de = c.vivo.sdi ? (t ? t->info.name : std::string("Tarjeta desconectada")) : c.vivo.ruta.empty() ? "Carta de prueba" : MediaFileName(c.vivo.ruta);
             ImGui::SetCursorScreenPos(p + ImVec2(P(8), ai + P(6)));
@@ -161,6 +162,17 @@ void Interfaz::Entradas(float w, float h) {
             q.margen = 4;
             q.tip = "Toma SDI, cámara, curva y LUT box";
             if (Boton("•••", q)) { entradaDe = c.id; cam = c.id; }
+            if (sola) {
+                const std::string tip = c.rec ? "Parar la cámara " + std::string(1, c.id) + ". Las demás siguen como estén" : "Grabar solo la cámara " + std::string(1, c.id);
+                q.tip = tip.c_str();
+                q.fondo = c.rec ? 0x3a1f1c : q.fondo;
+                q.borde = c.rec ? 0xc0392b : 0;
+                const ImVec2 r = p + ImVec2(an - P(68), ai + P(16)), o = r + ImVec2(P(14), P(14));
+                ImGui::SetCursorScreenPos(r);
+                if (Boton("##rec", q)) graba = c.id;
+                if (c.rec) d->AddRectFilled(o - ImVec2(P(4), P(4)), o + ImVec2(P(4), P(4)), C(0xff6b5c), P(1));
+                else d->AddCircleFilled(o, P(4.5f), C(0xa7adb3), 16);
+            }
         }
         ImGui::SetCursorScreenPos(p);
         ImGui::Dummy(z);
@@ -201,6 +213,7 @@ void Interfaz::Entradas(float w, float h) {
             if (m.CargaRef(q, x)) { cam = q; nodo = -1; }
         }
     }
+    if (graba) m.Graba(!m.Cam(graba).rec, graba);
     if (quita) { m.QuitaRef(quita); if (cam == quita) { cam = m.cams[0].id; nodo = -1; } }
     ImGui::EndChild();
 }
@@ -1394,8 +1407,7 @@ void Interfaz::BarraMenus(float alto) {
         ImGui::SameLine(0, 0);
         TxtFila(dia, kGris);
     }
-    // a la derecha, el trigger
-    // y al lado, grabar a mano
+    // a la derecha, grabar a mano
     float x;
     {
         Bot b;
@@ -1405,7 +1417,7 @@ void Interfaz::BarraMenus(float alto) {
         b.borde = m.grabando ? 0xc0392b : 0x3a3e42;
         b.izquierda = true;
         b.margen = 28;
-        b.tip = m.grabando ? "Para y guarda los clips en la biblioteca" : "Graba a mano, sin esperar a la cámara: un clip por cámara con el tramo que dure. De una toma SDI todavía no graba la imagen, solo los datos";
+        b.tip = m.grabando ? "Para todas las cámaras que estén grabando" : m.cams.size() > 1 ? "Graba todas las cámaras a la vez, un clip por cámara. Para grabar solo una, su botón ● en Entradas. De una toma SDI todavía no graba la imagen, solo los datos" : "De una toma SDI todavía no graba la imagen, solo los datos";
         ImGui::SetCursorScreenPos(ImVec2(o.x + z.x - P(b.w + 10), o.y + P(7)));
         if (Boton(m.grabando ? "Parar##grab" : "Grabar##grab", b)) m.Graba(!m.grabando);
         const ImVec2 q = ImGui::GetItemRectMin() + ImVec2(P(16), P(14));
@@ -1413,7 +1425,8 @@ void Interfaz::BarraMenus(float alto) {
         else d->AddCircleFilled(q, P(4.5f), C(0xa7adb3), 16);
         x = ImGui::GetItemRectMin().x;
     }
-    {
+    // y al lado el trigger, que solo puede llegar por SDI
+    if (std::any_of(m.cams.begin(), m.cams.end(), [](const Camara& c) { return c.vivo.sdi; })) {
         const char* t = m.armado ? "Trigger armado" : "Trigger desarmado";
         Bot b;
         b.r = 6;
@@ -1423,15 +1436,16 @@ void Interfaz::BarraMenus(float alto) {
         b.texto = m.armado ? kTexto : kGris;
         b.izquierda = true;
         b.margen = 28;
-        b.tip = m.armado ? "Armado: se graba cuando graba la cámara. Clic para desarmarlo. Aún no: el programa todavía no lee el REC que llega por SDI"
+        b.tip = m.armado ? "Armado: se graba cuando graba la cámara, si ella manda el REC por SDI y la tarjeta lo deja leer. Clic para desarmarlo. Aún no: el programa todavía no lo lee"
                          : "Desarmado: aunque la cámara grabe, no se crea ningún clip. Clic para armarlo";
         ImGui::SetCursorScreenPos(ImVec2(x - P(b.w + 8), o.y + P(7)));
         if (Boton((std::string(t) + "##trig").c_str(), b)) m.armado = !m.armado;
         const ImVec2 q = ImGui::GetItemRectMin() + ImVec2(P(16), P(14));
         if (m.armado) d->AddCircleFilled(q, P(4.5f), C(0xe0564f), 16);
         else d->AddCircle(q, P(4.f), C(0x7d848a), 16, P(1.5f));
+        x = ImGui::GetItemRectMin().x;
     }
-    x = ImGui::GetItemRectMin().x - P(14);
+    x -= P(14);
     if (!m.errorGuardado.empty()) {
         Fuente f(12, true);
         const char* s = "No se está guardando";

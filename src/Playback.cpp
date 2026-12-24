@@ -72,8 +72,8 @@ void Motor::Reproduce(const std::string& id, const std::map<std::string, Look>* 
         p.dur = k.Dur();
         if (p.dur <= 0 && c->clip.rep) p.dur = c->clip.rep->Duration();
         if (p.dur <= 0) p.dur = 1;
-        // Dónde empieza cada uno: por trigger, a la vez; a mano, con sus in alineados; si no, por timecode
-        p.ini = t.como == Proyecto::AMano ? -std::max(0.0, k.desde) : t.como == Proyecto::Timecode ? (double)TcAFotogramas(k.D("tc"), k.fpsTc) / k.fpsTc : 0;
+        // Dónde empieza cada uno: por trigger, como se grabaron; a mano, con sus in alineados; si no, por timecode
+        p.ini = t.como == Proyecto::AMano ? -std::max(0.0, k.desde) : t.como == Proyecto::Timecode ? (double)TcAFotogramas(k.D("tc"), k.fpsTc) / k.fpsTc : t.como == Proyecto::Trigger ? k.grabEn : 0;
         t.p.push_back(p);
     }
     if (t.p.size() < 2) t.como = Proyecto::Solo;

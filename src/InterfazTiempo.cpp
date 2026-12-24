@@ -34,7 +34,10 @@ void Interfaz::LineaTiempo(float w, float h) {
     b.fondo = kCampo2;
     if (m.grabando) {
         const double g = m.Grabado();
-        TxtFila("● Grabando", 0xff6b5c, 13, true, 28);
+        std::string quien;  // si no están todas
+        for (const auto& c : m.cams) if (c.rec) quien += (quien.empty() ? " " : ", ") + std::string(1, c.id);
+        if (std::all_of(m.cams.begin(), m.cams.end(), [](const Camara& c) { return c.rec; })) quien.clear();
+        TxtFila("● Grabando" + quien, 0xff6b5c, 13, true, 28);
         ImGui::SameLine(0, P(10));
         TxtFila(MinSeg(g), kTexto, 16, true, 28);
         ImGui::SameLine(0, P(14));

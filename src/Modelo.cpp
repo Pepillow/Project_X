@@ -448,10 +448,24 @@ std::vector<std::string> Proyecto::Juntos(const std::string& id, Enlace* como) c
     if (t->enlace == "-") return r;
     const Enlace e = !t->enlace.empty() ? AMano : !t->grab.empty() ? Trigger : Timecode;
     const long a = TcAFotogramas(t->D("tc"), t->fpsTc);
+    if (e == Trigger) {
+        // De cada cámara, el que más rato coincide: si una paró y volvió a grabar mientras otra seguía, hay varios
+        auto fin = [](const Clip& c) { return c.grabEn + std::max(c.grabSeg > 0 ? c.grabSeg : c.Dur(), .04); };
+        std::map<char, std::pair<double, std::string>> mejor;
+        for (const auto& c : clips) {
+            if (c.Cam() == t->Cam() || !c.enlace.empty() || c.grab != t->grab) continue;
+            const double s = std::min(fin(c), fin(*t)) - std::max(c.grabEn, t->grabEn);
+            auto& m = mejor[c.Cam()];
+            if (s > m.first) m = {s, c.id};
+        }
+        for (const auto& m : mejor) if (!m.second.second.empty()) r.push_back(m.second.second);
+        if (como && r.size() > 1) *como = e;
+        return r;
+    }
     std::set<char> hay = {t->Cam()};
     for (const auto& c : clips) {
         if (hay.count(c.Cam()) || (e != AMano && !c.enlace.empty())) continue;
-        const bool va = e == AMano ? c.enlace == t->enlace : e == Trigger ? c.grab == t->grab :
+        const bool va = e == AMano ? c.enlace == t->enlace :
                         c.grab.empty() && c.D("tc").compare(0, 2, t->D("tc"), 0, 2) == 0 && c.D("d") == t->D("d") && std::labs(TcAFotogramas(c.D("tc"), c.fpsTc) - a) < t->fpsTc;
         if (!va) continue;
         hay.insert(c.Cam());

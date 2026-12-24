@@ -1793,7 +1793,8 @@ void Interfaz::VentanaAjustes() {
     auto nombre = [&](const char* n, const char* tip = nullptr) { const float x = ImGui::GetCursorPosX(); TxtFila(n, kGris, 13, false, 30); Tip(tip); ImGui::SameLine(x + P(236)); };
     auto elige = [&](const char* n, int& v, const std::vector<std::string>& op_, const char* tip = nullptr) { nombre(n, tip); const int r = Desplegable(n, op_[v], op_, 0); if (r >= 0) v = r; };
     if (ajuste == "grabacion") {
-        Parrafo("Qué hace el programa cuando la cámara graba un clip muy corto. Funciona ya con la grabación simulada.", kGris, 13);
+        Parrafo("Qué hace el programa al acabar una grabación, y con los clips muy cortos. Funciona ya con la grabación simulada.", kGris, 13);
+        elige("Al dejar de grabar", m.pr.alParar, {"Seguir en directo", "Pasar a playback"}, "En playback salen desde el in los clips recién grabados, todas las cámaras a la vez. Si no paran juntas, espera a la última. Un clip corto se queda en directo. Si se vuelve a grabar, vuelve a directo");
         const std::vector<std::string> seg = {"No usarlo", "1 segundo", "2 segundos", "3 segundos", "5 segundos"}, dej = {"Poner «-»", "Dejar vacío", "Dejar como está"};
         const int val[] = {0, 1, 2, 3, 5};
         int k = 0;
@@ -1805,7 +1806,7 @@ void Interfaz::VentanaAjustes() {
         elige("Clip falso · toma", m.pr.reglaFalso.toma, dej);
         elige("Claqueta · escena y plano", m.pr.reglaClaqueta.escena, dej);
         elige("Claqueta · toma", m.pr.reglaClaqueta.toma, dej);
-        Parrafo("La carpeta y el códec de grabación llegarán con la grabación real.", kGris2);
+        Parrafo("La carpeta, el códec y la imagen de las tomas SDI llegarán con la grabación real. Hasta entonces, con SDI se sigue siempre en directo.", kGris2);
     } else if (ajuste == "etiquetas") {
         Parrafo("Qué significa cada color en este proyecto. El color que eliges aquí es el que se escribe en DaVinci.", kGris, 13);
         etiqueta = std::clamp(etiqueta, 0, (int)m.pr.etiquetas.size() - 1);

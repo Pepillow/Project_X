@@ -249,6 +249,15 @@ void PruebaEnlaces(Prueba& p) {
     Clip &a = *x.Busca("A012C004"), &b = *x.Busca("B008C002"), &c = *x.Busca("A012C003");
     a.grab = b.grab = "123";
     p.Di(x.Juntos("B008C002", &e) == std::vector<std::string>({"B008C002", "A012C004"}) && e == Proyecto::Trigger, "dos clips del mismo trigger van juntos aunque su timecode no se parezca en nada");
+    {   // B paró y volvió a grabar mientras A seguía
+        Proyecto y = ProyectoDePrueba();
+        Clip &l = *y.Busca("A012C004"), &u = *y.Busca("B008C002"), &v = *y.Busca("B008C005");
+        l.grab = u.grab = v.grab = "9";
+        l.in = u.in = v.in = 0; l.out = 60; u.out = 5; v.out = 20; v.grabEn = 30;
+        p.Di(y.Juntos("A012C004") == std::vector<std::string>({"A012C004", "B008C005"}) && y.Juntos("B008C002") == std::vector<std::string>({"B008C002", "A012C004"}), "si una cámara grabó dos clips mientras la otra seguía, va con el que más coincide");
+        l.out = 25;
+        p.Di(y.Juntos("B008C005").size() == 1, "y si no llegaron a coincidir, va solo");
+    }
     p.Di(!x.Une({"A012C004", "A012C003"}).empty() && c.enlace.empty(), "dos clips de la misma cámara no se enlazan, y lo dice");
     p.Di(x.Une({"A012C003", "B008C007"}).empty() && x.Juntos("B008C007", &e) == std::vector<std::string>({"B008C007", "A012C003"}) && e == Proyecto::AMano && x.Juntos("A012C007").size() == 1, "enlazados a mano, mandan sobre el timecode");
     x.Separa({"A012C003"});
@@ -287,13 +296,14 @@ void PruebaGuardado(Prueba& p) {
     c.in = 1.0 / 3; c.out = 2.0 / 3;
     AnadeSalida(c.look);
     c.look.nodos[AnadeNodo(c.look, Nodo::Curvas)].c["r"] = {.1, 1.0 / 7, .5, .4};
-    c.desde = 1.0 / 3; c.hasta = 7; c.marcas = {.1, 2.0 / 3}; c.grab = "17"; a.clips[1].enlace = "-"; c.propio = true;
+    c.desde = 1.0 / 3; c.hasta = 7; c.marcas = {.1, 2.0 / 3}; c.grab = "17"; c.grabEn = 1.5; c.grabSeg = 9; a.clips[1].enlace = "-"; c.propio = true;
     c.look.nodos[1].g.gain[0] = 1.0 / 7;
+    a.alParar = 1;
     const std::string t = TextoProyecto(a);
     Proyecto b;
     p.Di(LeeProyecto(t, b) && TextoProyecto(b) == t, "un proyecto guardado y vuelto a abrir es el mismo, " + std::to_string(t.size() / 1024) + " kB");
     p.Di(b.nombre == a.nombre && b.clips[0].D("com") == c.D("com") && b.clips[0].archivo == c.archivo && b.clips[0].in == c.in && IgualLook(b.clips[0].look, c.look) && b.clips[0].look.nodos[1].g.gain[0] == 1.0 / 7, "también con tabuladores, saltos de línea, rutas y todos los decimales");
-    p.Di(b.clips[0].desde == c.desde && b.clips[0].hasta == 7 && b.clips[0].marcas == c.marcas && b.clips[0].grab == "17" && b.clips[1].enlace == "-" && b.clips[0].propio && b.clips[0].look.nodos[2].c["r"] == c.look.nodos[2].c["r"], "también in, out, marcas, enlaces y curvas");
+    p.Di(b.clips[0].desde == c.desde && b.clips[0].hasta == 7 && b.clips[0].marcas == c.marcas && b.clips[0].grab == "17" && b.clips[0].grabEn == 1.5 && b.clips[0].grabSeg == 9 && b.clips[1].enlace == "-" && b.clips[0].propio && b.clips[0].look.nodos[2].c["r"] == c.look.nodos[2].c["r"], "también in, out, marcas, enlaces y curvas");
     {   // de la versión anterior: curvas con valores en sitios fijos y la vista «Cámara» de fábrica
         std::vector<Fila> f = LeeFilas("look\taces2\t1\tX\ts1\nnodo\thue\t\t\t0\ncurva\ths\t0.3\t0\t0\t0\t0\t0\ncurva\thh\t0\t0\t0\t0\t0\t0\nfin\n");
         Look l;
@@ -491,6 +501,7 @@ int ProjectXMain(int argc, char** argv) {
     double tInicio = 0, dop = 0, mio = 0;
     std::vector<std::string> arrastrados;
     size_t conClips = 0;
+    std::string toma;
     static const std::vector<Escena> esc = {
         {"01_principal", [](V&, M&) {}},
         {"02_ajustes_color", [](V& v, M& m) { Look l = m.cams[0].look; l.nodos[1].g.exp = .6; l.nodos[1].g.con = 1.15; l.nodos[1].g.temp = .3; m.PonLook(m.cams[0], l); v.sel = {"A012C007", "B008C007", "A012C006"}; v.capa = 0; v.escAbierto = true; }},
@@ -777,6 +788,8 @@ int ProjectXMain(int argc, char** argv) {
         {"25_menu_archivo", [](V&, M&) {}, 36, 21, 0},
         {"26_menu_archivo_fuera", [](V&, M&) {}, 700, 62, 0},
         // ---- el trigger y grabar a mano
+        {"sin_trigger", [](V&, M&) {}, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.armado, "sin ninguna entrada SDI no hay botón de trigger"); }},
+        {"con_sdi", [](V&, M& m) { Camara* c = m.AnadeCamara(); m.PonEntrada(*c, "sim:1", true); }, -1, -1, -1, -1, -1, .5},
         {"trigger_arma", [&](V&, M& m) { conClips = m.pr.clips.size(); }, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) {
              pr.Di(m.armado && !m.grabando, "un clic en el trigger lo arma, sin grabar");
              Filas f("sesion");
@@ -786,9 +799,57 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(m.armado, "y se recuerda al volver a abrir");
          }},
         {"47_trigger_armado", [](V&, M&) {}, 700, 62},
-        {"trigger_desarma", [](V&, M&) {}, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.armado && !m.grabando && m.pr.clips.size() == conClips, "otro clic lo desarma, y no se ha creado ningún clip"); }},
+        {"trigger_desarma", [](V&, M&) {}, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.armado && !m.grabando && m.pr.clips.size() == conClips, "otro clic lo desarma, y no se ha creado ningún clip"); m.QuitaCamara('C'); }},
         {"48_graba_a_mano", [](V&, M&) {}, 1860, 21, 0, -1, -1, 1, [&](V&, M& m) { pr.Di(m.grabando, "«Grabar» graba a mano"); }},
-        {"para_a_mano", [](V&, M&) {}, 1860, 21, 0, -1, -1, .5, [&](V&, M& m) { pr.Di(!m.grabando && m.pr.clips.size() == conClips + m.cams.size(), "y «Parar» deja un clip por cámara"); }},
+        {"para_a_mano", [](V&, M&) {}, 1860, 21, 0, -1, -1, .5, [&](V&, M& m) { pr.Di(!m.grabando && m.pr.clips.size() == conClips + m.cams.size(), "y «Parar» deja un clip por cámara"); pr.Di(!m.EnPlayback(), "y se sigue en directo si no se ha pedido otra cosa"); }},
+        // ---- al dejar de grabar, pasar a playback
+        {"49_ajuste_grabacion", [](V& v, M& m) { v.pantalla = V::Ajustes; v.ajuste = "grabacion"; m.pr.alParar = 1; }},
+        {"graba_corto", [](V& v, M& m) { v.pantalla = V::Principal; v.sel.clear(); m.pr.cortoSeg = 60; m.Graba(true); }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             m.Graba(false);
+             pr.Di(!m.EnPlayback() && m.pr.clips[0].falso, "un clip corto se queda en directo");
+             m.pr.cortoSeg = 0;
+             m.Graba(true);
+         }},
+        {"graba_largo", [](V&, M& m) { m.InicioAqui(); }, -1, -1, -1, -1, -1, 1.5},
+        {"para_y_playback", [](V&, M&) {}, 1860, 21, 0, -1, -1, 0, [&](V&, M& m) {
+             bool todas = m.cams.size() > 1;
+             for (size_t i = 0; i < m.cams.size(); ++i) todas = todas && m.cams[i].play == m.pr.clips[i].id;
+             const Transporte* t = m.Tr(0);
+             pr.Di(!m.grabando && todas && t && !t->pausa, "al dejar de grabar salen en playback los clips recién grabados, todas las cámaras: " + m.cams[0].play);
+             pr.Di(t && m.pr.clips[0].desde > 0 && t->t >= m.pr.clips[0].desde - .05, "y empiezan en el inicio marcado: " + (t ? N(t->t) : std::string("-")) + " de " + N(m.pr.clips[0].desde) + " s");
+         }},
+        {"50_playback_al_parar", [](V&, M&) {}, 700, 62, -1, -1, -1, .5, [&](V&, M& m) {
+             const std::string otro = m.pr.clips[0].id;
+             m.Graba(true);
+             pr.Di(m.grabando && !m.EnPlayback(), "si se vuelve a grabar, vuelve a directo");
+             m.Reproduce("A012C007");
+             m.Graba(false);
+             pr.Di(m.cams[0].play == "A012C007" && m.pr.clips[0].id != otro, "si se estaba viendo otro clip, no se le quita");
+             m.VuelveADirecto();
+         }},
+        // ---- cada cámara por separado
+        {"51_graba_solo_a", [&](V& v, M& m) { v.cam = 'A'; m.aviso.clear(); conClips = m.pr.clips.size(); toma = m.pr.claqueta["tk"]; }, 449, 682, 0, -1, -1, .8, [&](V&, M& m) { pr.Di(m.grabando && m.cams[0].rec && !m.cams[1].rec, "el botón de la cámara A graba solo la A"); }},
+        {"graba_tambien_b", [](V&, M& m) { m.Graba(true, 'B'); }, -1, -1, -1, -1, -1, .8, [&](V&, M& m) {
+             m.Graba(false, 'A');
+             pr.Di(m.grabando && m.cams[1].rec && m.pr.clips.size() == conClips + 1 && m.pr.clips[0].Cam() == 'A' && m.pr.claqueta["tk"] == toma && !m.EnPlayback(), "la A para y la B sigue: hay un clip más, la toma aún no sube y se sigue en directo");
+         }},
+        {"para_b", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             m.Graba(false);
+             const Transporte* t = m.Tr(0);
+             const double lleva = m.pr.clips[0].grabEn;
+             pr.Di(!m.grabando && m.pr.clips.size() == conClips + 2 && atoi(m.pr.claqueta["tk"].c_str()) == atoi(toma.c_str()) + 1, "al parar la última, la toma sube una sola vez: de " + toma + " a " + m.pr.claqueta["tk"]);
+             pr.Di(t && t->p.size() == 2 && m.cams[0].play == m.pr.clips[1].id && m.cams[1].play == m.pr.clips[0].id, "y pasan las dos a playback, aunque no arrancaran juntas");
+             double a = -1, b = -1;
+             if (t) for (const auto& q : t->p) (q.cam == 'A' ? a : b) = q.ini;
+             pr.Di(lleva > .3 && a == 0 && std::fabs(b - lleva) < 1e-6, "cada clip en su momento: la B entra " + N(b) + " s después");
+             conClips = m.pr.clips.size();
+         }},
+        {"solo_b", [](V&, M& m) { m.Graba(true, 'B'); }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             m.Graba(false, 'B');
+             pr.Di(m.pr.clips.size() == conClips + 1 && m.cams[0].play.empty() && m.cams[1].play == m.pr.clips[0].id, "si graba una sola, la otra sigue en directo");
+             m.VuelveADirecto();
+             m.pr.alParar = 0;
+         }},
     };
     const int nEsc = (int)esc.size();
     int escena = -1, cuadro = 0;
@@ -855,7 +916,7 @@ int ProjectXMain(int argc, char** argv) {
         pr.Di(repetidos.empty(), "no hay dos controles con el mismo identificador" + rep);
         pr.Di(erroresUi == 0, "la interfaz no da errores" + (erroresUi ? ": " + std::to_string(erroresUi) : std::string()));
         pr.Di(motor.hayImagen && motor.error.empty(), "la imagen pasa por la cadena de color" + (motor.error.empty() ? std::string() : ": " + motor.error));
-        pr.Di(motor.pr.clips.size() == 16, "las dos grabaciones, por el programa y a mano, han creado un clip por cámara cada una");
+        pr.Di(motor.pr.clips.size() == 25, "las grabaciones han creado un clip por cada cámara que grababa: " + std::to_string(motor.pr.clips.size()));
         pr.Di(motor.pr.clips[0].D("dir") == "Nombre Apellido" && motor.pr.clips[1].D("prod") == "Productora de prueba", "los clips nuevos heredan la ficha del rodaje");
         pr.Di(AjaRegistryTest(), "el registro de canales de AJA no toca los de otros programas");
         if (!video.empty()) {

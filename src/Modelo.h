@@ -89,6 +89,8 @@ struct Clip {
     double desde = -1, hasta = -1;           // in y out (−1: sin poner)
     std::vector<double> marcas;
     std::string grab;                        // el trigger con el que se grabó: junta los de todas las cámaras
+    double grabEn = 0;                       // cuánto después del principio de esa grabación empezó este, si las cámaras no arrancaron a la vez
+    double grabSeg = 0;                      // y cuánto duró de verdad (0: no se sabe)
     std::string enlace;                      // puesto a mano; "-" = que vaya solo
     double Dur() const;
     int mini = -1, miniW = 160;              // miniatura en la GPU (sin look) y su ancho
@@ -114,6 +116,7 @@ struct Proyecto {
     std::map<std::string, std::vector<std::string>> vistas;
     int cortoSeg = 3, cortoEs = 0;           // 0 clip falso, 1 claqueta de una serie
     ReglaCorta reglaFalso{0, 0}, reglaClaqueta{2, 2};
+    int alParar = 0;                         // al dejar de grabar: 0 seguir en directo, 1 pasar a playback
     std::map<std::string, std::string> claqueta;  // d, sc, sh, tk, loc, ie, dn... y la ficha del rodaje: lo hereda cada clip nuevo
     std::vector<std::string> equipo = {"dir", "dop", "foq", "dit"};  // puestos que se ven en la ficha, en orden
     std::map<std::string, std::string> luts; // los LUT cargados: nombre y archivo en LUT/

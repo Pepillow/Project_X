@@ -43,7 +43,7 @@ jobs:
           python -c "import glob; from PIL import Image; [Image.open(f).save(f[:-4] + '.png') for f in glob.glob('autoprueba/*.ppm')]"
           Remove-Item autoprueba/*.ppm -ErrorAction SilentlyContinue
           python -c "import base64, io; from PIL import Image
-          for n in ('01_principal', '30_dos_a_la_vez', '32_referencias', '42_recuadro', '43_arrastra_a_ref', '44_arrastra_a_capa', '46_menu_entrada', '48_graba_a_mano'):  # copias pequeñas en el registro
+          for n in ('01_principal', '30_dos_a_la_vez', '32_referencias', '44_arrastra_a_capa', '47_trigger_armado', '49_ajuste_grabacion', '50_playback_al_parar', '51_graba_solo_a'):  # copias pequeñas en el registro
               b = io.BytesIO(); Image.open('autoprueba/' + n + '.png').resize((1200, 656)).save(b, 'JPEG', quality=70)
               print('BEGIN_IMG ' + n); print(base64.encodebytes(b.getvalue()).decode()); print('END_IMG')"
           if ($p.ExitCode -ne 0) { Write-Host "La autoprueba ha fallado (código $($p.ExitCode))"; exit 1 }

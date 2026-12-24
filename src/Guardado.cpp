@@ -124,6 +124,7 @@ void PonClip(Filas& f, const char* tipo, const Clip& c) {
         for (double x : c.marcas) q.push_back(Num(x));
         f.F(q);
     }
+    if (c.grabEn > 0 || c.grabSeg > 0) f.F({"grabado", Num(c.grabEn), Num(c.grabSeg)});
     for (const auto& d : c.d) if (!d.second.empty()) f.F({"dato", d.first, d.second});
     PonLook(f, c.look);
 }
@@ -145,6 +146,7 @@ bool LeeClip(const std::vector<Fila>& f, size_t& i, Clip& c) {
         c.desde = ANum(w, 1, -1); c.hasta = ANum(w, 2, -1); c.grab = ATexto(w, 3); c.enlace = ATexto(w, 4);
         for (size_t k = 5; k < w.size(); ++k) c.marcas.push_back(ANum(w, k));
     }
+    if (i + 1 < f.size() && f[i + 1][0] == "grabado") { ++i; c.grabEn = std::max(0.0, ANum(f[i], 1)); c.grabSeg = std::max(0.0, ANum(f[i], 2)); }
     for (; i + 1 < f.size() && f[i + 1][0] == "dato"; ++i) if (f[i + 1].size() > 2) c.d[f[i + 1][1]] = f[i + 1][2];
     if (i + 1 < f.size() && f[i + 1][0] == "look") { ++i; LeeLook(f, i, c.look); }
     return !c.look.nodos.empty();
@@ -157,6 +159,7 @@ std::string TextoProyecto(const Proyecto& p) {
     e.insert(e.end(), p.equipo.begin(), p.equipo.end());
     f.F(e);
     f.F({"corto", std::to_string(p.cortoSeg), std::to_string(p.cortoEs), std::to_string(p.reglaFalso.escena), std::to_string(p.reglaFalso.toma), std::to_string(p.reglaClaqueta.escena), std::to_string(p.reglaClaqueta.toma)});
+    f.F({"alparar", std::to_string(p.alParar)});
     for (const auto& q : p.claqueta) f.F({"claqueta", q.first, q.second});
     for (const auto& q : p.etiquetas) f.F({"etiqueta", q.davinci, q.nombre});
     for (const auto& q : p.vistas) { Fila v = {"vista", q.first}; v.insert(v.end(), q.second.begin(), q.second.end()); f.F(v); }
@@ -182,7 +185,8 @@ bool LeeProyecto(const std::string& t, Proyecto& p) {
             auto regla = [&](size_t n) { return std::clamp(AInt(q, n), 0, 2); };
             r.cortoSeg = AInt(q, 1, 3); r.cortoEs = AInt(q, 2) == 1;
             r.reglaFalso = {regla(3), regla(4)}; r.reglaClaqueta = {regla(5), regla(6)};
-        } else if (k == "claqueta" && q.size() > 2) r.claqueta[a] = q[2];
+        } else if (k == "alparar") r.alParar = AInt(q, 1) == 1;
+        else if (k == "claqueta" && q.size() > 2) r.claqueta[a] = q[2];
         else if (k == "etiqueta" && q.size() > 2) r.etiquetas.push_back({ColorDaVinci(a), q[2], a});
         else if (k == "vista" && q.size() > 2) {
             std::vector<std::string> v;

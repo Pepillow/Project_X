@@ -101,14 +101,14 @@ Cada cámara que se añada necesita una grabación de su señal con metadatos pa
 Se graba la señal de la cámara sin etalonar, para poder rehacer el CDL después sobre la misma imagen.
 
 - **Formato:** ProRes con su timecode y los metadatos de la toma; la calidad (LT, 422, HQ) se elige en el proyecto. En Mac lo graba el sistema; en Windows, FFmpeg (falta confirmar que su codificador ProRes entra en la licencia de los DLL que ya usa Rotato).
-- **Arranque:** con el trigger de la cámara, si está armado, o a mano con «Grabar». Un clic en «Trigger» lo arma o lo desarma, y al volver a abrir sigue como se dejó.
+- **Arranque:** con el trigger de la cámara, si está armado, o a mano con «Grabar». El trigger necesita que la cámara mande el REC por SDI y que la tarjeta lo deje leer; por eso el botón solo sale con una entrada SDI. Un clic en «Trigger» lo arma o lo desarma, y al volver a abrir sigue como se dejó.
 - **Reproducción:** el clip entra por la misma cadena de color que la señal en directo, y puede salir por las mismas salidas.
 - **Reetalonado:** el CDL nuevo se guarda con el clip, sin tocar el de la cámara en directo, y queda como versión para comparar.
 - **Disco:** una carpeta por día de rodaje, con aviso de espacio libre.
 
 * **Ajustes:** el formato (ProRes LT, 422 o HQ) y la carpeta se eligen por proyecto, con varios discos posibles y uno marcado para grabar; las preferencias generales dan los valores por defecto.
-* **Varias cámaras:** las cámaras armadas graban y paran juntas con el trigger, o cada una con el suyo.
-* **Después de grabar:** sube solo el número de toma, y opcionalmente el clip queda cargado para reproducir.
+* **Varias cámaras:** «Grabar» arranca y para todas a la vez, y cada cámara tiene además su botón en Entradas para grabar sola. Los clips que se graban a la vez se reproducen juntos, cada uno en su momento, aunque no arrancaran a la vez. La toma sube cuando para la última.
+* **Después de grabar:** sube solo el número de toma. En Ajustes se elige si se sigue en directo o se pasa a playback con lo recién grabado, desde su in. Un clip corto se queda en directo.
 
 Rotato ya lee y reproduce archivos; lo nuevo es el grabador y guardar el CDL por clip.
 

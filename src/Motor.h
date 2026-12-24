@@ -62,6 +62,8 @@ struct Camara {
     std::string play;               // clip en playback, "" = directo
     std::string caja = "no", ip = "172.16.10.2", manda = "Programa", entra = "Legal", sale = "Legal", recibe = "SDR";
     // grabación en curso
+    bool rec = false;
+    double recEn = 0;               // cuánto después de la primera cámara
     std::string tcIni;
     double posIni = 0;
     // para la interfaz, después de Cuadro: la imagen del directo (o de la referencia) con su look; nullptr sin señal
@@ -161,8 +163,8 @@ public:
     double CuadroDe(const Transporte& t) const;      // lo que dura uno
     std::string TcDe(const Transporte& t, double en) const;
     // en directo, grabando
-    void Graba(bool si);
-    bool grabando = false;
+    void Graba(bool si, char solo = 0);              // todas las cámaras, o solo una
+    bool grabando = false;                           // alguna
     bool armado = false;             // el trigger: si está armado, la cámara arranca y para la grabación. Aún no se lee el REC por SDI
     double Grabado() const;                          // segundos que lleva
     void InicioAqui();                               // el in será el último que se marque; los de antes quedan de marcas
@@ -265,8 +267,8 @@ private:
     bool Mini(Clip& c);
     void CargaMini(Clip& c);
     void AbreClip(Camara& c, const Clip& k);
-    std::vector<Clip> HazClips(bool& corto) const;
-    void AnadeClips(const std::vector<Clip>& nuevos, bool corto);
+    Clip HazClip(const Camara& c, bool& corto) const;
+    void CierraToma(bool buena);
 
     Compositor* comp_ = nullptr;
     ColorGpu* color_ = nullptr;
@@ -274,7 +276,9 @@ private:
     std::vector<uint8_t> carta_[2];
     int cartaFila_ = 0, logoW_ = 0, logoH_ = 0;
     double tInfo_ = -10;
-    std::string idGrab_;                             // de la grabación en curso
+    // de la grabación en curso: desde que arranca la primera cámara hasta que para la última
+    std::string idGrab_;
+    std::vector<std::string> buenos_;                // clips que ya han acabado, sin los cortos
     mutable std::mutex mFoto_;
     std::shared_ptr<const Foto> foto_;
     std::atomic<bool> scopesLo_{false};
