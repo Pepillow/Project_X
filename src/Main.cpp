@@ -1290,7 +1290,7 @@ int ProjectXMain(int argc, char** argv) {
         {"deck_descarta", [](V& v, M&) { v.Haz("descarta"); v.Haz("privado"); }, -1, -1, -1, -1, -1, .3, [&](V&, M& m) { pr.Di(!m.Cam('B').privado && IgualLook(m.Cam('B').look, m.Cam('B').enviado), "«Descartar» vuelve al look enviado"); }},
         {"65_deck_playback", [](V& v, M&) { v.pagina = 0; v.pantalla = V::Principal; v.Haz("ultimo"); }, -1, -1, -1, -1, -1, 1, [&](V& v, M& m) { pr.Di(m.EnPlayback() && v.pagina == 1 && v.TeclaDe("pausa").a == "Pausa", "«Último clip» lo reproduce y el Stream Deck pasa a la página 2"); saca(VeDeck(), "deck2"); }},
         {"deck_directo", [](V& v, M&) { v.Haz("directo"); }, -1, -1, -1, -1, -1, .4, [&](V& v, M& m) { pr.Di(!m.EnPlayback() && v.pagina == 0 && !v.Haz("pausa") && !v.Haz("no existe"), "«Directo» vuelve, y con él la página 1"); }},
-        {"deck_otro", [](V&, M&) { AbreElgato(true); EnchufaDeck(0x0060); }, -1, -1, -1, -1, -1, 2.6, [&](V& v, M&) { pr.Di(!v.deck->Cual().pid && v.deck->Nota().find("Elgato") != std::string::npos, "con el programa de Elgato abierto no se toca, y se dice"); AbreElgato(false); }},
+        {"deck_otro", [](V&, M&) { AbreElgato(true); }, -1, -1, -1, -1, -1, 2.6, [&](V& v, M&) { pr.Di(!v.deck->Cual().pid && v.deck->Nota().find("Elgato") != std::string::npos, "si se abre el programa de Elgato, se le deja a él, y se dice"); EnchufaDeck(0x0060); AbreElgato(false); }},
         {"deck_primero", [](V&, M&) { }, -1, -1, -1, -1, -1, 3.2, [&](V& v, M&) {
              const DeckVisto d = VeDeck();
              pr.Di(v.deck->Cual().pid == 0x0060 && d.imagen.size() == 15 && !d.mal && d.brillo == 70 && d.imagen.begin()->second.size() == 54 + 72 * 72 * 3, "el primer modelo recibe las suyas, en su formato");

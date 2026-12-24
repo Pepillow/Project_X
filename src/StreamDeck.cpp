@@ -199,6 +199,8 @@ void StreamDeck::Hilo() {
     std::vector<Tecla> van;
     std::vector<bool> puesta, abajo;
     int luz = -1;
+    auto mirado = std::chrono::steady_clock::now();
+    const std::string ocupado = "El programa Stream Deck de Elgato está abierto. Ciérralo para usarlo aquí";
     auto antiguo = [&] { return m.como == Modelo::Primero || m.como == Modelo::Mini; };
     auto logo = [&] { uint8_t c[32] = {(uint8_t)(antiguo() ? 0x0B : 0x03), (uint8_t)(antiguo() ? 0x63 : 0x02)}; h->Caracteristica(c, antiguo() ? 17 : 32); };
     auto estado = [&](const std::string& nota) { std::lock_guard<std::mutex> l(mu_); cual_ = m; nota_ = nota; };
@@ -216,7 +218,7 @@ void StreamDeck::Hilo() {
             const HidInfo* q = nullptr;
             const auto v = usb_.lista();
             for (const auto& x : v) { for (const auto& k : Modelos()) if (k.pid == x.pid) { m = k; q = &x; break; } if (q) break; }
-            if (q && usb_.elgato && usb_.elgato()) { nota = "El programa Stream Deck de Elgato está abierto. Ciérralo para usarlo aquí"; q = nullptr; }
+            if (q && usb_.elgato && usb_.elgato()) { nota = ocupado; q = nullptr; }
             if (q) { std::string err; h = usb_.abre(q->ruta, err); if (!h) nota = std::string(m.nombre) + ": " + err; }
             else if (nota.empty() && !v.empty()) nota = "Hay un Stream Deck que Project X no conoce";
             if (!h) {
@@ -233,6 +235,10 @@ void StreamDeck::Hilo() {
             luz = -1;
             logo();
             estado("");
+        }
+        if (usb_.elgato && std::chrono::steady_clock::now() - mirado > std::chrono::seconds(2)) {  // si se abre después, se le deja a él
+            mirado = std::chrono::steady_clock::now();
+            if (usb_.elgato()) { h.reset(); m = {0, "", 0, 0, 0, Modelo::Actual}; estado(ocupado); continue; }
         }
         bool bien = true;
         if (luz != brillo) {
