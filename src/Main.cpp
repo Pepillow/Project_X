@@ -769,9 +769,10 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(!m.TamanoEntrada(2, w, h), "y la cámara sale sin señal");
          }},
         {"16_entrada", [](V& v, M&) { SenalSimulada(true); v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             m.cadaDisco = 1e9;  // y que no llegue otra medida a mitad de la prueba
+             for (int k = 0; k < 40; ++k) { m.MinutosDisco(); std::this_thread::sleep_for(std::chrono::milliseconds(50)); }
              const double min = m.MinutosDisco(), libre = m.libreDisco;
              pr.Di(libre > 0 && min > 0, "se sabe lo que queda en el disco para las tomas SDI: " + std::to_string((int)min) + " min");
-             m.cadaDisco = 1e9;
              m.libreDisco = libre / 2;
              pr.Di(std::fabs(m.MinutosDisco() - min / 2) < 1 + min * .01, "con la mitad de sitio, la mitad");
              m.libreDisco = 122e6 / 8 * 60 * 12;  // unos doce minutos de ProRes 422 en HD: sale el aviso arriba

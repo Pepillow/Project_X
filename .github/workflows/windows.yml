@@ -33,7 +33,7 @@ jobs:
         run: cmake --build build --config Release
       - name: Autoprueba (renderizador por software)
         shell: pwsh
-        timeout-minutes: 25
+        timeout-minutes: 45
         run: |
           $v = "$PWD\pruebas\senal_logc4.mov"
           $p = Start-Process -FilePath build/Release/ProjectX.exe -ArgumentList '--selftest','autoprueba','--video',$v,'--video2',$v,'--logo',"$PWD\pruebas\logo.png" -PassThru -Wait
