@@ -123,7 +123,13 @@ void StartGuardian() { LaunchGuardian(getpid()); }
 
 // ~/Library/Application Support/Project X (la carpeta estándar de ajustes de cada usuario en macOS)
 static std::string gAjustes;
-void SetConfigDir(const std::string& dir) { gAjustes = dir; }
+static bool gPropios = false;
+void SetConfigDir(const std::string& dir) { gAjustes = dir; gPropios = true; }
+std::string DocumentsPath() {
+    if (gPropios) return gAjustes + "Documentos";  // en las pruebas, dentro de su carpeta
+    NSArray* d = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+    return d.count ? std::string([d[0] UTF8String]) : ConfigPath("Documentos");
+}
 std::string ConfigPath(const char* file) {
     if (gAjustes.empty()) {
         NSArray* dirs = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES);
@@ -172,19 +178,24 @@ void OpenFolder(const std::string& path) {
     }
 }
 
-std::string ChooseFile(const char* title, const char*, const char* ext) {
+std::string ChooseFile(const char* title, const char* filterName, const char* ext) {
+    const auto v = ChooseFiles(title, filterName, ext, false);
+    return v.empty() ? "" : v[0];
+}
+std::vector<std::string> ChooseFiles(const char* title, const char*, const char* ext, bool many) {
     @autoreleasepool {
+        std::vector<std::string> r;
         NSOpenPanel* p = [NSOpenPanel openPanel];
         p.title = @(title);
         p.canChooseFiles = YES;
         p.canChooseDirectories = NO;
-        p.allowsMultipleSelection = NO;
+        p.allowsMultipleSelection = many;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
         p.allowedFileTypes = [@(ext) componentsSeparatedByString:@";"];
 #pragma clang diagnostic pop
-        if ([p runModal] != NSModalResponseOK || !p.URL) return "";
-        return p.URL.path.UTF8String;
+        if ([p runModal] == NSModalResponseOK) for (NSURL* u in p.URLs) r.push_back(u.path.UTF8String);
+        return r;
     }
 }
 

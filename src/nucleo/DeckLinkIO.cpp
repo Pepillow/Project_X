@@ -359,6 +359,20 @@ HRESULT InputDevice::VideoInputFrameArrived(IDeckLinkVideoInputFrame* frame, IDe
 
     const uint64_t fp = FrameFingerprint(acc.Bytes(), (int)rb, h);
 
+    {
+        CapturedFrame cf;
+        cf.data = acc.Bytes();
+        cf.w = w; cf.h = h; cf.rowBytes = rb; cf.fmt = fmt;
+        cf.interlaced = interlaced_;
+        cf.fps = status_.fps;
+        BMDTimeValue st = 0, sd = 0;
+        cf.index = frame->GetStreamTime(&st, &sd, 1200000) == S_OK && sd > 0 ? (int64_t)((st + sd / 2) / sd) : ++pasados_;
+        cf.rec = anc_.RecAhora();
+        cf.timecode = &tcStr;
+        cf.anc = &anc_;
+        Tap(cf);
+    }
+
     std::lock_guard<std::mutex> lk(mtx_);
     levels_.Apply(fmt, due ? &fl : nullptr, status_);
     repeats_.Add(fp, status_);

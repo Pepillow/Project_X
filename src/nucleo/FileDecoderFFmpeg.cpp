@@ -18,11 +18,7 @@ extern "C" {
 #include <libswscale/swscale.h>
 }
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <dlfcn.h>
-#endif
+#include "FFmpegLib.h"
 
 namespace {
 struct Ff {
@@ -38,32 +34,8 @@ struct Ff {
     bool ok = false;
 };
 
-#ifdef _WIN32
-// La DLL 'base' (p. ej. "avcodec") con su número de versión ("avcodec-61.dll"), en la carpeta ffmpeg junto al .exe
-// (o junto al .exe, como en versiones anteriores). Sus dependencias se buscan en su misma carpeta.
-void* LoadLib(const char* base) {
-    wchar_t exe[MAX_PATH];
-    GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    std::wstring root(exe);
-    root = root.substr(0, root.find_last_of(L"\\/") + 1);
-    for (const std::wstring& dir : {root + L"ffmpeg\\", root}) {
-        const std::wstring pat = dir + std::wstring(base, base + strlen(base)) + L"-*.dll";
-        WIN32_FIND_DATAW fd;
-        HANDLE h = FindFirstFileW(pat.c_str(), &fd);
-        if (h == INVALID_HANDLE_VALUE) continue;
-        FindClose(h);
-        if (void* lib = (void*)LoadLibraryExW((dir + fd.cFileName).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH)) return lib;
-    }
-    return nullptr;
-}
-void* Sym(void* lib, const char* n) { return lib ? (void*)GetProcAddress((HMODULE)lib, n) : nullptr; }
-#else
-void* LoadLib(const char* base) {
-    const std::string n = std::string("lib") + base + ".so";
-    return dlopen(n.c_str(), RTLD_NOW | RTLD_GLOBAL);
-}
-void* Sym(void* lib, const char* n) { return lib ? dlsym(lib, n) : nullptr; }
-#endif
+using ffmpeg::LoadLib;
+using ffmpeg::Sym;
 
 const Ff& Lib() {
     static Ff f;
@@ -119,8 +91,10 @@ public:
         pkt_ = f.av_packet_alloc();
         frame_ = f.av_frame_alloc();
         tb_ = st->time_base.den ? (double)st->time_base.num / st->time_base.den : 0;
-        const AVRational fr = st->avg_frame_rate.num ? st->avg_frame_rate : st->r_frame_rate;
-        fps_ = fr.den ? (double)fr.num / fr.den : 0;
+        // Si al archivo le falta algún cuadro, la media sale más baja que la cadencia de verdad
+        auto num = [](AVRational r) { return r.num && r.den ? (double)r.num / r.den : 0.0; };
+        const double media = num(st->avg_frame_rate), cad = num(st->r_frame_rate);
+        fps_ = media > 0 && !(cad > media && cad < media * 1.1) ? media : cad;
         start_ = st->start_time != AV_NOPTS_VALUE ? st->start_time * tb_ : 0;
         dur_ = fmt_->duration > 0 ? fmt_->duration / (double)AV_TIME_BASE : st->duration > 0 ? st->duration * tb_ : 0;
         w_ = cc_->width;

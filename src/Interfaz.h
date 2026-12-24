@@ -16,10 +16,14 @@ public:
     void Suelta(const std::vector<std::string>& archivos, float x, float y);  // arrastrados a la ventana
 
     void PonSesion(Filas& f) const;  // cómo está la pantalla, para volver a abrirla igual
-    void LeeSesion(const std::vector<Fila>& f);
+    void LeeSesion(const std::vector<Fila>& f, bool conVentana = true);
+    void OtroProyecto();             // se ha abierto otro: fuera lo que era del anterior
     plat::Sitio sitio;               // de la ventana principal
 
-    enum Pantalla { Principal, Proyectos, Ajustes, Datos } pantalla = Principal;
+    enum Pantalla { Principal, Proyectos, Ajustes, Datos, Escalas } pantalla = Principal;
+    void AbreEscalas(const std::string& escala, int camara, int capaId);  // la ventana de escalas de False Color
+    std::string escEd, escDice, escLayout;  // la que se cambia; de qué layout es la capa que la abrió
+    int escCam = 0, escCapa = -1, tramo = -1, escArr = 0;
     char datosDe = 0;                // la cámara de la ventana de datos SDI
     // Estado, público para la autoprueba
     int izq = 0;
@@ -109,9 +113,18 @@ private:
     // otras
     void VentanaProyectos();
     void Ficha();
+    void Llegadas();                 // la lista de CDL y AMF que han llegado
+    void DialogoDudas();             // lo cargado a mano que no está claro de qué clip es
+    void CargaColor(const std::vector<std::string>& entre);  // elige los archivos y los carga
+    std::string elegido, nuevoNombre;  // en Proyectos: la carpeta elegida y el nombre del que se crea
+    bool creando = false, copiaLooks = true;
+    std::vector<std::string> paraDuda;  // a qué clip va cada duda
     void VentanaAjustes();
     void VentanaDatos();             // los datos auxiliares de la señal SDI, y guardarlos en un archivo
     std::string notaDatos, marcaDatos;
+    void VentanaEscalas();           // las de False Color (InterfazEscalas.cpp)
+    void EligeEscala(const std::string& id);
+    void BarraEscala(FcScale& s, const InputConfig& in, float alto);
     void EligeArchivo(Camara& c);
     void Imagen(void* t, int w, int h, ImVec2 a, ImVec2 b, float radio = 0);
     std::vector<std::string> ALos(const std::string& clip) const;
@@ -132,6 +145,7 @@ private:
     std::string curHue = "hh", curRgb = "m";
     Grupo ed;
     bool editaGrupo = false;
-    int filtroImp = 0, proyecto = 0, etiqueta = 0;
+    int filtroImp = 0, etiqueta = 0;
+    double tDisco = -9, queda = 0;   // sitio en el disco donde se graba
     std::map<std::string, std::string> ajustes;
 };

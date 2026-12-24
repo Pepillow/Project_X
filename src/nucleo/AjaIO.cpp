@@ -567,6 +567,16 @@ private:
             if (!card.AutoCirculateTransfer(fs, xfer)) continue;
             if (withAnc_) ReadAnc();
             Publish();
+            CapturedFrame cf;
+            cf.data = (const uint8_t*)host_.GetHostPointer();
+            cf.w = w_new_; cf.h = h_new_; cf.rowBytes = rb_new_; cf.fmt = fmt_new_;
+            cf.interlaced = status_.interlaced;
+            cf.fps = status_.fps;
+            cf.index = (int64_t)(++pasados_ + acs.GetDroppedFrameCount());
+            cf.rec = withAnc_ ? anc_.RecAhora() : -1;
+            cf.timecode = &status_.timecode;  // solo lo cambia este hilo
+            if (withAnc_) cf.anc = &anc_;
+            Tap(cf);
         }
         if (running_) Unroute(card);
         card.DisableChannel(fs);
@@ -615,6 +625,7 @@ private:
     bool running_ = false, routedDL_ = false;
     NTV2Buffer host_, ancF1_, ancF2_;
     bool withAnc_ = false;
+    uint64_t pasados_ = 0;
     AncReader anc_;
     int w_new_ = 0, h_new_ = 0, rb_new_ = 0, fmt_new_ = 1;
 

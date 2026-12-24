@@ -166,3 +166,19 @@ std::string LutFileName(const std::string& path) {
     size_t k = path.find_last_of("\\/");
     return k == std::string::npos ? path : path.substr(k + 1);
 }
+
+std::string CubeText(const Lut3D& l, const std::string& title) {
+    std::string r = "TITLE \"" + title + "\"\nLUT_3D_SIZE " + std::to_string(l.size) + "\n";
+    r.reserve(r.size() + l.rgb.size() * 9);
+    char b[80];
+    for (size_t i = 0; i + 2 < l.rgb.size(); i += 3) {
+        for (int k = 0; k < 3; ++k) {  // con punto, diga lo que diga el idioma del sistema
+            const double x = l.rgb[i + k];
+            const long long n = std::llround(std::fabs(x) * 1e7);
+            snprintf(b, sizeof(b), "%s%lld.%07lld", x < 0 && n ? "-" : "", n / 10000000, n % 10000000);
+            r += b;
+            r += k < 2 ? ' ' : '\n';
+        }
+    }
+    return r;
+}

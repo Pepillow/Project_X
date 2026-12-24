@@ -66,6 +66,7 @@ private:
     LevelTracker levels_;
     RepeatTracker repeats_;
     AncReader anc_;
+    int64_t pasados_ = 0;
     BMDPixelFormat PixFmt() const { return rgb_ ? bmdFormat10BitRGB : ten_ ? bmdFormat10BitYUV : bmdFormat8BitYUV; }
 
     std::mutex mtx_;

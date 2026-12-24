@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Carpeta.h"
 #include "Motor.h"
 
 std::string NombreDe(char id) { return EsRef(id) ? std::string("Ref ") + id : std::string("Cámara ") + id; }
@@ -53,7 +54,7 @@ void Motor::AbreClip(Camara& c, const Clip& k) {
 void Motor::Reproduce(const std::string& id, const std::map<std::string, Look>* con) {
     const Clip* q = DeClip(id);
     if (!q) return;
-    if (q->sinVideo) { aviso = id + ": no se puede reproducir. De la señal SDI todavía se guardan solo los datos, no la imagen"; return; }
+    if (q->sinVideo) { aviso = id + (std::any_of(cerrando_.begin(), cerrando_.end(), [&](const Cerrando& c) { return c.clip == id; }) ? ": su vídeo se está cerrando, espera un momento" : ": no se grabó su imagen, solo los datos"); return; }
     for (auto& c : cams) { c.play.clear(); c.clip.Cierra(); }
     Transporte t;
     for (const auto& j : pr.Juntos(id, &t.como)) {
@@ -101,7 +102,7 @@ char Motor::RefLibre() const {
 bool Motor::CargaRef(char id, const std::string& clip, double en) {
     const Clip* k = DeClip(clip);
     if (!k || !EsRef(id)) return false;
-    if (k->sinVideo) { aviso = clip + ": no se puede usar de referencia. De la señal SDI todavía se guardan solo los datos, no la imagen"; return false; }
+    if (k->sinVideo) { aviso = clip + ": no se grabó su imagen, solo los datos"; return false; }
     QuitaRef(id);
     size_t i = 0;
     while (i < refs.size() && refs[i].id < id) ++i;
@@ -319,7 +320,7 @@ void Motor::PonLookUnidas(Camara& c, const Look& l) {
 
 // ------------------------------------------------------------------ quitar clips de la biblioteca
 std::string Motor::Elimina(const std::vector<std::string>& ids, bool disco) {
-    if (guarda) EscribeSeguro(plat::ConfigPath("Copias/antes_de_eliminar.txt"), TextoProyecto(pr));  // por si acaso
+    if (guarda) EscribeSeguro(carpeta::En("Copias/antes_de_eliminar.txt"), TextoProyecto(pr));  // por si acaso
     auto esta = [&](const std::string& x) { return std::find(ids.begin(), ids.end(), x) != ids.end(); };
     if (std::any_of(cams.begin(), cams.end(), [&](const Camara& c) { return esta(c.play); })) VuelveADirecto();
     std::string fuera;

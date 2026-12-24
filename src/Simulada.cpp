@@ -1,6 +1,7 @@
 #include "Simulada.h"
 
 #include <atomic>
+#include <cmath>
 #include <chrono>
 #include <cstdlib>
 #include <map>
@@ -15,6 +16,8 @@ std::atomic<bool> hayCable{true};
 std::mutex mUlt;
 std::map<std::string, SalidaSimulada> ult;
 std::map<std::string, CamaraSimulada> camaras;
+struct Paso { uint64_t ini = 0, fin = 0; std::string tc; bool rec = false; };
+std::map<std::string, Paso> pasos;
 
 // Un paquete como lo entrega el extractor de AJA
 void Gump(std::vector<uint8_t>& s, bool hanc, bool y, int linea, uint8_t did, uint8_t sdid, const std::vector<uint8_t>& d) {
@@ -68,37 +71,24 @@ public:
         for (int x = 0; x < 1920; ++x) y[x] = (uint16_t)(64 + x * 876 / 1919);
         for (int i = 0; i < 1080; ++i) PackV210Line(y.data(), c.data(), c.data(), 1920, &img_[(size_t)i * 5120]);
     }
-    bool Start(std::string&) override { t0_ = std::chrono::steady_clock::now(); return true; }
-    void Stop() override {}
+    ~Entrada() override { Para(); }
+    bool Start(std::string&) override { sigue_ = true; hilo_ = std::thread([this] { Corre(); }); return true; }
+    void Stop() override { Para(); }
     CaptureStatus GetStatus() override {
+        std::lock_guard<std::mutex> l(m_);
         CaptureStatus s;
         s.signal = hayCable;
         s.modeName = s.modeKey = "1080p25";
         s.fps = 25;
-        s.timecode = "10:00:00:00";
-        s.callbacks = N();
-        s.frames = s.callbacks;
-        CamaraSimulada c;
-        { std::lock_guard<std::mutex> l(mUlt); auto i = camaras.find(id_); if (i != camaras.end()) c = i->second; }
-        if (!hayCable) { anc_.Reset(); datos_ = s.frames; }
-        if (c.marca) {
-            for (datos_ = std::max(datos_, s.frames > 30 ? s.frames - 30 : 0); datos_ < s.frames; ++datos_) {  // los cuadros que hayan llegado desde la última vez
-                std::vector<uint8_t> b(3, 0);  // con algo de relleno delante
-                Datos(c, datos_, b);
-                b.resize(8192);
-                std::vector<AncPacket> v;
-                AncFromGump(b.data(), b.size(), v);
-                anc_.Frame(v, 25);
-            }
-            if (!anc_.Data().timecode.empty()) s.timecode = anc_.Data().timecode;
-        }
+        s.timecode = tc_;
+        s.callbacks = s.frames = n_;
         return s;
     }
     uint64_t WithLatestFrame(uint64_t visto, const FrameFn& f) override {
-        const uint64_t n = N();
-        if (!hayCable || n <= visto) return visto;
+        std::lock_guard<std::mutex> l(m_);
+        if (!hayCable || n_ <= visto) return visto;
         f(img_.data(), 1920, 1080, 5120, false, 1);
-        return n;
+        return n_;
     }
     bool TenBit() const override { return true; }
     AncReader* Anc() override { return &anc_; }
@@ -106,13 +96,56 @@ public:
     void Drop() override { if (--r_ == 0) delete this; }
 
 private:
-    std::string id_;
+    void Para() { sigue_ = false; if (hilo_.joinable()) hilo_.join(); }
+    void Corre() {
+        const auto t0 = std::chrono::steady_clock::now();
+        for (uint64_t n = 1; sigue_; ++n) {
+            std::this_thread::sleep_until(t0 + std::chrono::milliseconds(40 * n));
+            CamaraSimulada c;
+            { std::lock_guard<std::mutex> l(mUlt); auto i = camaras.find(id_); if (i != camaras.end()) c = i->second; }
+            if (!hayCable) { anc_.Reset(); continue; }
+            if (c.marca) {
+                std::vector<uint8_t> b(3, 0);  // con algo de relleno delante
+                Datos(c, n, b);
+                b.resize(8192);
+                std::vector<AncPacket> v;
+                AncFromGump(b.data(), b.size(), v);
+                anc_.Frame(v, 25);
+            }
+            std::string tc = anc_.Data().timecode;
+            if (tc.empty()) tc = "10:00:00:00";
+            {
+                std::lock_guard<std::mutex> l(mUlt);
+                Paso& p = pasos[id_];
+                if (c.rec && !p.rec) { p.ini = n; p.tc = tc; }
+                if (!c.rec && p.rec) p.fin = n;
+                p.rec = c.rec;
+            }
+            {   // arriba a la izquierda, un cuadro de gris que dice qué número de cuadro es
+                std::lock_guard<std::mutex> l(m_);
+                std::vector<uint16_t> y(66, (uint16_t)(100 + n % 100 * 8)), k(33, 512);
+                for (int i = 0; i < 64; ++i) PackV210Line(y.data(), k.data(), k.data(), 66, &img_[(size_t)i * 5120]);
+                n_ = n;
+                tc_ = tc;
+            }
+            CapturedFrame f;
+            f.data = img_.data();  // solo lo cambia este hilo
+            f.w = 1920; f.h = 1080; f.rowBytes = 5120;
+            f.index = (int64_t)n;
+            f.rec = anc_.RecAhora();
+            f.timecode = &tc;
+            f.anc = &anc_;
+            Tap(f);
+        }
+    }
+    std::string id_, tc_ = "--:--:--:--";
     AncReader anc_;
-    uint64_t datos_ = 0;
-    uint64_t N() const { return 1 + (uint64_t)(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0_).count() * 25); }
+    std::mutex m_;
+    uint64_t n_ = 0;
+    std::atomic<bool> sigue_{false};
+    std::thread hilo_;
     std::atomic<int> r_{1};
     std::vector<uint8_t> img_;
-    std::chrono::steady_clock::time_point t0_;
 };
 
 class Sale final : public IPlayout {
@@ -185,3 +218,9 @@ std::unique_ptr<IConnector> TomaSimulada(const std::string& id, const std::strin
 void SenalSimulada(bool hay) { hayCable = hay; }
 void SimulaCamara(const std::string& id, const CamaraSimulada& c) { std::lock_guard<std::mutex> l(mUlt); camaras[id] = c; }
 SalidaSimulada UltimoCuadro(const std::string& id) { std::lock_guard<std::mutex> l(mUlt); return ult[id]; }
+void RecSimulado(const std::string& id, uint64_t& ini, uint64_t& fin, std::string& tc) { std::lock_guard<std::mutex> l(mUlt); const Paso& p = pasos[id]; ini = p.ini; fin = p.fin; tc = p.tc; }
+int NumeroDeCuadro(const uint8_t* p) {
+    int s = 0;
+    for (int k = 0; k < 8; ++k) { const uint8_t* q = p + 5120 * (16 + k) + 32; s += (q[4] | q[5] << 8) & 1023; }  // la luminancia de un píxel de dentro
+    return (int)std::lround((s / 8.0 - 100) / 8);
+}

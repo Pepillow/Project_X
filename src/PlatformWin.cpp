@@ -4,6 +4,7 @@
 #include <io.h>
 #include <commdlg.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <shobjidl.h>
 #include <d3d11.h>
 #include <dxgi1_3.h>
@@ -238,7 +239,16 @@ void StartGuardian() { LaunchGuardian(GetCurrentProcessId(), false); }
 // Configuración en la carpeta estándar de Windows para los ajustes de cada usuario
 // (%APPDATA%\Project X, oculta como la Library de macOS), no junto al programa.
 static std::string gAjustes;
-void SetConfigDir(const std::string& dir) { gAjustes = dir; }
+static bool gPropios = false;
+void SetConfigDir(const std::string& dir) { gAjustes = dir; gPropios = true; }
+std::string DocumentsPath() {
+    if (!gAjustes.empty() && gPropios) return gAjustes + "Documentos";  // en las pruebas, dentro de su carpeta
+    PWSTR p = nullptr;
+    std::string r;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &p)) && p) r = Utf8(p);
+    CoTaskMemFree(p);
+    return r.empty() ? ConfigPath("Documentos") : r;
+}
 std::string ConfigPath(const char* file) {
     if (gAjustes.empty()) {
         if (const wchar_t* ad = _wgetenv(L"APPDATA")) gAjustes = Utf8(ad) + "\\Project X\\";  // en UTF-8: el nombre del usuario puede llevar acentos
@@ -292,11 +302,16 @@ void OpenFolder(const std::string& path) {
     const int n = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
     std::wstring w(n > 0 ? n : 1, L'\0');
     if (n > 0) MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, &w[0], n);
+    for (wchar_t& c : w) if (c == L'/') c = L'\\';
     CreateDirectoryW(w.c_str(), nullptr);
     ShellExecuteW(nullptr, L"open", w.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 std::string ChooseFile(const char* title, const char* filterName, const char* ext) {
+    const auto v = ChooseFiles(title, filterName, ext, false);
+    return v.empty() ? "" : v[0];
+}
+std::vector<std::string> ChooseFiles(const char* title, const char* filterName, const char* ext, bool many) {
     std::string pats;  // "mov;mp4" -> "*.mov;*.mp4"
     for (size_t a = 0; a <= strlen(ext);) {
         size_t b = std::string(ext).find(';', a);
@@ -313,17 +328,21 @@ std::string ChooseFile(const char* title, const char* filterName, const char* ex
     filter += L"*.*";
     filter.push_back(L'\0');
     const std::wstring t = Wide(title);
-    wchar_t file[1024] = L"";
+    std::vector<wchar_t> file(many ? 65536 : 1024);  // caben cientos de nombres
     OPENFILENAMEW ofn = {};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = gHwnd;
     ofn.lpstrFilter = filter.c_str();
-    ofn.lpstrFile = file;
-    ofn.nMaxFile = 1024;
+    ofn.lpstrFile = file.data();
+    ofn.nMaxFile = (DWORD)file.size();
     ofn.lpstrTitle = t.c_str();
-    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    if (!GetOpenFileNameW(&ofn)) return "";
-    return Utf8(file);
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | (many ? OFN_ALLOWMULTISELECT | OFN_EXPLORER : 0);
+    if (!GetOpenFileNameW(&ofn)) return {};
+    const std::wstring dir = file.data();
+    std::vector<std::string> r;
+    if (many) for (const wchar_t* p = file.data() + dir.size() + 1; *p; p += wcslen(p) + 1) r.push_back(Utf8((dir + (dir.back() == L'\\' ? L"" : L"\\") + p).c_str()));  // la carpeta y, detrás, los nombres
+    if (r.empty()) r.push_back(Utf8(dir.c_str()));
+    return r;
 }
 
 std::string ChooseFolder(const char* title) {

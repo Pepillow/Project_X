@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -65,9 +66,25 @@ struct CaptureStatus {
 // 3 = DPX 10 bits (RGB, big-endian, R G B XX).
 using FrameFn = std::function<void(const uint8_t* data, int w, int h, int rowBytes, bool interlaced, int fmt)>;
 
+// Cada cuadro según llega de la tarjeta, para grabarlo.
+struct CapturedFrame {
+    const uint8_t* data = nullptr;
+    int w = 0, h = 0, rowBytes = 0;
+    bool interlaced = false;
+    int fmt = 1;
+    double fps = 25;
+    int64_t index = 0;                      // el que le toca por tiempo: si se ha perdido alguno, salta
+    int rec = -1;                           // lo que dice la cámara en ese mismo cuadro: −1 nada, 0 en espera, 1 grabando
+    const std::string* timecode = nullptr;
+    const AncReader* anc = nullptr;         // y todo lo demás que cuenta
+};
+using TapFn = std::function<void(const CapturedFrame&)>;
+
 class ICapture {
 public:
     virtual ~ICapture() = default;
+    // Se llama con todos los cuadros, desde el hilo de la captura: tiene que volver enseguida. Vacía, deja de llamarse.
+    void SetTap(TapFn f) { std::lock_guard<std::mutex> l(tapMtx_); tap_ = std::move(f); }
     virtual bool Start(std::string& err) = 0;
     virtual void Stop() = 0;
     virtual CaptureStatus GetStatus() = 0;
@@ -78,6 +95,13 @@ public:
     // Recuento de referencias (el hilo de salida la usa mientras la interfaz puede cerrarla).
     virtual void Retain() = 0;
     virtual void Drop() = 0;
+
+protected:
+    void Tap(const CapturedFrame& f) { std::lock_guard<std::mutex> l(tapMtx_); if (tap_) tap_(f); }
+
+private:
+    std::mutex tapMtx_;
+    TapFn tap_;
 };
 
 class IPlayout {

@@ -14,7 +14,11 @@
 
 #include "ColorGpu.h"
 #include "Exportar.h"
+#include "Carpeta.h"
+#include "Escritor.h"
 #include "Guardado.h"
+#include "Importar.h"
+#include "nucleo/FalseColor.h"
 #include "Interfaz.h"
 #include "Layouts.h"
 #include "Motor.h"
@@ -320,6 +324,115 @@ void PruebaEnlaces(Prueba& p) {
     p.Di(!en, "si la otra no tiene ese nodo, avisa");
 }
 
+void PruebaLlegan(Prueba& p) {
+    fprintf(p.f, "\n== CDL, ALE, EDL y AMF que llegan\n");
+    Proyecto x = ProyectoDePrueba();
+    const std::string dir = plat::ConfigPath("");
+    auto lee = [&](const std::string& n, const std::string& d, std::vector<ColorLeido>& v) { v.clear(); std::string e; EscribeSeguro(dir + n, d); return LeeColor(dir + n, v, e); };
+    std::vector<ColorLeido> v;
+    // lo que sale del programa vuelve igual
+    Clip& a = *x.Busca("A012C007");
+    a.look = x.looks.back();
+    Mandos& g = a.look.nodos[1].g;
+    g.exp = .4; g.con = 1.1; g.temp = .2; g.gain[0] = 1.12; g.lift[2] = -.03; g.gamma[1] = 1.2; g.sat = .87;
+    const Cdl k = CdlDelClip(a.look, "s1");
+    for (int t = 0; t < 3; ++t) { const char* ext[] = {"v.cdl", "v.cc", "v.ccc"}; p.Di(lee(ext[t], TextoCdl({{a.id, k}}, t), v) && v.size() == 1 && v[0].Nombre() == a.id && IgualCdl(v[0].cdl, k, 1e-6), std::string("un .") + (ext[t] + 2) + " del programa se lee igual"); }
+    const std::string edl = TextoEdl("prueba", {&a, x.Busca("B008C007")});
+    p.Di(lee("v.edl", edl, v) && v.size() == 2 && v[0].Nombre() == a.id && IgualCdl(v[0].cdl, k, 1e-6), "y un EDL");
+    std::string nota;
+    const std::string amf = TextoAmf(a, "s1", nota);
+    p.Di(lee("v.amf", amf, v) && v.size() == 1 && v[0].amf && v[0].Nombre() == a.id && v[0].idt == a.look.nodos[0].nombre && v[0].odt == NodoDeSalida(a.look, "s1")->nombre && v[0].pipe == Pipe::Aces2 && v[0].nota.empty() && IgualCdl(v[0].cdl, k, 1e-6), "y un AMF, con su IDT y su ODT" + (nota.empty() ? std::string() : ": " + nota));
+    int cuela = 0;
+    for (size_t n = 0; n < amf.size() - 3; n += 97) cuela += lee("v.amf", amf.substr(0, n), v);
+    p.Di(!cuela, "un AMF a medias no se carga");
+    Look l = x.looks[0];
+    const size_t antes = l.nodos.size();
+    ColorLeido c;
+    c.cdl = k;
+    AnadeNodo(l, Nodo::Cdl);
+    AnadeNodo(l, Nodo::Hue);
+    PonColor(l, c, {});
+    p.Di(IgualCdl(CdlDelClip(l, l.salidas[0]), k, 1e-9) && l.nodos.size() == antes + 1, "cargar un CDL cambia el CDL y deja las curvas, el LUT y la ODT");
+    c.amf = true; c.pipe = Pipe::Aces13; c.odt = kOdt1[4]; c.idt = kIdt[2];
+    PonColor(l, c, {});
+    p.Di(l.p == Pipe::Aces13 && l.nodos[0].nombre == kIdt[2] && NodoDeSalida(l, l.salidas[0])->nombre == kOdt1[4] && IgualCdl(CdlDelClip(l, l.salidas[0]), k, 1e-9), "un AMF trae además su versión de ACES, su IDT y su ODT");
+    // de quién es cada uno
+    const std::string cab = "Heading\r\nFIELD_DELIM\tTABS\r\nFPS\t25\r\n\r\nColumn\r\nName\tTape\tStart\tEnd\tASC_SOP\tASC_SAT\r\n\r\nData\r\n", sop = "(1.1000 1.0000 0.9000)(0.0100 0.0000 -0.0100)(1.0000 1.0000 1.0000)";
+    auto ale = [&](const std::string& filas) { std::string u = "\xFF\xFE"; for (char q : cab + filas) { u += q; u += '\0'; } return lee("v.ale", u, v); };  // en UTF-16
+    p.Di(ale("A012C007.mov\tA012\t10:58:52:09\t10:59:10:00\t" + sop + "\t0.9000\r\nB008C006\tB008\t10:55:32:10\t\t" + sop + "\t1.0000\r\nOtro\t\t\t\t\t\r\n") && v.size() == 2 && v[0].Nombre() == "A012C007" && v[0].cdl.s[2] == .9 && v[0].cdl.sat == .9 && v[0].rollo == "A012", "un ALE en UTF-16 se lee, y la fila sin CDL no cuenta");
+    std::string por;
+    bool seg;
+    auto busca = [&](const std::string& n, const std::string& rollo = "", const std::string& tc = "") { ColorLeido q; if (!n.empty()) q.nombres = {n}; q.rollo = rollo; q.tc = tc; return BuscaClip(x, {}, q, por, seg); };
+    p.Di(busca("a012c007") == std::vector<std::string>({"A012C007"}) && por == "Nombre", "por el nombre");
+    p.Di(busca("A_0012C007_260706_152658_a1CNY") == std::vector<std::string>({"A012C007"}) && seg, "el nombre largo de una ALEXA 35 es el del corto: cámara, rollo y número");
+    p.Di(busca("A_0013C007_260706_152658_a1CNY").empty() && busca("A012C099", "A012", "10:58:52:20").empty(), "y si no hay ninguno así, no se busca otro por el timecode");
+    p.Di(busca("Toma buena", "A012", "10:58:52:20") == std::vector<std::string>({"A012C007"}) && seg && busca("Toma buena", "A011", "10:58:52:20").empty(), "sin nombre, por el timecode, dentro de su cámara y su rollo");
+    p.Di(busca("", "", "10:58:52:20").size() == 2 && !seg, "solo con el timecode encaja con las dos cámaras, y queda por revisar");
+    ColorLeido u, w;
+    u.nombres = w.nombres = {"A012C007"};
+    u.cdl = k; w.cdl = k; w.cdl.s[0] += 5e-5;
+    auto r = ReparteColor(x, {u, w}, {}, false);
+    p.Di(r.size() == 1 && r[0].que == Llegado::Aplicado, "el mismo CDL dos veces (un ALE redondea) es uno");
+    w.cdl.s[0] += .1;
+    r = ReparteColor(x, {u, w}, {}, false);
+    p.Di(r.size() == 2 && r[0].que == Llegado::Revisar && r[1].que == Llegado::Revisar, "si llegan dos distintos, no se elige solo");
+    a.modificado = true;
+    p.Di(ReparteColor(x, {u}, {}, false)[0].que == Llegado::Revisar && ReparteColor(x, {u}, {}, true)[0].que == Llegado::Aplicado, "encima de lo retocado a mano no se carga sin preguntar");
+    x.llegados = r;
+    x.llegados[0].antes = a.look;
+    x.leidos["x.ale"] = "12 34";
+    Proyecto y;
+    p.Di(LeeProyecto(TextoProyecto(x), y) && TextoProyecto(y) == TextoProyecto(x) && y.llegados.size() == 2 && IgualLook(y.llegados[0].antes, a.look), "la lista de lo que ha llegado se guarda con el proyecto");
+}
+void PruebaGraba(Prueba& p) {
+    fprintf(p.f, "\n== Grabar la imagen en ProRes\n");
+    const int w = 1920, h = 1080, fila = 5120;
+    std::vector<uint16_t> y(w), cb(w / 2), cr(w / 2), y2(w), cb2(w / 2), cr2(w / 2);
+    std::vector<uint8_t> f((size_t)fila * h);
+    for (int j = 0; j < h; ++j) {
+        for (int x = 0; x < w; ++x) y[x] = (uint16_t)std::clamp(64 + (x * 876 / w + (int)(60 * std::sin(j * .02) * std::cos(x * .013))), 64, 940);
+        for (int x = 0; x < w / 2; ++x) { cb[x] = (uint16_t)(512 + 120 * std::sin(x * .01 + j * .003)); cr[x] = (uint16_t)(512 + 120 * std::cos(x * .008 - j * .004)); }
+        PackV210Line(y.data(), cb.data(), cr.data(), w, &f[(size_t)j * fila]);
+    }
+    PlanosV210(&f[(size_t)(h - 1) * fila], w, y2.data(), cb2.data(), cr2.data());
+    p.Di(y2 == y && cb2 == cb && cr2 == cr, "los códigos de la señal pasan sin cambiar");
+    const char* n[] = {"Proxy", "LT", "422", "HQ"};
+    for (int k = 0; k < 4; ++k) {
+        const std::string ruta = plat::ConfigPath("prueba.mov");
+        auto e = CreaEscritor();
+        std::string err;
+        if (!e || !e->Abre(ruta, w, h, 25, false, k, "10:58:52:09", err)) { p.Di(false, "ProRes " + std::string(n[k]) + ": " + (e ? err : "no hay FFmpeg")); return; }
+        const auto t0 = std::chrono::steady_clock::now();
+        const int cu = 50;
+        bool ok = true;
+        for (int i = 0; i < cu; ++i) {
+            ok = e->Cuadro(f.data(), fila, 1, i < 25 ? i : i + 3, err) && ok;  // a mitad faltan tres
+            if (k != 2 || i != cu - 2) continue;
+            const std::string c2 = plat::ConfigPath("corte.mov");  // como quedaría el archivo si se cortara la luz ahora
+            carpeta::Copia(ruta, c2);
+            std::string e2;
+            auto d = OpenMediaFile(c2, e2);
+            DecodedFrame q;
+            int van = 0;
+            while (d && d->Next(q)) ++van;
+            fprintf(p.f, "      si se cortara la luz a mitad, se recuperarían %d cuadros de %d\n", van, i + 1);
+        }
+        ok = e->Cierra(err) && ok;
+        const double fps = cu / std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        auto d = OpenMediaFile(ruta, err);
+        DecodedFrame q;
+        if (!ok || !d || !d->Next(q)) { p.Di(false, "ProRes " + std::string(n[k]) + ": " + err); continue; }
+        double s = 0;
+        for (int j = 0; j < h; j += 7) {
+            PlanosV210(&f[(size_t)j * fila], w, y.data(), cb.data(), cr.data());
+            PlanosV210(&q.data[(size_t)j * q.rowBytes], w, y2.data(), cb2.data(), cr2.data());
+            for (int x = 0; x < w; ++x) s += std::abs((int)y[x] - (int)y2[x]);
+        }
+        s /= (double)w * ((h + 6) / 7);
+        p.Di(q.w == w && q.h == h && q.fmt == 1 && s < 1.5 && std::fabs(d->Fps() - 25) < .6 && std::fabs(d->Duration() - 53 / 25.0) < .01 && d->StartFrame() == ((10 * 60L + 58) * 60 + 52) * 25 + 9,
+             d->Codec() + ": error medio " + N(s) + " sobre 1023, " + N(d->Duration()) + " s, con su timecode, a " + N(fps) + " cuadros por segundo");
+    }
+}
 void PruebaGuardado(Prueba& p) {
     fprintf(p.f, "\n== Autoguardado\n");
     Proyecto a = ProyectoDePrueba();
@@ -478,7 +591,7 @@ int ProjectXMain(int argc, char** argv) {
     if (!paq.Carga(plat::BundledPath("color.pak"), err)) return falla(err);
     auto color = CreaColorGpu();
     if (!color->Init(paq, comp->NativeDevice(), comp->NativeQueue(), err)) return falla(err);
-    if (test && (solo.empty() || solo.find(",pruebas,") != std::string::npos)) { PruebaDatos(pr); PruebaEnlaces(pr); PruebaAnc(pr); PruebaGuardado(pr); }
+    if (test && (solo.empty() || solo.find(",pruebas,") != std::string::npos)) { PruebaDatos(pr); PruebaEnlaces(pr); PruebaAnc(pr); PruebaLlegan(pr); PruebaGraba(pr); PruebaGuardado(pr); }
     if (test && solo.empty()) { PruebaColor(pr, *color, paq); PruebaCurvas(pr, *color); }
 
     IMGUI_CHECKVERSION();
@@ -538,6 +651,13 @@ int ProjectXMain(int argc, char** argv) {
     double tInicio = 0, dop = 0, mio = 0;
     std::vector<std::string> arrastrados;
     size_t conClips = 0;
+    Look antesDeCargar;
+    Cdl llega;
+    uint64_t recIni = 0, recFin = 0;
+    std::string recTc;
+    FcScale escalaAntes;
+    auto acaba = [](M& m) { for (int k = 0; k < 1200 && m.CierraVideos(); ++k) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); m.Cuadro(); m.FinCuadro(); } };
+    auto cdlDe = [](M& m, const char* id) { const Look& l = m.pr.Busca(id)->look; return CdlDelClip(l, l.salidas[0]); };
     std::string toma;
     static const std::vector<Escena> esc = {
         {"01_principal", [](V&, M&) {}},
@@ -863,17 +983,60 @@ int ProjectXMain(int argc, char** argv) {
              const Clip& c = m.pr.clips[0];
              pr.Di(!m.grabando && m.pr.clips.size() == conClips + 1 && c.id == "C_0007C004_261224_111213_a1XYZ", "al parar la cámara, para, y el clip se llama como en la cámara: " + c.id);
              pr.Di(c.D("ei") == "1600" && c.D("lens") == "Signature Prime 32" && c.D("lutcam") == "Default.ALF4" && c.D("obt") == "172,8°", "con sus metadatos: EI " + c.D("ei") + ", " + c.D("lens") + ", " + c.D("lutcam"));
+             RecSimulado("sim:1", recIni, recFin, recTc);
              SimulaCamara("sim:1", {2, true, "C003_C012_1224AZ", 800});
          }},
         {"trigger_red", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
              pr.Di(m.Cam('C').rec, "también con el REC de una RED");
+             acaba(m);
+             const Clip* cp = m.pr.Busca("C_0007C004_261224_111213_a1XYZ");
+             if (!cp) { pr.Di(false, "no está el clip"); m.Graba(false, 'C'); return; }
+             const Clip& c = *cp;
+             std::string e;
+             auto d = c.sinVideo ? nullptr : OpenMediaFile(c.archivo, e);
+             DecodedFrame q;
+             if (d && d->Next(q)) {
+                 int van = 1, saltos = 0, pri = NumeroDeCuadro(q.data.data()), ult = pri;
+                 while (d->Next(q)) { const int k = NumeroDeCuadro(q.data.data()); saltos += k != (ult + 1) % 100; ult = k; ++van; }
+                 pr.Di(c.propio && pri == (int)(recIni % 100) && ult == (int)((recFin - 1) % 100) && van == (int)(recFin - recIni) && !saltos, "la imagen se graba entera, del primer cuadro en REC al último: " + std::to_string(van) + " cuadros, del " + std::to_string(pri) + " al " + std::to_string(ult) + " (la cámara, " + std::to_string(recFin - recIni) + ", del " + std::to_string(recIni % 100) + ")");
+                 pr.Di(c.D("tc") == recTc && std::fabs(c.Dur() - van / 25.0) < 1e-6 && c.archivo.find("/Clips/Día ") != std::string::npos && c.archivo.find("/C_0007C004_261224_111213_a1XYZ.mov") != std::string::npos, "con el timecode y el nombre de la cámara: " + c.D("tc") + ", " + c.archivo);
+             } else pr.Di(false, "no se ha grabado la imagen: " + (c.sinVideo ? m.error : e));
              m.Graba(false, 'C');
          }},
         {"trigger_mano", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
              pr.Di(!m.grabando && m.pr.clips[0].id == "C003_C012_1224AZ", "si se para a mano, no vuelve a arrancar hasta el siguiente REC: " + m.pr.clips[0].id);
              SimulaCamara("sim:1", {});
+             acaba(m);
+             m.Reproduce("C_0007C004_261224_111213_a1XYZ");
+         }},
+        {"sdi_playback", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             const Camara& c = m.Cam('C');
+             int w = 0, h = 0;
+             pr.Di(m.EnPlayback() && c.clip.cap && c.clip.cap->GetStatus().signal && m.TamanoEntrada(c.N(), w, h) && w == 1920, "el clip grabado de la tarjeta se reproduce");
+             m.VuelveADirecto();
+             m.pr.alParar = 1;
+             m.Graba(true, 'C');
+         }},
+        {"sdi_alparar_graba", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { m.Graba(false, 'C'); }},
+        {"sdi_alparar", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             acaba(m);
+             if (m.error.find("le faltan") != std::string::npos) m.error.clear();  // en un ordenador lento, sin tarjeta gráfica, puede no dar abasto
+             pr.Di(m.Cam('C').play == m.pr.clips[0].id && !m.pr.clips[0].sinVideo && m.error.empty(), "«Pasar a playback» también con una toma SDI" + (m.error.empty() ? std::string() : ": " + m.error));
+             m.VuelveADirecto();
+             m.pr.alParar = 0;
+             m.Elimina({m.pr.clips[0].id}, false);
              m.Elimina({m.pr.clips[0].id, m.pr.clips[1].id}, false);
              conClips = m.pr.clips.size();
+         }},
+        {"trigger_bloqueado", [&](V&, M&) {
+             auto rec = [](bool si, int n, int ms) { SimulaCamara("sim:1", {1, si, "C_0007C00" + std::to_string(n) + "_261224_111213_a1XYZ", 800}); std::this_thread::sleep_for(std::chrono::milliseconds(ms)); };
+             rec(false, 6, 400); rec(true, 6, 1200); rec(false, 7, 400); rec(true, 7, 1200); rec(false, 8, 400);  // con la interfaz parada, como con un buscador de archivos abierto
+         }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             acaba(m);
+             const Clip *a = m.pr.Busca("C_0007C006_261224_111213_a1XYZ"), *b = m.pr.Busca("C_0007C007_261224_111213_a1XYZ");
+             pr.Di(m.pr.clips.size() == conClips + 2 && a && b && !a->sinVideo && !b->sinVideo && std::fabs(a->Dur() - 1.2) < .2 && std::fabs(b->Dur() - 1.2) < .2, "con la interfaz parada, el trigger graba igual: " + std::to_string(m.pr.clips.size() - conClips) + " clips" + (a && b ? ", de " + N(a->Dur()) + " y " + N(b->Dur()) + " s" : ""));
+             SimulaCamara("sim:1", {});
+             while (m.pr.clips.size() > conClips) m.Elimina({m.pr.clips[0].id}, false);
          }},
         {"trigger_desarma", [](V&, M&) {}, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.armado && !m.grabando && m.pr.clips.size() == conClips, "otro clic lo desarma, y no se ha creado ningún clip"); m.QuitaCamara('C'); }},
         {"48_graba_a_mano", [](V&, M&) {}, 1860, 21, 0, -1, -1, 1, [&](V&, M& m) { pr.Di(m.grabando, "«Grabar» graba a mano"); }},
@@ -926,6 +1089,138 @@ int ProjectXMain(int argc, char** argv) {
              m.VuelveADirecto();
              m.pr.alParar = 0;
          }},
+        // color que llega
+        {"55_llegan", [&](V& v, M& m) {
+             v.pantalla = V::Proyectos;
+             m.cadaVigila = .2;
+             const std::string d = m.Vigilada();
+             carpeta::Estructura(d.substr(0, d.size() - 9));
+             Clip k = *m.pr.Busca("A012C006");
+             antesDeCargar = k.look;
+             k.look.nodos[1].g.gain[0] = 1.31;
+             llega = CdlDelClip(k.look, k.look.salidas[0]);
+             EscribeSeguro(d + "/Dia 3.edl", TextoEdl("Dia 3", {&k}));
+             EscribeSeguro(d + "/A099C001.cdl", TextoCdl({{"A099C001", CdlDelClip(k.look, k.look.salidas[0])}}, 0));
+             m.pr.Busca("B008C006")->modificado = true;
+             EscribeSeguro(d + "/B008C006.cdl", TextoCdl({{"B008C006", CdlDelClip(k.look, k.look.salidas[0])}}, 0));
+             EscribeSeguro(d + "/leeme.txt", "esto no es nada");
+         }, -1, -1, -1, -1, -1, 2.5, [&](V&, M& m) {
+             const std::string d = m.Vigilada();
+             pr.Di(IgualCdl(cdlDe(m, "A012C006"), llega, 1e-5) && !m.pr.Busca("A012C006")->modificado, "un EDL que llega a la carpeta vigilada se carga solo en su clip");
+             pr.Di(m.pr.llegados.size() == 3 && m.PorRevisar() == 2, "y lo que no tiene clip, o se retocó a mano, queda por revisar: " + std::to_string(m.pr.llegados.size()) + " y " + std::to_string(m.PorRevisar()));
+             pr.Di(carpeta::Existe(d + "/Hechos/Dia 3.edl") && !carpeta::Existe(d + "/Dia 3.edl") && carpeta::Existe(d + "/A099C001.cdl") && carpeta::Existe(d + "/leeme.txt"), "el que ya está cargado pasa a «Hechos»; los demás se quedan");
+         }},
+        {"56_llegan_deshacer", [&](V&, M& m) {
+             int i = 0;
+             while (m.pr.llegados[i].que != Llegado::Aplicado) ++i;
+             m.DeshazLlegado(i);
+         }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             pr.Di(IgualLook(m.pr.Busca("A012C006")->look, antesDeCargar), "deshacerlo devuelve el look que tenía");
+             int i = 0;
+             while (m.pr.llegados[i].clip != "B008C006") ++i;
+             m.ResuelveLlegado(i, "B008C006");
+             pr.Di(m.PorRevisar() == 1 && IgualCdl(cdlDe(m, "B008C006"), llega, 1e-5) && carpeta::Existe(m.Vigilada() + "/Hechos/B008C006.cdl"), "uno por revisar se carga a mano y también pasa a «Hechos»");
+             EscribeSeguro(m.Vigilada() + "/A099C001.cdl", TextoCdl({{"B008C005", CdlDelClip(m.pr.Busca("B008C006")->look, "s1")}}, 0));
+         }},
+        {"llegan_cambiado", [](V&, M&) {}, -1, -1, -1, -1, -1, 1.5, [&](V&, M& m) { pr.Di(m.PorRevisar() == 0 && m.pr.llegados[0].clip == "B008C005", "si el archivo cambia, se vuelve a leer"); m.pr.llegados.clear(); }},
+        {"57_dudas", [&](V& v, M& m) {
+             v.pantalla = V::Principal;
+             m.aviso.clear();
+             const std::string f = plat::ConfigPath("dudas.edl");
+             Clip a = *m.pr.Busca("A012C006"), b = *m.pr.Busca("A012C007");
+             a.look.nodos[1].g.sat = .5; b.look = a.look;
+             llega = CdlDelClip(a.look, a.look.salidas[0]);
+             std::string t = TextoEdl("Montaje", {&a, &b});
+             for (const char* q : {"A012C006", "B008C006"}) for (size_t p; (p = t.find(q)) != std::string::npos;) t.replace(p, 8, "AX      ");  // de este solo se sabe el timecode
+             EscribeSeguro(f, t);
+             m.CargaColor({f}, {});
+         }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             pr.Di(m.dudas.size() == 1 && !m.dudas[0].posibles.empty() && IgualCdl(cdlDe(m, "A012C007"), llega, 1e-5), "cargado a mano: lo claro, a su clip; lo dudoso se pregunta");
+             m.dudas.clear();
+             m.pr.llegados.clear();
+         }},
+        {"62_escalas", [&](V& v, M& m) {
+             v.exportando = false;
+             v.AbreEscalas(m.cfg.fcDefaultStops, 0, -1);
+             v.tramo = 3;
+             escalaAntes = *FcFindScale(m.cfg, m.cfg.fcDefaultStops);
+         }, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) { pr.Di(FcScaleToText(*FcFindScale(m.cfg, v.escEd)) == FcScaleToText(escalaAntes) && v.tramo == 3, "abrir las escalas de False Color no cambia nada"); v.pantalla = V::Principal; }},
+        // exportar de verdad: CLF, LUT, ALE, imágenes, informe y AMF junto a los originales
+        {"60_exportar_todo", [&](V& v, M& m) {
+             v.pantalla = V::Principal;
+             m.aviso.clear();
+             const std::string oc = plat::ConfigPath("tarjetas");
+             for (const char* d : {"/01_OCF/A012R1AB", "/02_PROXY"}) carpeta::CreaTodas(oc + d);
+             for (const char* f : {"/01_OCF/A012R1AB/A012C007.mxf", "/01_OCF/A012R1AB/A_0012C006_260101_101010_a1CNY.mxf", "/01_OCF/A012R1AB/notas.txt", "/02_PROXY/A012C004.mov"}) EscribeSeguro(oc + f, "x");
+             m.pr.ocf = oc;
+             m.BuscaOriginales();
+             Look l = m.pr.looks.back();
+             l.nombre = "Con curvas";
+             const int h = AnadeNodo(l, Nodo::Hue);
+             l.nodos[h].c["hs"] = {0, .5, .33, .8, .66, .4};
+             const int c = AnadeNodo(l, Nodo::Curvas);
+             l.nodos[c].c["m"] = {0, .02, .45, .4, 1, .97};
+             l.nodos[1].g.exp = .3;
+             l.nodos[1].g.gain[0] = 1.08;
+             m.pr.Busca("A012C006")->look = l;
+             v.expClips = {"A012C007", "A012C006", "A012C004"};
+             for (const auto& q : m.pr.clips) if (!q.archivo.empty() && v.expClips.size() < 5) v.expClips.push_back(q.id);
+             v.expTitulo = "Prueba";
+             v.op = OpcionesExportar();
+             v.op.edl = v.op.csv = v.op.lut = v.op.ale = v.op.imagen = v.op.informe = v.op.davinci = true;
+             v.op.carpeta = prueba + "/exportado";
+             v.exportando = true;
+         }, -1, -1, -1, -1, -1, 1, [&](V& v, M& m) {
+             pr.Di(m.originales.size() == 2 && m.originales["A012C006"].nombre == "A_0012C006_260101_101010_a1CNY", "se encuentran los originales, también con el nombre incompleto, y no los de otra carpeta: " + std::to_string(m.originales.size()));
+             pr.Di(m.Exporta(v.expClips, v.op), "empieza a exportar en segundo plano");
+             v.exportando = false;
+         }},
+        {"exportado", [](V&, M&) {}, -1, -1, -1, -1, -1, 25, [&](V&, M& m) {
+             const std::string d = prueba + "/exportado", oc = plat::ConfigPath("tarjetas") + "/01_OCF/A012R1AB/";
+             std::map<std::string, int> n;
+             std::string lista;
+             for (const auto& f : carpeta::Lista(d)) { ++n[f.nombre.substr(f.nombre.find_last_of('.'))]; lista += f.nombre + " "; }
+             pr.Di(!m.Exportando() && m.error.empty(), "termina de exportar" + (m.error.empty() ? std::string() : ": " + m.error));
+             m.error.clear();
+             pr.Di(n[".cdl"] == 5 && n[".clf"] == 1 && n[".cube"] == 5 && n[".ale"] >= 1 && n[".jpg"] == 2 && n[".pdf"] == 1 && n[".csv"] == 1, "salen todos los archivos: " + lista);
+             Lut3D clf, cubo, ref;
+             std::string e;
+             const Look& l = m.pr.Busca("A012C006")->look;
+             Cocina k;
+             m.CocinaDe(k);
+             auto mide = [&](const Lut3D& a, const std::vector<PasoColor>& ps, const std::string& que, double tolMed) {
+                 if (!m.CocinaLut(ps, 24, ref, e)) { pr.Di(false, que + ": " + e); return; }  // en puntos que el LUT no tiene
+                 double mx = 0, s = 0;
+                 size_t c = 0;
+                 for (int b = 0; b < 24; ++b) for (int g = 0; g < 24; ++g) for (int r = 0; r < 24; ++r) {
+                     const float in[3] = {r / 23.f, g / 23.f, b / 23.f};
+                     float o[3];
+                     ApplyLut(a, in, o);
+                     for (int q = 0; q < 3; ++q, ++c) { const double x = std::fabs(o[q] - ref.rgb[((size_t)(b * 24 + g) * 24 + r) * 3 + q]) * 1023; s += x; mx = std::max(mx, x); }
+                 }
+                 pr.Di(s / c < tolMed, que + ": error medio " + N(s / c) + ", máximo " + N(mx) + " sobre 1023");
+             };
+             if (LeeClf(oc + "A_0012C006_260101_101010_a1CNY.clf", clf, e)) mide(clf, PasosClf(l, "s1", k.id), "el CLF de las curvas, de " + std::to_string(clf.size) + " puntos", .5);
+             else pr.Di(false, "el CLF: " + e);
+             if (LoadCube(d + "/A012C006.cube", cubo, e)) mide(cubo, PasosDe(l, "s1", 0, k.id), "el LUT 3D de 65 puntos, del log a la imagen", 4);
+             else pr.Di(false, "el LUT 3D: " + e);
+             std::vector<ColorLeido> v;
+             pr.Di(LeeColor(oc + "A_0012C006_260101_101010_a1CNY.amf", v, e) && v.size() == 1 && v[0].Nombre() == "A_0012C006_260101_101010_a1CNY" && v[0].clf.size() == 1 && carpeta::Existe(oc + "A012C007.amf"), "los AMF quedan junto a sus originales, con su nombre dentro");
+             m.QuitaAmf({"A012C006"});
+             pr.Di(!carpeta::Existe(oc + "A_0012C006_260101_101010_a1CNY.amf") && !carpeta::Existe(oc + "A_0012C006_260101_101010_a1CNY.clf") && carpeta::Existe(oc + "A_0012C006_260101_101010_a1CNY.mxf") && carpeta::Existe(oc + "A012C007.amf"), "y se quitan sin tocar nada más");
+         }},
+        {"61_ajustes_davinci", [](V& v, M& m) { v.pantalla = V::Ajustes; v.ajuste = "davinci"; m.BuscaOriginales(); }, -1, -1, -1, -1, -1, .5},
+        // proyectos, cada uno en su carpeta
+        {"58_proyecto_nuevo", [&](V& v, M& m) { v.pantalla = V::Proyectos; m.aviso.clear(); conClips = m.pr.clips.size(); m.pide = {PideProyecto::Crear, "Anuncio: coche / prueba", true}; }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             const std::string d = plat::DocumentsPath() + "/Project X/Anuncio coche prueba";
+             pr.Di(m.errorProyecto.empty() && carpeta::Abierta() == d && carpeta::Existe(d + "/proyecto.txt") && carpeta::EsCarpeta(d + "/Importar"), "un proyecto nuevo se crea en su carpeta" + (m.errorProyecto.empty() ? std::string() : ": " + m.errorProyecto));
+             pr.Di(m.pr.clips.empty() && m.pr.nombre == "Anuncio: coche / prueba" && m.pr.claqueta["prod"] == "Productora de prueba" && !m.pr.looks.empty(), "sin clips, con los looks y la ficha del anterior");
+             pr.Di(m.proyectos.size() == 1 && m.proyectos[0].abierto, "y sale en la lista");
+         }},
+        {"proyecto_otra_vez", [](V& v, M& m) { v.pantalla = V::Principal; m.pide = {PideProyecto::Crear, "Anuncio: coche / prueba", true}; }, -1, -1, -1, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.errorProyecto.empty() && m.pr.clips.empty(), "con el mismo nombre no se pisa: " + m.errorProyecto); }},
+        {"59_proyecto_vuelve", [&](V&, M& m) { std::string d = plat::ConfigPath(""); d.pop_back(); m.pide = {PideProyecto::Abrir, d}; }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             pr.Di(m.errorProyecto.empty() && m.pr.clips.size() == conClips, "al abrir el de antes vuelven sus " + std::to_string(conClips) + " clips" + (m.errorProyecto.empty() ? std::string() : ": " + m.errorProyecto));
+         }},
     };
     const int nEsc = (int)esc.size();
     int escena = -1, cuadro = 0;
@@ -965,7 +1260,7 @@ int ProjectXMain(int argc, char** argv) {
         } else if (!test) {
             plat::MainWindowSitio(ventana.sitio);
             guardado.Cuadro();
-        }
+        } else guardado.Atiende();
         motor.Cuadro();
         motor.Ventanas();
         plat::BeginFrame(motor.gpu);

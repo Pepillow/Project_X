@@ -19,5 +19,6 @@ bool LoadCube(const std::string& path, Lut3D& out, std::string& err);
 bool ParseCube(const std::string& text, Lut3D& out, std::string& err);
 // Aplica el LUT en la CPU con interpolación tetraédrica (la misma que la GPU; para pruebas).
 void ApplyLut(const Lut3D& lut, const float in[3], float out[3]);
+std::string CubeText(const Lut3D& lut, const std::string& title);  // en formato .cube
 // Nombre de archivo sin carpeta.
 std::string LutFileName(const std::string& path);

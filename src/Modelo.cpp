@@ -369,6 +369,15 @@ std::string Proyecto::Valor(const Clip& c, const std::string& k) const {
     return v.empty() ? "—" : v;
 }
 
+Proyecto ProyectoVacio() {
+    Proyecto p = ProyectoDePrueba();
+    p.clips.clear();
+    Look n = p.looks.back();  // el neutro
+    p.looks = {n};
+    p.claqueta = {{"d", "1"}, {"sc", "1"}, {"sh", "1"}, {"tk", "1"}, {"ie", "INT"}, {"dn", "DÍA"}, {"uni", "Principal"}};
+    p.nombre = "Rodaje";
+    return p;
+}
 std::string EtiquetaNivel(const std::string& k, const std::string& v) {
     const Campo* c = BuscaCampo(k);
     const std::string n = c ? c->nombre : k;

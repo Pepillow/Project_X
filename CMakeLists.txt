@@ -52,7 +52,7 @@ if(CON_TARJETAS)
 endif()
 
 set(FUENTES
-    src/Main.cpp src/Interfaz.cpp src/InterfazLayouts.cpp src/InterfazTiempo.cpp src/Ui.cpp src/Motor.cpp src/Playback.cpp src/Curvas.cpp src/Layouts.cpp src/Simulada.cpp src/Guardado.cpp src/Modelo.cpp src/Exportar.cpp src/ColorPaquete.cpp
+    src/Main.cpp src/Interfaz.cpp src/InterfazLayouts.cpp src/InterfazTiempo.cpp src/InterfazEscalas.cpp src/Ui.cpp src/Motor.cpp src/Playback.cpp src/Curvas.cpp src/Layouts.cpp src/Simulada.cpp src/Guardado.cpp src/Carpeta.cpp src/Importar.cpp src/Carga.cpp src/Modelo.cpp src/Exportar.cpp src/Informe.cpp src/Cocina.cpp src/Grabadora.cpp src/Planos.cpp src/ColorPaquete.cpp
     # Piezas que vienen de Rotato (ver src/nucleo/LEEME.md)
     src/nucleo/Config.cpp src/nucleo/Anc.cpp src/nucleo/VideoIO.cpp src/nucleo/Lut.cpp src/nucleo/FalseColor.cpp src/nucleo/Scopes.cpp src/nucleo/FileInput.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp ${TARJETAS})
@@ -62,10 +62,10 @@ if(WIN32)
     # FFmpeg (LGPL, "shared"): cabeceras para compilar; las DLL van en la carpeta ffmpeg y se cargan al abrir el primer vídeo
     set(FFMPEG_DIR "" CACHE PATH "Carpeta de FFmpeg (con include y bin), p. ej. win64-lgpl-shared")
     if(FFMPEG_DIR AND EXISTS "${FFMPEG_DIR}/include/libavcodec/avcodec.h")
-        set(DECODIFICADOR src/nucleo/FileDecoderFFmpeg.cpp)
+        set(DECODIFICADOR src/nucleo/FileDecoderFFmpeg.cpp src/EscritorFFmpeg.cpp)
     else()
-        set(DECODIFICADOR src/nucleo/FileDecoderNone.cpp)
-        message(STATUS "Sin FFMPEG_DIR: no se podrá leer vídeo")
+        set(DECODIFICADOR src/nucleo/FileDecoderNone.cpp src/EscritorNo.cpp)
+        message(STATUS "Sin FFMPEG_DIR: no se podrá leer ni grabar vídeo")
     endif()
     if(CON_TARJETAS)  # en Windows la API de DeckLink viene como IDL: MIDL la pasa a cabecera
         set(DL_SDK "${CMAKE_SOURCE_DIR}/terceros/decklink-sdk/Win/include")
@@ -112,7 +112,7 @@ elseif(APPLE)
         set(DL_MAC "${CMAKE_SOURCE_DIR}/terceros/decklink-sdk/Mac/include")
         list(APPEND FUENTES "${DL_MAC}/DeckLinkAPIDispatch.cpp")
     endif()
-    set(MM src/PlatformMac.mm src/ColorMetal.mm src/nucleo/CompositorMetal.mm src/nucleo/FileDecoderMac.mm)
+    set(MM src/PlatformMac.mm src/ColorMetal.mm src/nucleo/CompositorMetal.mm src/nucleo/FileDecoderMac.mm src/EscritorMac.mm)
     add_executable(projectx MACOSX_BUNDLE ${FUENTES} ${MM} ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_metal.mm ${MAC_REC})
     set_source_files_properties(${MM} ${imgui_SOURCE_DIR}/backends/imgui_impl_metal.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
     set_target_properties(projectx PROPERTIES OUTPUT_NAME "Project X"

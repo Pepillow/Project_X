@@ -85,13 +85,13 @@ El CDL se aplica y se exporta en el espacio del modo: ACEScct en los modos ACES 
 
 ## Señal y metadatos
 
-Los datos viajan en el espacio auxiliar del SDI (VANC y HANC); la KONA 5 y la DeckLink Duo 2 dan acceso a él, y lo difícil es leer el formato de cada fabricante.
+Los datos viajan en el espacio auxiliar del SDI (VANC y HANC) y cada fabricante los manda a su manera. La KONA 5 da acceso a los dos; la DeckLink Duo 2, solo al VANC, así que no lee el REC de las ARRI.
 
 | Dato | Dónde viaja | Para qué | Estado |
 | --- | --- | --- | --- |
 | Timecode | ATC (RP 188) | Nombrar y localizar clips | Estándar |
-| Grabando sí o no (trigger) | Metadatos del fabricante o bandera del timecode | Arrancar y parar la grabación del clip | Por investigar por cámara |
-| Modelo, EI, balance, lente, nombre del clip | Metadatos del fabricante (ARRI, Sony, RED) | Elegir la entrada de color sola y rellenar la biblioteca | Por investigar por cámara |
+| Grabando sí o no (trigger) | Metadatos del fabricante o bandera del timecode | Arrancar y parar la grabación del clip | ARRI y RED, hechas con sus documentos y sin probar con cámara; Sony, Canon y Panasonic, por descubrir |
+| Modelo, EI, balance, lente, nombre del clip | Metadatos del fabricante (ARRI, Sony, RED) | Elegir la entrada de color sola y rellenar la biblioteca | ARRI, hecho y sin probar con cámara; RED, solo el nombre del clip |
 | Lo anterior a través del transmisor | Lo que el Teradek deje pasar del SDI de la cámara | Lo mismo sin cable | Probar con el equipo |
 
 Cada cámara que se añada necesita una grabación de su señal con metadatos para desarrollarla y una prueba en set.
@@ -100,8 +100,8 @@ Cada cámara que se añada necesita una grabación de su señal con metadatos pa
 
 Se graba la señal de la cámara sin etalonar, para poder rehacer el CDL después sobre la misma imagen.
 
-- **Formato:** ProRes con su timecode y los metadatos de la toma; la calidad (LT, 422, HQ) se elige en el proyecto. En Mac lo graba el sistema; en Windows, FFmpeg (falta confirmar que su codificador ProRes entra en la licencia de los DLL que ya usa Rotato).
-- **Arranque:** con el trigger de la cámara, si está armado, o a mano con «Grabar». El trigger necesita que la cámara mande el REC por SDI y que la tarjeta lo deje leer; por eso el botón solo sale con una entrada SDI. Un clic en «Trigger» lo arma o lo desarma, y al volver a abrir sigue como se dejó.
+- **Formato:** ProRes con su timecode, la señal tal como llega, en log y sin el look; en ProRes 4444 si es RGB. La calidad (Proxy, LT, 422 o HQ) y la carpeta se eligen en el proyecto. En Mac lo graba el sistema; en Windows, FFmpeg.
+- **Arranque:** con el trigger de la cámara, si está armado, o a mano con «Grabar». El trigger necesita que la cámara mande el REC por SDI y que la tarjeta lo deje leer; por eso el botón solo sale con una entrada SDI. Un clic en «Trigger» lo arma o lo desarma, y al volver a abrir sigue como se dejó. El clip empieza en el mismo cuadro en que la cámara entra en REC y toma su nombre.
 - **Reproducción:** el clip entra por la misma cadena de color que la señal en directo, y puede salir por las mismas salidas.
 - **Reetalonado:** el CDL nuevo se guarda con el clip, sin tocar el de la cámara en directo, y queda como versión para comparar.
 - **Disco:** una carpeta por día de rodaje, con aviso de espacio libre.
@@ -155,7 +155,9 @@ Los datos van en dos grupos, y cuantos más haya, mejor:
 
 **Ficha del rodaje:** título, productora, unidad, temporada, episodio y equipo técnico se rellenan una vez en Proyectos y cada clip nuevo los hereda. En el equipo se añaden solo los puestos que se usan. Un cambio en la ficha no toca los clips ya grabados: «Completar» rellena solo lo que tengan vacío. El logo sale en los informes.
 
-**CDL y AMF que llegan:** lo que se deja en la carpeta «Importar», o en otra que se elija, se aplica solo a su clip. Lee CDL, ALE, EDL y AMF, y reconoce el clip por el nombre; en los AMF usa el que llevan dentro, porque DaVinci cambia el del archivo. Si no puede, usa el timecode, pero solo dentro de la misma cámara y el mismo rollo, porque dos cámaras sincronizadas lo comparten. Lo dudoso queda por revisar, y todo se puede deshacer. Una vez aplicado, el archivo se puede borrar.
+**CDL y AMF que llegan:** lo que se deja en la carpeta «Importar», o en otra que se elija, se aplica solo a su clip. Lee CDL, ALE, EDL y AMF, y reconoce el clip por el nombre; en los AMF usa el que llevan dentro, porque DaVinci cambia el del archivo. Si no puede, usa el timecode, pero solo dentro de la misma cámara y el mismo rollo, porque dos cámaras sincronizadas lo comparten. Lo dudoso queda por revisar, y todo se puede deshacer. Una vez aplicado, el archivo pasa a «Hechos», se borra o se queda, según se elija. También se cargan a mano, en un clip, varios o un grupo: si alguno no está claro, se pregunta a qué clip va.
+
+**Informe:** un PDF con la ficha y el logo y, por días, una fila por clip: miniatura, escena, plano y toma, timecode, lente, look, CDL y comentarios.
 
 ## Salidas y aparatos externos
 
@@ -166,6 +168,10 @@ Cada salida es un destino con su propia vista (una cámara, el multiview o un cl
 **Salidas a los monitores del DIT:** hay una entrada por cámara, pero las salidas van aparte. Pueden ser una o varias, cada una por una toma SDI o en una ventana, con su layout (por defecto, A | B), su formato y su color, SDR o HDR. El hueco de cada cámara enseña su directo, su playback o sus pruebas en privado.
 
 **Layouts y capas:** el motor de Rotato. Cada capa es una imagen o un scope de cualquier cámara, y se mueve, gira, recorta y cambia de tamaño en el lienzo, con False Color, marcadores y cuentagotas. Cada una elige si enseña la imagen con look, sin CDL o limpia. Con clic derecho se cambia su entrada, y también soltando encima un clip de la biblioteca: sigue siendo el mismo tipo de capa, con sus ajustes.
+
+**Escalas de False Color:** una ventana enseña la barra de colores con la cámara que se elija. Un clic en un tramo permite cambiar su color, dividirlo, juntarlo con el de al lado o arrastrar sus bordes. Se pueden hacer escalas nuevas, importarlas y exportarlas como LUT para un monitor.
+
+**Datos de la señal SDI:** en Herramientas, una ventana enseña todo lo que manda la cámara escondido en la señal y lo guarda en un archivo. Sirve para descubrir las cámaras de las que no hay documento.
 
 **Reescalado:** por capa. En automático no toca nada a 1:1 y añade nitidez según cuánto se amplía o se reduce; también hay presets y ajuste a mano de filtro, nitidez y anti-ringing.
 

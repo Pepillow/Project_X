@@ -4,6 +4,7 @@
 #pragma once
 #include <atomic>
 #include <chrono>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -15,6 +16,8 @@
 #include "ColorGpu.h"
 #include "Guardado.h"
 #include "Layouts.h"
+#include "Exportar.h"
+#include "Grabadora.h"
 #include "Modelo.h"
 #include "Platform.h"
 #include "nucleo/Compositor.h"
@@ -66,17 +69,30 @@ struct Camara {
     double recEn = 0;               // cuánto después de la primera cámara
     bool porTrigger = false;        // la ha arrancado ella: también la para
     SignalData dato;                // lo que cuenta su señal ahora: REC, nombre del clip, EI…
-    SignalData datoRec;             // lo último que contó mientras grababa
+    SignalData datoRec, datoVa;     // lo que contaba mientras grababa, y lo más nuevo
+    double tDato = 0;
     bool pidio = false;             // ya se ha atendido este REC
     double sinDato = 0;
     std::string tcIni;
     double posIni = 0;
+    std::shared_ptr<Grabadora> graba;    // escucha su toma SDI
+    std::shared_ptr<Grabacion> video;    // la que está en marcha
+    bool armada = false;
+    double tArma = -9;
     // para la interfaz, después de Cuadro: la imagen del directo (o de la referencia) con su look; nullptr sin señal
     void* tex = nullptr;
     int w = 0, h = 0;
     int N() const { return NumDe(id); }
     InputConfig Entrada() const;    // curva, EI y rango, para medir la señal
 };
+
+struct PideProyecto {  // lo que se pide desde la ventana de Proyectos; lo hace Guardado
+    enum { Nada, Lista, Abrir, Crear, Raiz };
+    int que = Nada;
+    std::string texto;
+    bool copiar = true;
+};
+struct FichaProyecto { std::string dir, nombre; int clips = 0, dias = 0; bool abierto = false, falta = false; };
 
 struct Salida {  // un monitor: por una toma de la tarjeta o en una ventana
     std::string nombre = "Monitor 1", toma, layout = "A | B", rango = "SDR", formato = "auto";
@@ -109,6 +125,7 @@ std::string IdtDe(const Camara& c);
 
 class Motor {
 public:
+    Motor();
     ~Motor();
     bool Init(Compositor& comp, ColorGpu& color, std::string& err);
     void Cierra();
@@ -168,7 +185,11 @@ public:
     double CuadroDe(const Transporte& t) const;      // lo que dura uno
     std::string TcDe(const Transporte& t, double en) const;
     // en directo, grabando
-    void Graba(bool si, char solo = 0);              // todas las cámaras, o solo una
+    void Graba(bool si, char solo = 0, bool trigger = false);  // todas las cámaras, o solo una
+    bool CierraVideos() const { return !cerrando_.empty(); }  // hay vídeos sin acabar de cerrar
+    std::string CarpetaDia() const;                  // dentro de ella, la del día
+    std::string CarpetaClips() const;                // donde se graba la imagen de las tomas SDI
+    static double MbS(int codec, double fps = 25);   // lo que ocupa en HD, en megabytes por segundo
     bool grabando = false;                           // alguna
     bool armado = false;                             // el trigger: si está armado, la cámara arranca y para la grabación
     std::string NoCuadra(const Camara& c) const;     // lo que dice la señal y no es lo que hay puesto; vacío si todo cuadra
@@ -186,6 +207,34 @@ public:
     void MarcaGrabando();
     double grabIn = -1;
     std::vector<double> grabMarcas;
+    // proyectos
+    PideProyecto pide;
+    std::vector<FichaProyecto> proyectos;            // el abierto, primero
+    std::string raiz, errorProyecto;
+    // CDL, ALE, EDL y AMF (Carga.cpp)
+    void CargaColor(const std::vector<std::string>& rutas, const std::vector<std::string>& entre);  // a mano, entre esos clips (vacío: todos)
+    std::vector<Llegado> dudas;                      // de lo cargado a mano, lo que hay que decidir
+    bool AplicaLlegado(Llegado l);                   // en l.clip, y queda en la lista
+    struct Lectura;                                  // lo que se lee de los archivos, fuera del hilo de la interfaz
+    void ResuelveLlegado(int i, const std::string& clip);  // uno de la lista por revisar; clip vacío: descartarlo
+    void DeshazLlegado(int i);
+    int PorRevisar() const;
+    std::string Vigilada() const;                    // la carpeta que se vigila
+    // exportar, en segundo plano (Cocina.cpp)
+    bool Exporta(const std::vector<std::string>& clips, const OpcionesExportar& o);
+    bool Exportando() const { return encargo_ != nullptr; }
+    void ParaExportar();
+    void CocinaDe(Cocina& k);                        // para saber qué saldrá; sin imágenes
+    bool CocinaLut(const std::vector<PasoColor>& ps, int n, Lut3D& l, std::string& err);  // esos pasos, en un LUT 3D
+    void BuscaOriginales();                          // en la carpeta de Ajustes › DaVinci
+    bool BuscandoOriginales() const;
+    void EmparejaOriginales();
+    bool hayOcf = false;                             // ya se ha buscado
+    std::map<std::string, Original> originales;      // los encontrados, por clip
+    std::vector<std::string> AmfDe(const std::vector<std::string>& clips) const;  // lo que hay copiado junto a sus originales
+    void QuitaAmf(const std::vector<std::string>& clips);
+    double cadaVigila = 2;
+    void SueltaProyecto();                           // antes de abrir otro
     // biblioteca
     std::string Elimina(const std::vector<std::string>& ids, bool disco);  // devuelve lo que no se ha podido borrar
     std::string aviso;                               // para la interfaz
@@ -213,6 +262,7 @@ public:
     void* Miniatura(const Clip& c) const;
     const std::vector<std::string>& Luts() const { return listaLut_; }
     bool CargaCube(const std::string& ruta, std::string& nombre, std::string& err);
+    bool CargaLut(const Lut3D& l, const std::string& datos, std::string& nombre, std::string& err);  // 'nombre' puede cambiar
     int LutId(const std::string& nombre);
     bool hayImagen = false;
     // autoguardado: qué se guarda y cómo se recupera (Guardado.h)
@@ -241,7 +291,7 @@ private:
     };
     struct FotoCam {
         int n = 0, vista = 0;
-        bool play = false, full = false;
+        bool play = false, full = false, fullClip = false;
         ICapture* cap[2] = {};                       // directo y clip
         bool carta[2] = {};
         int variante[2] = {}, serie[2] = {};         // qué carta; qué señal
@@ -272,6 +322,28 @@ private:
     void Suelta();                                   // los looks sin guardar de clips que ya no están cargados
     const Clip* DeClip(const std::string& id) const;
     std::map<char, Transporte> tr_;                  // 0, el playback
+    static std::shared_ptr<Lectura> LeeTodo(const std::vector<std::string>& rutas);
+    bool Aplica(Llegado l, const Lectura& q);
+    std::vector<std::string> LutsDe(const Lectura& q, ColorLeido& c);
+    void SigueGrabando();                            // cierra los clips cuyo vídeo ya está en el disco
+    void TerminaVideo(Clip& k, const Grabadora::Estado& e);
+    struct Cerrando { std::string clip; std::shared_ptr<Grabacion> g; };
+    std::vector<Cerrando> cerrando_;
+    std::string trasGrabar_;                         // el clip que se pondrá en playback cuando estén todos
+    struct Encargo;
+    std::unique_ptr<Encargo> encargo_;
+    void SigueExportando();
+    bool Dispon(const std::vector<PasoColor>& ps, std::string& err);
+    bool Fotograma(const Clip& c, double t, int ancho, const std::vector<PasoColor>& ps, Imagen8& im, std::string& err);  // t, desde el principio del clip
+    std::vector<Original> ocf_;
+    std::future<std::vector<Original>> buscaOcf_;
+    int PonLlegados(const Lectura& q, std::vector<Llegado>& v);  // aplica los seguros; devuelve cuántos
+    void VigilaImportar();
+    void Termina(const std::string& archivo);        // lo aparta cuando ya no queda nada suyo por revisar
+    std::future<std::shared_ptr<Lectura>> mirando_;
+    std::map<std::string, std::string> firmas_;      // lo que había en la carpeta la última vez
+    double tVigila_ = -9;
+    std::map<std::string, std::string> clfLut_;      // CLF ya cargado: con qué nombre
     void DibujaSalida(int uid, uint8_t* dst, int fila);
     void Vigila();
     void Arranca(Salida& s);

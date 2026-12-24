@@ -825,7 +825,7 @@ bool FcParseTfc4(const std::string& text, const std::string& name, int curve, in
     JVal root = P.parse();
     const JVal* ranges = root.get("ranges");
     if (!P.ok || root.t != JVal::Obj || !ranges || ranges->t != JVal::Arr || ranges->a.size() < 2) {
-        err = "no es un archivo de False Color de OmniScope (.tfc4)";
+        err = "no es un archivo de False Color .tfc4";
         return false;
     }
     struct Key { double pos; float rgb[3]; bool sharpUp, sharpDown, grayUp, grayDown; };
@@ -847,14 +847,14 @@ bool FcParseTfc4(const std::string& text, const std::string& name, int curve, in
     }
     std::sort(keys.begin(), keys.end(), [](const Key& a, const Key& b) { return a.pos < b.pos; });
     if (keys.size() < 2) { err = "la escala no tiene tramos"; return false; }
-    // Cada punto de OmniScope es un color en una posición (% IRE). Entre dos puntos, el color pasa del
+    // Cada punto del .tfc4 es un color en una posición (% IRE). Entre dos puntos, el color pasa del
     // uno al otro en degradado salvo que uno de los dos lo corte ("sharp"); "grayscale" deja ese tramo
     // con la imagen en gris.
     const bool stops = FcCurveIsLog(curve);
     FcScale s;
     s.name = name;
     s.stops = stops;
-    s.clipOn = false;   // la escala de OmniScope ya trae su propio color de quemado
+    s.clipOn = false;   // la escala del .tfc4 ya trae su propio color de quemado
     s.floorOn = false;
     for (size_t i = 0; i + 1 < keys.size(); ++i) {
         if (keys[i + 1].pos <= keys[i].pos) continue;

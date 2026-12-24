@@ -19,6 +19,7 @@ std::string ConfigPath(const char* file);   // carpeta de ajustes del usuario (+
 void SetConfigDir(const std::string& dir);  // otra carpeta de ajustes, para las pruebas
 bool AlDisco(FILE* f);                      // que lo escrito esté de verdad en el disco, no en memoria
 bool Sustituye(const std::string& nuevo, const std::string& ruta, const std::string& anterior);  // de una vez: nunca queda a medias
+std::string DocumentsPath();                // la carpeta Documentos del usuario, sin barra final
 std::string BundledPath(const char* name);  // recurso incluido con la app (junto al .exe o dentro del .app)
 void MakeDir(const std::string& path);
 FILE* OpenFile(const std::string& utf8Path, const char* mode);  // rutas UTF-8 con acentos
@@ -28,6 +29,7 @@ void ShowError(const std::string& msg);
 // Diálogo de abrir archivo; "" si se cancela. 'ext' sin punto ("cube").
 // Varias extensiones separadas por ';' ("mov;mp4;png").
 std::string ChooseFile(const char* title, const char* filterName, const char* ext);
+std::vector<std::string> ChooseFiles(const char* title, const char* filterName, const char* ext, bool many = true);  // varios
 // Archivos soltados en la ventana principal desde el último fotograma (y dónde, en coordenadas de ImGui).
 bool TakeDroppedFiles(std::vector<std::string>& files, float& x, float& y);
 bool ALaPapelera(const std::string& ruta);  // false si no se ha podido: no lo borra del todo

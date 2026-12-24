@@ -33,6 +33,7 @@ bool LeeLook(const std::vector<Fila>& f, size_t& i, Look& l);      // en 'i', la
 void PonClip(Filas& f, const char* tipo, const Clip& c);
 bool LeeClip(const std::vector<Fila>& f, size_t& i, Clip& c);
 std::string TextoProyecto(const Proyecto& p);
+bool EsProyecto(const std::string& dir);
 bool LeeProyecto(const std::string& t, Proyecto& p);
 
 // ---- archivos
@@ -48,11 +49,21 @@ public:
     void Carga();                 // al arrancar. Deja un aviso si ha habido que tirar de una copia
     void Cuadro();                // cada cuadro: mira una vez por segundo si algo ha cambiado
     void Cierra();                // lo último, y espera a que esté en el disco
+    bool Abre(const std::string& dir, std::string& err);                      // otro proyecto: guarda el de ahora y carga ese, con su sesión
+    bool Crea(const std::string& nombre, bool copiar, std::string& err);      // en la carpeta de proyectos, y lo abre
+    void Atiende();               // lo que pide la ventana de Proyectos
     double cada = 1;              // segundos entre miradas
 
 private:
     struct Cosa { std::string ruta, datos; };
     void Mira();
+    void Vacia();                 // espera a que esté todo en el disco
+    void LeeGeneral();
+    void PonGeneral();
+    void PrimeraCarpeta(std::vector<std::string>& di);
+    void BuscaProyectos();
+    std::string raiz_, abierto_;
+    std::vector<std::string> recientes_;
     void Manda(const std::string& ruta, std::string datos, bool siempre = false);
     void Escribe();
     std::string Elige(const std::string& nombre, const std::string& tipo, bool& copia);
@@ -61,7 +72,8 @@ private:
     std::map<std::string, std::string> ultimo_;  // lo que ya se ha mandado a cada archivo
     std::thread hilo_;
     std::mutex mu_;
-    std::condition_variable cv_;
+    std::condition_variable cv_, vacia_;
+    bool escribiendo_ = false;
     std::deque<Cosa> cola_;
     std::vector<std::string> fallos_;            // rutas que no se han podido escribir
     bool acaba_ = false, cargado_ = false;

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "Carpeta.h"
 #include "Platform.h"
 #include "imgui_internal.h"
 #include "nucleo/FalseColor.h"
@@ -1168,6 +1169,11 @@ void Interfaz::CapaElegida(LayoutConfig& L) {
             const FcScale* s = FcFindScale(m.cfg, EscalaFc(m.cfg, l, in));
             r = campo("es", log ? "Escala · mide la señal en log" : "Escala · mide la imagen con el look, en IRE", s ? s->name : "", noms, "En log se mide en Stops; una imagen ya convertida, en IRE. Al cambiar de una a otra vuelve la escala que tenías en cada una");
             if (r >= 0) { (log ? l.fc : l.fcIre) = ids[r]; Sincroniza(L); return; }
+            Bot be;
+            be.h = 26;
+            be.pt = 12;
+            be.tip = "Cambiar sus colores y sus tramos, o hacer otra";
+            if (Boton("Cambiar la escala…", be) && s) { escLayout = L.name; AbreEscalas(s->id, l.input, l.id); }
             if (Casilla("de", "Medir la imagen que se ve", l.fcAfterLut, "Quitado, mide siempre la señal de la cámara, en Stops. Puesto, mide la imagen de esta capa: con el look, en IRE; si está en limpio, en Stops")) { Sincroniza(L); return; }
             int ley = -1;
             for (int k = 0; k < (int)L.layers.size(); ++k) if (L.layers[k].kind == 1 && L.layers[k].parent == l.id) ley = k;
@@ -1499,9 +1505,9 @@ void Interfaz::BarraMenus(float alto) {
                     if (v.empty()) for (int k : ListaVisible()) v.push_back(m.pr.clips[k].id);
                     if (!v.empty()) Exporta(v, varios ? std::to_string(v.size()) + " elegidos" : m.pr.NombreRuta(foco));
                 }
-                Item("Importar CDL, ALE, EDL o AMF…", false, "Aún no");
+                if (Item("Cargar CDL, ALE, EDL o AMF…")) CargaColor({});
                 ImGui::Separator();
-                if (Item("Abrir la carpeta de ajustes")) plat::OpenFolder(plat::ConfigPath(""));
+                if (Item("Abrir la carpeta del proyecto")) plat::OpenFolder(carpeta::En(""));
                 if (Item("Salir")) salir = true;
             } else if (i == 1) {
                 const std::string de = c.play.empty() ? std::string(" · directo ") + c.id : " · " + c.play;
@@ -1519,6 +1525,7 @@ void Interfaz::BarraMenus(float alto) {
             } else if (i == 3) {
                 if (Item("Datos de la señal SDI…")) { pantalla = Datos; if (!m.Busca(datosDe) || !m.Cam(datosDe).vivo.sdi) for (const auto& c2 : m.cams) if (c2.vivo.sdi) { datosDe = c2.id; break; } }
                 ImGui::Separator();
+                if (Item("Escalas de False Color…")) AbreEscalas(m.cfg.fcDefaultStops, m.Cam(cam).N(), -1);
                 Item("LUT boxes…", false, "Aún no");
                 Item("Stream Deck…", false, "Aún no");
                 Item("Tangent…", false, "Aún no");

@@ -78,6 +78,8 @@ void AncReader::PonRec(int r, const char* marca) {
     s_.brand = marca;
 }
 
+int AncReader::RecAhora() const { std::lock_guard<std::mutex> l(m_); return recVisto_; }
+
 void AncReader::Frame(const std::vector<AncPacket>& v, double fps) {
     std::lock_guard<std::mutex> l(m_);
     std::map<uint64_t, int> repes;

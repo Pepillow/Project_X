@@ -41,6 +41,7 @@ public:
     void UserBits(uint32_t bits, double fps);                          // los del timecode, si la tarjeta los da aparte
     void Reset();                                                      // sin señal
     SignalData Data() const;
+    int RecAhora() const;                                              // el del último cuadro, sin esperar a que se repita
     std::vector<AncKind> Kinds() const;
     // Registro: cada paquete, solo cuando cambia, con su momento. Lo escribe quien llama a SacaRegistro.
     void EmpiezaRegistro(const std::string& cabecera);

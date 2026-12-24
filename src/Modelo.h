@@ -82,7 +82,8 @@ struct Clip {
     int fpsTc = 25;                          // base del timecode
     // Señal simulada: de dónde sale la imagen
     std::string archivo;
-    bool sinVideo = false;                   // grabado de una toma SDI: de momento solo se guardan sus datos
+    bool sinVideo = false;                   // de una toma SDI, sin su imagen: no se grabó, o aún se está cerrando
+    bool full = false;                       // la señal grabada iba en rango Full
     double in = 0, out = 0;                  // su tramo de 'archivo', en segundos
     bool propio = false;                     // 'archivo' lo ha grabado el programa (no es un vídeo que hace de cámara)
     // Playback, en segundos desde el principio del clip
@@ -107,6 +108,29 @@ struct Filtro { std::string campo = "look"; int op = 0; std::string valor; };  /
 struct Grupo { std::string id, nombre; std::vector<std::string> niveles; Filtro f; };
 struct ReglaCorta { int escena = 0, toma = 0; };  // 0 poner «-», 1 vacío, 2 como estaba
 
+// ---- lo que llega: un CDL, y de qué clip es (Importar.h)
+struct ColorLeido {
+    std::string archivo;                  // de qué archivo sale, con su ruta
+    std::vector<std::string> nombres;     // cómo se llama el clip, por orden de confianza y sin extensión
+    std::string rollo, tc;                // si los trae: "A012" y el timecode de entrada
+    Cdl cdl;
+    bool amf = false;                     // un AMF dice todo lo demás; los otros, solo el CDL
+    Pipe pipe = Pipe::Aces2;
+    std::string idt, odt;                 // AMF: con nuestros nombres; vacíos si no se conocen
+    std::vector<std::string> clf;         // AMF: sus CLF, detrás del CDL
+    std::string nota;                     // lo que no se ha podido llevar
+    std::string Nombre() const { return nombres.empty() ? std::string() : nombres[0]; }
+};
+struct Llegado {
+    enum { Aplicado, Revisar, Fuera };    // Fuera: descartado o deshecho
+    ColorLeido c;
+    std::string clip, por, estado;        // a qué clip va, por qué se sabe y qué ha pasado
+    int que = Revisar;
+    std::vector<std::string> posibles;    // los clips que encajan
+    Look antes;                           // para deshacerlo
+    bool eraMod = false;
+};
+
 struct Proyecto {
     std::string nombre, carpeta;
     std::vector<Clip> clips;
@@ -116,11 +140,20 @@ struct Proyecto {
     std::map<std::string, std::vector<std::string>> vistas;
     int cortoSeg = 3, cortoEs = 0;           // 0 clip falso, 1 claqueta de una serie
     ReglaCorta reglaFalso{0, 0}, reglaClaqueta{2, 2};
+    int codec = 3;                           // imagen de las tomas SDI: 0 no se graba; 1 a 4, ProRes Proxy, LT, 422 y HQ
+    std::string grabarEn;                    // dónde, si no es en «Clips»
     int alParar = 0;                         // al dejar de grabar: 0 seguir en directo, 1 pasar a playback
     std::map<std::string, std::string> claqueta;  // d, sc, sh, tk, loc, ie, dn... y la ficha del rodaje: lo hereda cada clip nuevo
     std::vector<std::string> equipo = {"dir", "dop", "foq", "dit"};  // puestos que se ven en la ficha, en orden
     std::map<std::string, std::string> luts; // los LUT cargados: nombre y archivo en LUT/
     std::string logo;                        // imagen para los informes
+    std::vector<Llegado> llegados;           // CDL y AMF que han llegado, los últimos primero
+    std::map<std::string, std::string> leidos;  // archivos de la carpeta vigilada ya mirados que siguen ahí: tamaño y fecha
+    std::string vigila;                      // la carpeta vigilada, si no es «Importar»
+    std::string ocf, ocfSub = "01_OCF";      // AMF · DaVinci workflow: dónde están los originales, y en qué subcarpeta
+    int ocfHdr = 0;                          // si un look tiene SDR y HDR, cuál se copia
+    std::map<std::string, std::string> amfCopiados;  // junto a los originales: ruta y clip
+    int alCargar = 0;                        // qué se hace con lo ya cargado: 0 pasarlo a «Hechos», 1 borrarlo, 2 dejarlo
     std::vector<std::string> CamposFicha() const;  // los que se rellenan una vez para todo el rodaje
     int FaltaFicha() const;                  // clips a los que les falta algún dato de la ficha
     void PonFicha();                         // rellena solo lo vacío
@@ -141,7 +174,8 @@ struct Proyecto {
 std::string EtiquetaNivel(const std::string& campo, const std::string& valor);
 bool MenorNatural(const std::string& a, const std::string& b);          // "2" antes que "10"
 bool ContieneTexto(const std::string& texto, const std::string& busca); // sin mirar mayúsculas
-Proyecto ProyectoDePrueba();                                            // datos inventados
+Proyecto ProyectoDePrueba();
+Proyecto ProyectoVacio();                                                // lo de fábrica, sin clips                                            // datos inventados
 std::string TcMas(const std::string& tc, long fotogramas, int fps);
 long TcAFotogramas(const std::string& tc, int fps);
 std::string FotogramasATc(long f, int fps);

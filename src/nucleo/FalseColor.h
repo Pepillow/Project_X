@@ -134,7 +134,7 @@ bool FcScaleFromText(const std::string& text, FcScale& out);
 bool FcScaleSetKey(FcScale& s, const std::string& key, const std::string& val);
 
 // ---- importar y exportar
-// .tfc4 de Nobe OmniScope: sus posiciones son % IRE de la señal, que se pasan a diafragmas con la
+// .tfc4, un formato de escalas de false color: sus posiciones son % IRE de la señal, que se pasan a diafragmas con la
 // curva indicada (Rec 709 = la escala queda en IRE). Se trabaja con el texto: la interfaz lee y
 // escribe los archivos (rutas con acentos en Windows).
 bool FcParseTfc4(const std::string& text, const std::string& name, int curve, int ei, FcScale& out, std::string& err);

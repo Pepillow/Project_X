@@ -8,7 +8,13 @@
 #include <random>
 #include <set>
 
+#include "Carpeta.h"
+#include "Guardado.h"
+#include "Importar.h"
 #include "Platform.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STBI_WRITE_NO_STDIO
+#include "terceros/stb_image_write.h"
 
 std::string Numero(double v) {
     if (std::fabs(v) < 5e-7) v = 0;
@@ -154,98 +160,271 @@ std::string TextoCsv(const Proyecto& p, const std::vector<const Clip*>& v) {
     return r;
 }
 
-std::string TextoAmf(const Clip& c, const std::string& salida, std::string& nota) {
-    // Solo las que tienen identificador comprobado en la lista oficial de la Academia
-    static const std::map<std::string, std::string> odt = {
-        {"2.0 · SDR 100 nits · Rec 709", "Rec709-D65_100nit_in_Rec709-D65_BT1886"}, {"2.0 · HDR 500 nits · P3-D65", "P3-D65_500nit_in_P3-D65_ST2084"},
-        {"2.0 · HDR 1000 nits · P3-D65", "P3-D65_1000nit_in_P3-D65_ST2084"}, {"2.0 · HDR 2000 nits · P3-D65", "P3-D65_2000nit_in_P3-D65_ST2084"},
-        {"2.0 · HDR 4000 nits · P3-D65", "P3-D65_4000nit_in_P3-D65_ST2084"}, {"2.0 · HDR 1000 nits · Rec 2020", "Rec2100-D65_1000nit_in_Rec2100-D65_ST2084"},
-        {"2.0 · HDR 4000 nits · Rec 2020", "Rec2100-D65_4000nit_in_Rec2100-D65_ST2084"}, {"2.0 · Cine HDR 108 nits · P3-D65", "P3-D65_108nit_in_P3-D65_ST2084"}};
-    nota.clear();
-    if (!c.look.Aces()) { nota = "sin ACES no lleva AMF"; return ""; }
+bool PideClf(const Look& l, const std::string& salida) {
+    for (Destino d : Destinos(l, salida)) if (d == Destino::Amf) return true;
+    return false;
+}
+std::vector<PasoColor> PasosClf(const Look& l, const std::string& salida, const std::function<int(const std::string&)>& id) {
+    Look q = l;
+    q.nodos.clear();
+    const auto d = Destinos(l, salida);
+    for (int i : Secuencia(l, salida)) if (d[i] == Destino::Amf) q.nodos.push_back(l.nodos[i]);
+    return PasosDe(q, salida, 0, id);
+}
+std::string PuedeAmf(const Clip& c, const std::string& salida) {
+    if (!c.look.Aces()) return "sin ACES no lleva AMF";
+    const NodoColor *o = NodoDeSalida(c.look, salida), *in = nullptr;
+    for (const auto& n : c.look.nodos) if (n.t == Nodo::Idt) in = &n;
+    if (!o || !AmfDeOdt(o->nombre)) return "la ODT " + (o ? o->nombre : std::string()) + " no está en la lista de la Academia";
+    if (!in || !AmfDeIdt(in->nombre, c.look.p)) return "la IDT " + (in ? in->nombre : std::string()) + " no está en la lista de la Academia";
+    return "";
+}
+std::string TextoAmf(const Clip& c, const std::string& salida, std::string& nota, const std::string& clf, const Original* original) {
+    nota = PuedeAmf(c, salida);
+    if (nota.empty() && clf.empty() && PideClf(c.look, salida)) nota = "lleva curvas o LUT, y hace falta su CLF";
+    if (!nota.empty()) return "";
     const NodoColor *o = NodoDeSalida(c.look, salida), *in = nullptr;
     for (const auto& n : c.look.nodos)
         if (n.t == Nodo::Idt) in = &n;
-    if (!o || !odt.count(o->nombre)) { nota = "esa ODT aún no se puede llevar en un AMF"; return ""; }
-    if (!in || in->nombre != "ARRI LogC4") { nota = "de momento solo hay AMF para ARRI LogC4"; return ""; }
-    for (Destino d : Destinos(c.look, salida))
-        if (d == Destino::Amf) { nota = "lleva curvas o LUT, que aún no se exportan como CLF"; return ""; }
     char fecha[32];
     const time_t t = time(nullptr);
     strftime(fecha, sizeof(fecha), "%Y-%m-%dT%H:%M:%SZ", gmtime(&t));
-    const std::string f = fecha, T = "urn:ampas:aces:transformId:v2.0:", n = Xml(c.id);
+    const bool v1 = c.look.p == Pipe::Aces13;
+    const std::string f = fecha, T = v1 ? "urn:ampas:aces:transformId:v1.5:" : "urn:ampas:aces:transformId:v2.0:", n = Xml(original ? original->nombre : c.id);
+    const std::string cct[2] = {v1 ? "ACEScsc.Academy.ACES_to_ACEScct.a1.0.3" : "CSC.Academy.ACES_to_ACEScct.a2.v1", v1 ? "ACEScsc.Academy.ACEScct_to_ACES.a1.0.3" : "CSC.Academy.ACEScct_to_ACES.a2.v1"};
     auto info = [&](const std::string& i) {
         return i + "<aces:dateTime>\n" + i + "  <aces:creationDateTime>" + f + "</aces:creationDateTime>\n" + i + "  <aces:modificationDateTime>" + f +
                "</aces:modificationDateTime>\n" + i + "</aces:dateTime>\n" + i + "<aces:uuid>" + Uuid() + "</aces:uuid>\n";
     };
     const Cdl k = CdlDelClip(c.look, salida);
+    const std::string odt = AmfDeOdt(o->nombre);
+    // En ACES 1.3, las ODT de SDR van detrás de la RRT; las de HDR ya la llevan dentro
+    const std::string sal = odt.compare(0, 4, "ODT.") ? "      <aces:transformId>" + T + odt + "</aces:transformId>\n"
+        : "      <aces:referenceRenderingTransform>\n        <aces:transformId>" + T + "RRT.a1.0.3</aces:transformId>\n      </aces:referenceRenderingTransform>\n"
+          "      <aces:outputDeviceTransform>\n        <aces:transformId>" + T + odt + "</aces:transformId>\n      </aces:outputDeviceTransform>\n";
     return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<aces:acesMetadataFile xmlns:aces=\"urn:ampas:aces:amf:v2.0\" xmlns:cdl=\"urn:ASC:CDL:v1.01\" version=\"2.0\">\n"
            "  <aces:amfInfo>\n    <aces:description>" + Xml(c.look.nombre) + "</aces:description>\n" + info("    ") + "  </aces:amfInfo>\n  <aces:clipId>\n    <aces:clipName>" + n +
-           "</aces:clipName>\n    <aces:file>" + n + ExtensionDe(c) + "</aces:file>\n  </aces:clipId>\n  <aces:pipeline>\n    <aces:pipelineInfo>\n" + info("      ") +
-           "      <aces:systemVersion>\n        <aces:majorVersion>2</aces:majorVersion>\n        <aces:minorVersion>0</aces:minorVersion>\n        <aces:patchVersion>0</aces:patchVersion>\n"
-           "      </aces:systemVersion>\n    </aces:pipelineInfo>\n    <aces:inputTransform applied=\"false\">\n      <aces:transformId>" + T + "CSC.Arri.LogC4_to_ACES.a2.v1</aces:transformId>\n"
+           "</aces:clipName>\n    <aces:file>" + n + (original ? Xml(original->ext) : ExtensionDe(c)) + "</aces:file>\n  </aces:clipId>\n  <aces:pipeline>\n    <aces:pipelineInfo>\n" + info("      ") +
+           "      <aces:systemVersion>\n        <aces:majorVersion>" + (v1 ? "1" : "2") + "</aces:majorVersion>\n        <aces:minorVersion>" + (v1 ? "3" : "0") + "</aces:minorVersion>\n        <aces:patchVersion>0</aces:patchVersion>\n"
+           "      </aces:systemVersion>\n    </aces:pipelineInfo>\n    <aces:inputTransform applied=\"false\">\n      <aces:transformId>" + T + AmfDeIdt(in->nombre, c.look.p) + "</aces:transformId>\n"
            "    </aces:inputTransform>\n    <aces:lookTransform applied=\"false\">\n      <aces:description>CDL</aces:description>\n      <aces:cdlWorkingSpace>\n        <aces:toCdlWorkingSpace>\n"
-           "          <aces:transformId>" + T + "CSC.Academy.ACES_to_ACEScct.a2.v1</aces:transformId>\n        </aces:toCdlWorkingSpace>\n        <aces:fromCdlWorkingSpace>\n"
-           "          <aces:transformId>" + T + "CSC.Academy.ACEScct_to_ACES.a2.v1</aces:transformId>\n        </aces:fromCdlWorkingSpace>\n      </aces:cdlWorkingSpace>\n"
+           "          <aces:transformId>" + T + cct[0] + "</aces:transformId>\n        </aces:toCdlWorkingSpace>\n        <aces:fromCdlWorkingSpace>\n"
+           "          <aces:transformId>" + T + cct[1] + "</aces:transformId>\n        </aces:fromCdlWorkingSpace>\n      </aces:cdlWorkingSpace>\n"
            "      <cdl:ASC_SOP>\n        <cdl:Slope>" + Tres(k.s) + "</cdl:Slope>\n        <cdl:Offset>" + Tres(k.o) + "</cdl:Offset>\n        <cdl:Power>" + Tres(k.p) +
-           "</cdl:Power>\n      </cdl:ASC_SOP>\n      <cdl:ASC_SAT>\n        <cdl:Saturation>" + Numero(k.sat) + "</cdl:Saturation>\n      </cdl:ASC_SAT>\n    </aces:lookTransform>\n"
-           "    <aces:outputTransform applied=\"false\">\n      <aces:transformId>" + T + "Output.Academy." + odt.at(o->nombre) + ".a2.v1</aces:transformId>\n    </aces:outputTransform>\n"
+           "</cdl:Power>\n      </cdl:ASC_SOP>\n      <cdl:ASC_SAT>\n        <cdl:Saturation>" + Numero(k.sat) + "</cdl:Saturation>\n      </cdl:ASC_SAT>\n    </aces:lookTransform>\n" +
+           (clf.empty() ? std::string() : "    <aces:lookTransform applied=\"false\">\n      <aces:description>LUT</aces:description>\n      <aces:file>" + Xml(clf) + "</aces:file>\n    </aces:lookTransform>\n") +
+           "    <aces:outputTransform applied=\"false\">\n" + sal + "    </aces:outputTransform>\n"
            "  </aces:pipeline>\n</aces:acesMetadataFile>\n";
 }
+std::string TextoClf(const Lut3D& l, const std::string& nombre) {  // la misma forma que se probó con DaVinci
+    const std::string log = "<LogParams base=\"2\" linSideSlope=\"1\" linSideOffset=\"0\" logSideSlope=\"0.0570776255707763\" logSideOffset=\"0.554794520547945\" linSideBreak=\"0.0078125\" />";
+    const std::string bits = " inBitDepth=\"32f\" outBitDepth=\"32f\"";
+    const int n = l.size;
+    std::string s = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ProcessList compCLFversion=\"3\" xmlns=\"urn:AMPAS:CLF:v3.0\" id=\"" + Uuid().substr(9) + "\" name=\"" + Xml(nombre) + "\">\n"
+        "    <Description>Look en ACEScct, " + std::to_string(n) + " puntos</Description>\n    <InputDescriptor>ACES2065-1</InputDescriptor>\n    <OutputDescriptor>ACES2065-1</OutputDescriptor>\n"
+        "    <Matrix" + bits + ">\n        <Array dim=\"3 3\">\n1.45143931614567 -0.23651074689374 -0.214928569251925\n-0.0765537733960206 1.17622969983357 -0.0996759264375522\n0.00831614842569772 -0.00603244979102103 0.997716301365323\n        </Array>\n    </Matrix>\n"
+        "    <Log" + bits + " style=\"cameraLinToLog\">\n        " + log + "\n    </Log>\n    <LUT3D" + bits + " interpolation=\"tetrahedral\">\n        <Array dim=\"" + std::to_string(n) + " " + std::to_string(n) + " " + std::to_string(n) + " 3\">\n";
+    s.reserve(s.size() + l.rgb.size() * 10 + 2000);
+    char b[64];
+    for (int r = 0; r < n; ++r) for (int g = 0; g < n; ++g) for (int z = 0; z < n; ++z) for (int c = 0; c < 3; ++c) {  // en un CLF el azul va más rápido; en un .cube, el rojo
+        const double x = l.rgb[((size_t)(z * n + g) * n + r) * 3 + c];
+        const long long k = std::llround(std::fabs(x) * 1e7);
+        snprintf(b, sizeof(b), "%s%lld.%07lld%c", x < 0 && k ? "-" : "", k / 10000000, k % 10000000, c < 2 ? ' ' : '\n');
+        s += b;
+    }
+    return s + "        </Array>\n    </LUT3D>\n    <Log" + bits + " style=\"cameraLogToLin\">\n        " + log + "\n    </Log>\n    <Matrix" + bits + ">\n        <Array dim=\"3 3\">\n"
+        "0.695452241357452 0.140678696470294 0.163869062172254\n0.0447945633720377 0.859671118456422 0.0955343181715404\n-0.00552588255811354 0.00402521030597866 1.00150067225213\n        </Array>\n    </Matrix>\n</ProcessList>\n";
+}
+std::string TextoAle(const Proyecto& p, const std::vector<const Clip*>& v, int fps) {
+    const std::pair<const char*, const char*> col[] = {{"Scene", "sc"}, {"Shot", "sh"}, {"Take", "tk"}, {"Camera", "cam"}, {"Shoot Day", "d"}, {"Location", "loc"}, {"Comments", "com"}, {"ISO", "ei"}, {"White Point", "wb"}, {"Lens", "lens"}, {"T-Stop", "stop"}, {"Filter", "filt"}, {"Look", "look"}, {"LUT", "lut"}, {"ODT", "odt"}};
+    std::string s = "Heading\r\nFIELD_DELIM\tTABS\r\nVIDEO_FORMAT\t1080\r\nAUDIO_FORMAT\t48khz\r\nFPS\t" + std::to_string(fps) + "\r\n\r\nColumn\r\nName\tTracks\tStart\tEnd\tTape\tSource File\tASC_SOP\tASC_SAT";
+    for (const auto& c : col) s += std::string("\t") + c.first;
+    s += "\r\n\r\nData\r\n";
+    for (const Clip* c : v) {
+        const Cdl k = CdlDelClip(c->look, c->look.salidas[0]);
+        s += c->id + "\tV\t" + c->D("tc") + "\t" + c->D("tco") + "\t" + c->id + "\t" + c->id + ExtensionDe(*c) + "\t(" + Tres(k.s) + ")(" + Tres(k.o) + ")(" + Tres(k.p) + ")\t" + Numero(k.sat);
+        for (const auto& x : col) {
+            std::string t = p.Valor(*c, x.second);
+            if (t == "—") t.clear();
+            for (char& q : t) if (q == '\t' || q == '\r' || q == '\n') q = ' ';
+            s += "\t" + t;
+        }
+        s += "\r\n";
+    }
+    return s;
+}
+std::string Jpg(const Imagen8& im, int calidad) {
+    std::string r;
+    stbi_write_jpg_to_func([](void* c, void* d, int n) { ((std::string*)c)->append((const char*)d, n); }, &r, im.w, im.h, 3, im.rgb.data(), calidad);
+    return r;
+}
 
-std::vector<Archivo> PreparaExportar(const Proyecto& p, const std::vector<const Clip*>& v, const OpcionesExportar& o, std::vector<std::string>& notas) {
+namespace {
+double Azar(const std::string& id) { std::mt19937 g((unsigned)std::hash<std::string>{}(id)); return .1 + .8 * (g() / 4294967296.0); }  // del mismo clip, siempre el mismo cuadro
+double Momento(const Clip& c, int cual) {  // segundo del clip
+    const double a = std::max(0.0, c.desde), b = c.hasta > a ? c.hasta : std::max(a, c.Dur());
+    return cual == 1 ? a : a + (b - a) * (cual == 2 ? Azar(c.id) : .5);
+}
+const char* kSalidaDe(const Look& l, bool hdr) {  // la primera salida SDR (o HDR), y si no hay, la primera
+    for (const auto& s : l.salidas) if ((SalidaCorta(NodoDeSalida(l, s)).find("HDR") != std::string::npos) == hdr) return s.c_str();
+    return l.salidas[0].c_str();
+}
+}  // namespace
+
+std::vector<Archivo> PreparaExportar(const Proyecto& p, const std::vector<const Clip*>& v, const OpcionesExportar& o, std::vector<std::string>& notas, const Cocina* k, bool nombres) {
     std::vector<Archivo> r;
     std::set<std::string> usados;
-    auto pon = [&](const std::string& base, const std::string& ext, const std::string& d) {  // los repetidos se numeran
+    auto pon = [&](const std::string& base, const std::string& ext, std::string d, std::function<bool(std::string&, std::string&)> haz = nullptr) {  // los repetidos se numeran
         std::string n = base + ext;
-        for (int k = 2; !usados.insert(n).second; ++k) n = base + "_" + std::to_string(k) + ext;
-        r.push_back({n, d});
+        for (int i = 2; !usados.insert(n).second; ++i) n = base + "_" + std::to_string(i) + ext;
+        r.push_back({n, std::move(d), std::move(haz), ""});
+        return n;
     };
     std::vector<std::pair<std::string, Cdl>> todos;
-    std::map<std::string, int> por;
+    std::map<std::string, int> por, van;
+    std::map<std::string, std::string> clfs;  // los que hacen lo mismo comparten CLF
+    auto clave = [](const std::vector<PasoColor>& ps) {
+        std::string s;
+        for (const auto& x : ps) {
+            s += std::to_string((int)x.tipo) + "," + std::to_string(x.lut) + "," + Num(x.escala);
+            for (int i = 0; i < 3; ++i) s += "," + Num(x.cdl.s[i]) + "," + Num(x.cdl.o[i]) + "," + Num(x.cdl.p[i]);
+            s += "," + Num(x.cdl.sat);
+            if (x.tabla) for (float f : *x.tabla) s.append((const char*)&f, sizeof(f));
+        }
+        return s;
+    };
+    auto hazClf = [k](const Look& l, const std::string& s, const std::string& nombre) {
+        return [k, l, s, nombre](std::string& d, std::string& err) {
+            const auto ps = PasosClf(l, s, k->id);
+            Lut3D x;
+            if (ps.size() == 1 && ps[0].tipo == PasoColor::Lut) {  // un LUT solo: sus puntos, sin pasarlo por ningún sitio
+                for (const auto& n : l.nodos) if (n.t == Nodo::Lut && k->id(n.nombre) == ps[0].lut && k->cargado(n.nombre, x)) break;
+                bool cubo = x.size > 1;
+                for (int i = 0; i < 3; ++i) cubo = cubo && x.domainMin[i] == 0 && x.domainMax[i] == 1;
+                if (!cubo) x = Lut3D();
+            }
+            if (!x.size) {
+                Lut3D g;
+                if (!k->lut(ps, 33, x, err) || !k->lut(ps, 65, g, err)) return false;
+                double mx = 0, sm = 0;  // ¿bastan 33 puntos? Se mira lo que se equivocan donde el de 65 tiene los suyos
+                size_t cu = 0;
+                for (int b = 1; b < 65; b += 6) for (int gg = 1; gg < 65; gg += 6) for (int rr = 1; rr < 65; rr += 6) {
+                    const float in[3] = {rr / 64.f, gg / 64.f, b / 64.f};
+                    float sal[3];
+                    ApplyLut(x, in, sal);
+                    for (int c = 0; c < 3; ++c, ++cu) { const double e = std::fabs(sal[c] - g.rgb[((size_t)(b * 65 + gg) * 65 + rr) * 3 + c]) * 1023; mx = std::max(mx, e); sm += e; }
+                }
+                if (mx > 2 || sm / cu > .25) x = std::move(g);
+            }
+            d = TextoClf(x, nombre);
+            return true;
+        };
+    };
     for (const Clip* c : v) {
         const std::string b = NombreArchivo(p, *c, o);
         const bool varios = c->look.salidas.size() > 1;
+        auto cola = [&](const std::string& s) { return varios ? "_" + Limpia(SalidaCorta(NodoDeSalida(c->look, s)), "_") : std::string(); };
         if (o.cdl) {
             const int n = NumCdls(c->look);
             for (int i = 0; i < n; ++i) {
-                const std::string s = c->look.salidas[i], suf = n > 1 ? "_" + Limpia(SalidaCorta(NodoDeSalida(c->look, s)), "_") : "";
+                const std::string s = c->look.salidas[i], suf = n > 1 ? cola(s) : "";
                 const std::pair<std::string, Cdl> x(c->id + suf, CdlDelClip(c->look, s));
                 if (o.cdlTipo == 2) todos.push_back(x);
-                else pon(b + suf, o.cdlTipo == 1 ? ".cc" : ".cdl", TextoCdl({x}, o.cdlTipo));
+                else pon(b + suf, o.cdlTipo == 1 ? ".cc" : ".cdl", nombres ? "" : TextoCdl({x}, o.cdlTipo));
             }
         }
         if (o.amf)
             for (const auto& s : c->look.salidas) {
-                std::string nota;
-                const std::string t = TextoAmf(*c, s, nota);
-                if (t.empty()) ++por[nota];
-                else pon(b + (varios ? "_" + Limpia(SalidaCorta(NodoDeSalida(c->look, s)), "_") : ""), ".amf", t);
+                std::string nota = PuedeAmf(*c, s), clf;
+                if (nota.empty() && PideClf(c->look, s)) {
+                    if (!k) nota = "lleva curvas o LUT";
+                    else {
+                        const auto ps = PasosClf(c->look, s, k->id);
+                        const std::string cl = clave(ps);
+                        if (!clfs.count(cl)) {
+                            std::string n = Limpia(ps.size() == 1 && ps[0].tipo == PasoColor::Lut ? p.Valor(*c, "lut") : c->look.nombre, "_");
+                            if (n.empty()) n = b;
+                            const size_t i = r.size();
+                            clfs[cl] = pon(n, ".clf", "", nullptr);
+                            r[i].haz = hazClf(c->look, s, n);
+                        }
+                        clf = clfs[cl];
+                    }
+                }
+                if (!nota.empty()) { ++por[nota]; continue; }
+                pon(b + cola(s), ".amf", nombres ? "" : TextoAmf(*c, s, nota, clf));
             }
+        if (o.lut)
+            for (const auto& s : c->look.salidas) {
+                const int n = o.lutTipo == 0 ? 65 : o.lutTipo == 1 ? 33 : 17;
+                if (!k) continue;
+                const std::string nom = b + cola(s);
+                pon(nom, ".cube", "", [k, l = c->look, s, n, nom](std::string& d, std::string& err) {
+                    Lut3D x;
+                    if (!k->lut(PasosDe(l, s, 0, k->id), n, x, err)) return false;
+                    d = CubeText(x, nom);
+                    return true;
+                });
+            }
+        if (o.imagen && k) {
+            if (c->archivo.empty()) ++van["sin vídeo: se quedan sin imagen de referencia"];
+            else pon(b, ".jpg", "", [k, c, t = Momento(*c, o.imagenTipo)](std::string& d, std::string& err) {
+                Imagen8 im;
+                if (!k->cuadro(*c, t, 1920, false, im, err)) return false;
+                d = Jpg(im);
+                return true;
+            });
+        }
+        if (o.davinci && k) {
+            const auto i = k->originales.find(c->id);
+            const std::string s = kSalidaDe(c->look, k->davinciSalida == 1), nota = PuedeAmf(*c, s);
+            if (i == k->originales.end()) ++van["sin encontrar su original"];
+            else if (!nota.empty()) ++por[nota];
+            else {
+                const Original& q = i->second;
+                const std::string ruta = q.dir + "/" + q.nombre, clf = PideClf(c->look, s) ? q.nombre + ".clf" : "";
+                if (!clf.empty()) r.push_back({ruta + ".clf", "", hazClf(c->look, s, q.nombre), c->id});
+                std::string nada;
+                r.push_back({ruta + ".amf", nombres ? "" : TextoAmf(*c, s, nada, clf, &q), nullptr, c->id});
+            }
+        }
     }
     const std::string base = Limpia(p.nombre, "_");
-    if (!todos.empty()) pon(base, ".ccc", TextoCdl(todos, 2));
+    if (!todos.empty()) pon(base, ".ccc", nombres ? "" : TextoCdl(todos, 2));
     if (o.edl) {
         std::map<std::string, std::vector<const Clip*>> g;
         for (const Clip* c : v) g[o.edlTipo ? base : c->D("reel").empty() ? Rollo(*c) : c->D("reel")].push_back(c);
         for (auto& x : g) {
             std::stable_sort(x.second.begin(), x.second.end(), [](const Clip* a, const Clip* b) { return a->D("tc") < b->D("tc"); });
-            pon(x.first, ".edl", TextoEdl(x.first, x.second));
+            pon(x.first, ".edl", nombres ? "" : TextoEdl(x.first, x.second));
         }
     }
-    if (o.csv) pon(base + "_metadatos", ".csv", TextoCsv(p, v));
+    if (o.ale) {  // un ALE lleva una sola base de tiempo
+        std::map<int, std::vector<const Clip*>> g;
+        for (const Clip* c : v) g[c->fpsTc].push_back(c);
+        for (const auto& x : g) pon(base + (g.size() > 1 ? "_" + std::to_string(x.first) + "fps" : ""), ".ale", nombres ? "" : TextoAle(p, x.second, x.first));
+    }
+    if (o.csv) pon(base + "_metadatos", ".csv", nombres ? "" : TextoCsv(p, v));
+    if (o.informe && k && !v.empty()) pon(base + "_informe", ".pdf", "", [&p, v, k](std::string& d, std::string&) { d = InformePdf(p, v, k); return true; });
     for (const auto& x : por) notas.push_back(std::to_string(x.second) + " AMF sin crear: " + x.first);
+    for (const auto& x : van) notas.push_back(std::to_string(x.second) + (x.second == 1 ? " clip " : " clips ") + x.first);
     return r;
 }
 
+bool EscribeUno(const Archivo& a, const std::string& carpeta, std::string& err) {
+    std::string d;
+    if (a.haz && !a.haz(d, err)) { err = a.nombre + ": " + (err.empty() ? "no se ha podido hacer" : err); return false; }
+    if (!a.haz) d = a.datos;
+    const std::string ruta = a.clip.empty() ? carpeta + "/" + a.nombre : a.nombre;
+    if (LeeArchivo(ruta) == d) return true;  // ya está, igual
+    FILE* f = plat::OpenFile(ruta, "wb");
+    if (!f) { err = "no se puede escribir " + ruta; return false; }
+    const bool ok = fwrite(d.data(), 1, d.size(), f) == d.size();
+    if (fclose(f) != 0 || !ok) { err = "no se ha podido escribir " + ruta; return false; }
+    return true;
+}
 bool EscribeExportar(const std::vector<Archivo>& v, const std::string& carpeta, std::string& err) {
-    for (size_t i = 1; i <= carpeta.size(); ++i)  // crea las carpetas que falten
-        if (i == carpeta.size() || carpeta[i] == '/' || carpeta[i] == '\\') plat::MakeDir(carpeta.substr(0, i));
-    for (const auto& a : v) {
-        FILE* f = plat::OpenFile(carpeta + "/" + a.nombre, "wb");
-        if (!f) { err = "no se puede escribir en " + carpeta; return false; }
-        const bool ok = fwrite(a.datos.data(), 1, a.datos.size(), f) == a.datos.size();
-        if (fclose(f) != 0 || !ok) { err = "no se ha podido escribir " + a.nombre; return false; }
-    }
+    carpeta::CreaTodas(carpeta);
+    for (const auto& a : v) if (!EscribeUno(a, carpeta, err)) return false;
     return true;
 }
