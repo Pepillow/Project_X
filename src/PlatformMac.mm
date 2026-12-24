@@ -159,6 +159,11 @@ void ShowError(const std::string& msg) {
     }
 }
 
+bool ALaPapelera(const std::string& ruta) {
+    @autoreleasepool {
+        return [[NSFileManager defaultManager] trashItemAtURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:ruta.c_str()]] resultingItemURL:nil error:nil] == YES;
+    }
+}
 void OpenFolder(const std::string& path) {
     @autoreleasepool {
         NSString* p = [NSString stringWithUTF8String:path.c_str()];

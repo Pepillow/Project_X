@@ -40,6 +40,8 @@ public:
     bool ordenAsc = false;
     std::map<std::string, float> anchos;  // de cada columna, en puntos
     float reparto = .44f;            // altura de la biblioteca
+    std::vector<std::string> borrando;  // clips que se van a eliminar, a falta de confirmarlo
+    char Linea();                    // la línea de tiempo que se maneja: 0, el playback; '1'…, esa referencia
 
 private:
     Motor& m;
@@ -49,6 +51,7 @@ private:
     void BorraCapa(LayoutConfig& l);
     void TipoCapa(LayoutConfig& l, int i, int tipo);
     void NuevaCapa(LayoutConfig& l, int entrada, int tipo, float cx, float cy);
+    void MenuCapa(LayoutConfig& l, float x, float y);
     void PegaCapa(LayoutConfig& l, const std::vector<LayerConfig>& v);
     std::vector<LayerConfig> CapaConHijas(const LayoutConfig& l, int i) const;
     void Divide(LayoutConfig& l, int modo);
@@ -65,6 +68,16 @@ private:
     void Biblioteca();
     void Tabla(const std::vector<int>& lista);
     void Claqueta();
+    float AltoLinea();
+    void LineaTiempo(float w, float h);
+    void Teclas();
+    bool EditorCurva(const std::string& id, std::vector<double>& v);
+    void DialogoEliminar();
+    int coge = 0, punto = -1;        // qué se arrastra en la línea de tiempo; qué punto de la curva
+    bool seguia = false;
+    struct Pareja { double t = -9; std::vector<std::string> con; Proyecto::Enlace como = Proyecto::Solo; };
+    std::map<std::string, Pareja> parejas;  // con quién se reproduce cada clip a la vista; se mira dos veces por segundo
+    const Pareja& ParejaDe(const std::string& clip);
     void BarraMenus(float alto);
     void PanelColumnas();
     void Entradas(float w, float h);
@@ -84,9 +97,9 @@ private:
     void DialogoExportar();
     void DialogoGrupo();
     // otras
-    void PantallaProyectos();
+    void VentanaProyectos();
     void Ficha();
-    void PantallaAjustes();
+    void VentanaAjustes();
     void EligeArchivo(Camara& c);
     void Imagen(void* t, int w, int h, ImVec2 a, ImVec2 b, float radio = 0);
     std::vector<std::string> ALos(const std::string& clip) const;

@@ -55,6 +55,31 @@ fragment float4 PSLut(V in [[stage_in]], texture2d<float> src [[texture(0)]], te
     }
     return float4(v, 1);
 }
+// Curvas (Curvas.cpp hace lo mismo en la CPU): fila 0 y 1 de la tabla
+static float4 T(texture2d<float> tab, uint fila, float x) {
+    float q = saturate(x) * 1023;
+    int i = (int)q;
+    return mix(tab.read(uint2(i, fila)), tab.read(uint2(min(i + 1, 1023), fila)), q - i);
+}
+fragment float4 PSRgb(V in [[stage_in]], texture2d<float> src [[texture(0)]], texture2d<float> tab [[texture(1)]]) {
+    float3 x = src.read(uint2(in.pos.xy)).rgb, d = x - saturate(x);
+    return float4(float3(T(tab, 0, x.r).r, T(tab, 0, x.g).g, T(tab, 0, x.b).b) + d, 1);
+}
+fragment float4 PSHue(V in [[stage_in]], texture2d<float> src [[texture(0)]], texture2d<float> tab [[texture(1)]], constant CB& gc [[buffer(0)]]) {
+    const float3 w = float3(0.2126, 0.7152, 0.0722);
+    float3 x = src.read(uint2(in.pos.xy)).rgb;
+    float Y = dot(x, w), a = x.r - (x.g + x.b) * 0.5, b = (x.g - x.b) * 0.8660254, c = sqrt(a * a + b * b);
+    float h = c > 1e-7 ? atan2(b, a) / 6.2831853 : 0;
+    h -= floor(h);
+    if (h >= 1) h = 0;
+    float q = h * 1024;
+    int i = min((int)q, 1023);
+    float4 o = mix(tab.read(uint2(i, 0)), tab.read(uint2((i + 1) & 1023, 0)), q - i);
+    float g = o.b * T(tab, 1, Y).r * T(tab, 1, c / gc.P.w).g;
+    float a1 = (a * o.r - b * o.g) * g, b1 = (a * o.g + b * o.r) * g;
+    float3 r = float3(a1 * 2 / 3, -a1 / 3 + b1 * 0.57735027, -a1 / 3 - b1 * 0.57735027);
+    return float4(r + Y + o.a * min(1.0f, c / (gc.P.w * 0.2)) - dot(r, w), 1);
+}
 )";
 
 struct Const { float s[4], o[4], p[4], dmin[4], dmax[4]; };
@@ -69,7 +94,8 @@ public:
         dev_ = (__bridge id<MTLDevice>)dev;
         cola_ = (__bridge id<MTLCommandQueue>)cola;
         lib_ = Biblioteca(kComun, err);
-        if (!lib_ || !Par(lib_, @"PSCdl", cdl_, err) || !Par(lib_, @"PSCopia", copia_, err) || !Par(lib_, @"PSLut", lutp_, err)) return false;
+        if (!lib_ || !Par(lib_, @"PSCdl", cdl_, err) || !Par(lib_, @"PSCopia", copia_, err) || !Par(lib_, @"PSLut", lutp_, err) ||
+            !Par(lib_, @"PSRgb", rgb_, err) || !Par(lib_, @"PSHue", hue_, err)) return false;
         MTLSamplerDescriptor* s = [MTLSamplerDescriptor new];
         s.minFilter = s.magFilter = MTLSamplerMinMagFilterLinear;
         s.sAddressMode = s.tAddressMode = MTLSamplerAddressModeClampToEdge;
@@ -83,6 +109,9 @@ public:
     void Recicla() override {
         for (auto i = viejas_.begin(); i != viejas_.end();)
             if (--i->second <= 0) i = viejas_.erase(i);
+            else ++i;
+        for (auto i = tablas_.begin(); i != tablas_.end();)  // al mover una curva sale una tabla nueva en cada cuadro
+            if (++i->second.second > 120) i = tablas_.erase(i);
             else ++i;
     }
     int CreaLut(const Lut3D& l, std::string& err) override {
@@ -141,6 +170,11 @@ public:
                     memcpy(c.dmin, l.a, 12);
                     memcpy(c.dmax, l.b, 12);
                     lt = l.t;
+                } else if (p.tipo == PasoColor::Rgb || p.tipo == PasoColor::Hue) {
+                    lt = Tabla(p);
+                    if (!lt) { err = "sin memoria en la GPU"; return false; }
+                    pso = p.tipo == PasoColor::Rgb ? &rgb_ : &hue_;
+                    c.p[3] = p.escala;
                 }
                 if (pso == &copia_) c.p[3] = fin && (sw != w || sh != h) ? 1.0f : 0.0f;
                 MTLRenderPassDescriptor* rp = [MTLRenderPassDescriptor new];
@@ -249,6 +283,18 @@ private:
         t = [dev_ newTextureWithDescriptor:d];
         return t;
     }
+    id<MTLTexture> Tabla(const PasoColor& p) {
+        auto i = tablas_.find(p.id);
+        if (i != tablas_.end()) { i->second.second = 0; return i->second.first; }
+        if (!p.tabla || p.tabla->size() < (size_t)kTablaCurvas * 8) return nil;
+        MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA32Float width:kTablaCurvas height:2 mipmapped:NO];
+        d.usage = MTLTextureUsageShaderRead;
+        id<MTLTexture> t = [dev_ newTextureWithDescriptor:d];
+        if (!t) return nil;
+        [t replaceRegion:MTLRegionMake2D(0, 0, kTablaCurvas, 2) mipmapLevel:0 withBytes:p.tabla->data() bytesPerRow:kTablaCurvas * 16];
+        tablas_[p.id] = {t, 0};
+        return t;
+    }
     const Trans* Pide(const std::string& id, std::string& err) {
         {
             std::lock_guard<std::mutex> l(mTrans_);
@@ -290,13 +336,14 @@ private:
     id<MTLDevice> dev_;
     id<MTLCommandQueue> cola_;
     id<MTLLibrary> lib_;
-    Pso cdl_, copia_, lutp_;
+    Pso cdl_, copia_, lutp_, rgb_, hue_;
     id<MTLSamplerState> lin_, pto_;
     std::mutex mTrans_;
     std::map<std::string, Trans> trans_;
     std::set<std::string> malas_;
     std::vector<std::pair<id<MTLTexture>, int>> viejas_;
     std::map<int, LutT> luts_;
+    std::map<std::string, std::pair<id<MTLTexture>, int>> tablas_;  // de las curvas, y cuánto llevan sin usarse
     int sig_ = 0;
     std::map<int, id<MTLTexture>> dest_;
     id<MTLTexture> tmp_[2];

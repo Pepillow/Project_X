@@ -91,6 +91,8 @@ static bool ParseLayer(const std::string& v, LayerConfig& l, std::string& err) {
             l.lut = tok.substr(4);
         } else if (tok.rfind("fc=", 0) == 0) {
             l.fc = tok.substr(3);
+        } else if (tok.rfind("fcire=", 0) == 0) {
+            l.fcIre = tok.substr(6);
         } else if (tok == "legend") {
             l.kind = 1;
         } else if (tok == "scope") {
@@ -144,6 +146,7 @@ static bool ParseLayer(const std::string& v, LayerConfig& l, std::string& err) {
             l.fit = FitMode::Fit;  // siempre "encajar entera" (llenar se hace con el recorte)
         } else { err = "opción de capa desconocida: " + tok; return false; }
     }
+    if (l.fc == "ire" && l.fcIre.empty()) { l.fcIre = "ire"; l.fc = "auto"; }  // de cuando había una sola escala y se quedaba en IRE
     return true;
 }
 
@@ -497,6 +500,7 @@ std::string TextoConfig(const AppConfig& c) {
         if (l.scale != "auto") Pon(f, " scale=%s", l.scale.c_str());
         if (!l.lut.empty()) Pon(f, " lut=%s", l.lut.c_str());
         if (!l.fc.empty()) Pon(f, " fc=%s", l.fc.c_str());
+        if (!l.fcIre.empty()) Pon(f, " fcire=%s", l.fcIre.c_str());
         if (l.fcAfterLut) Pon(f, " fcafterlut");
         if (!l.scopeHiRes) Pon(f, " scopelores");  // por defecto, alta resolución
         if (l.vista) Pon(f, " vista=%d", l.vista);
@@ -572,7 +576,7 @@ bool SameLayers(const std::vector<LayerConfig>& a, const std::vector<LayerConfig
     for (size_t i = 0; i < a.size(); ++i) {
         const LayerConfig &p = a[i], &q = b[i];
         if (p.input != q.input || p.rotation != q.rotation || p.fit != q.fit || p.cropMode != q.cropMode || p.cropOn != q.cropOn) return false;
-        if (p.scale != q.scale || p.scaleCustom != q.scaleCustom || p.lut != q.lut || p.fc != q.fc || p.kind != q.kind) return false;
+        if (p.scale != q.scale || p.scaleCustom != q.scaleCustom || p.lut != q.lut || p.fc != q.fc || p.fcIre != q.fcIre || p.kind != q.kind) return false;
         if (p.kind == 2 && !SameScope(p.scope, q.scope)) return false;
         if (p.parent != q.parent || p.hidden != q.hidden || p.anchored != q.anchored || p.fcAfterLut != q.fcAfterLut ||
             p.scopeHiRes != q.scopeHiRes || p.vista != q.vista || p.gamut != q.gamut || p.pins != q.pins)
@@ -663,9 +667,10 @@ bool SyncSubLayers(LayoutConfig& L) {
         const LayerConfig& o = L.layers[LayerIndexById(L.layers, s.parent)];
         if (!s.anchored) { s.anchored = true; s.rel[2] = -1; changed = true; }  // la leyenda va siempre anclada
         if (s.input != o.input) { s.input = o.input; changed = true; }
-        if (s.kind == 1 && s.fc != o.fc) { s.fc = o.fc; changed = true; }
-        const bool after = o.fcAfterLut && !o.lut.empty();  // la leyenda, como mide su capa
-        if (s.kind == 1 && s.fcAfterLut != after) { s.fcAfterLut = after; changed = true; }
+        if (s.kind == 1 && (s.fc != o.fc || s.fcIre != o.fcIre || s.fcAfterLut != o.fcAfterLut || s.vista != o.vista)) {  // la leyenda, como mide su capa
+            s.fc = o.fc; s.fcIre = o.fcIre; s.fcAfterLut = o.fcAfterLut; s.vista = o.vista;
+            changed = true;
+        }
         if (s.rel[2] <= 0 || s.rel[3] <= 0) ComputeRel(s, o);
         if (s.anchored) {  // gira con su capa y se coloca en su marco derecho
             if (s.rotation != o.rotation) { s.rotation = o.rotation; changed = true; }

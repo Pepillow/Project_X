@@ -278,6 +278,16 @@ void ShowError(const std::string& msg) {
     MessageBoxW(gHwnd, Wide(msg).c_str(), L"Project X", MB_ICONERROR);
 }
 
+bool ALaPapelera(const std::string& ruta) {
+    std::wstring w = Wide(ruta);
+    for (auto& c : w) if (c == L'/') c = L'\\';
+    w += L'\0';  // la lista acaba en dos ceros
+    SHFILEOPSTRUCTW o = {};
+    o.wFunc = FO_DELETE;
+    o.pFrom = w.c_str();
+    o.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_SILENT | FOF_NOERRORUI;  // si ese disco no tiene papelera, Windows pregunta
+    return SHFileOperationW(&o) == 0 && !o.fAnyOperationsAborted;
+}
 void OpenFolder(const std::string& path) {
     const int n = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
     std::wstring w(n > 0 ? n : 1, L'\0');

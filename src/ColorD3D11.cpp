@@ -58,7 +58,41 @@ float4 PSLut(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {  // 
     }
     return float4(v, 1);
 }
+// Curvas (Curvas.cpp hace lo mismo en la CPU): fila 0 y 1 de la tabla
+Texture2D<float4> gTab : register(t1);
+float4 T(int fila, float x) {
+    float q = saturate(x) * 1023;
+    int i = (int)q;
+    return lerp(gTab.Load(int3(i, fila, 0)), gTab.Load(int3(min(i + 1, 1023), fila, 0)), q - i);
+}
+float4 PSRgb(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
+    float3 x = gSrc.Load(int3(pos.xy, 0)).rgb, d = x - saturate(x);
+    return float4(float3(T(0, x.r).r, T(0, x.g).g, T(0, x.b).b) + d, 1);
+}
+float4 PSHue(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
+    const float3 w = float3(0.2126, 0.7152, 0.0722);
+    float3 x = gSrc.Load(int3(pos.xy, 0)).rgb;
+    float Y = dot(x, w), a = x.r - (x.g + x.b) * 0.5, b = (x.g - x.b) * 0.8660254, c = sqrt(a * a + b * b);
+    float h = c > 1e-7 ? atan2(b, a) / 6.2831853 : 0;
+    h -= floor(h);
+    if (h >= 1) h = 0;
+    float q = h * 1024;
+    int i = min((int)q, 1023);
+    float4 o = lerp(gTab.Load(int3(i, 0, 0)), gTab.Load(int3((i + 1) & 1023, 0, 0)), q - i);
+    float g = o.b * T(1, Y).r * T(1, c / gP.w).g;
+    float a1 = (a * o.r - b * o.g) * g, b1 = (a * o.g + b * o.r) * g;
+    float3 r = float3(a1 * 2 / 3, -a1 / 3 + b1 * 0.57735027, -a1 / 3 - b1 * 0.57735027);
+    return float4(r + Y + o.a * min(1, c / (gP.w * 0.2)) - dot(r, w), 1);
+}
 )";
+#ifdef __MINGW32__
+// Solo para las pruebas de desarrollo en un Windows emulado: su compilador de shaders no conoce atan2
+const char* kAtan = "float pxAtan(float x) { bool i = x > 1; x = i ? 1 / x : x; float z = x * x; float r = x * (0.99999611 + z * (-0.33317376 + z * (0.19807869 + z * (-0.13233510 + "
+    "z * (0.07962632 + z * (-0.03360627 + z * 0.00681241)))))); return i ? 1.57079633 - r : r; }\nfloat atan2(float y, float x) { float r = pxAtan(abs(y) / max(abs(x), 1e-30)); "
+    "r = x < 0 ? 3.14159265 - r : r; return y < 0 ? -r : r; }\n";
+#else
+const char* kAtan = "";
+#endif
 
 struct Const { float s[4], o[4], p[4], dmin[4], dmax[4]; };
 
@@ -82,20 +116,23 @@ public:
     ~ColorD3D() override {
         for (auto& t : trans_) { Suelta(t.second.ps); for (auto*& s : t.second.srv) Suelta(s); }
         for (auto& l : luts_) Suelta(l.second.srv);
+        for (auto& t : tablas_) Suelta(t.second.first);
         for (auto& d : dest_) d.second.Fuera();
         for (auto& v : viejas_) Suelta(v.first);
         tmp_[0].Fuera(); tmp_[1].Fuera();
-        Suelta(vs_); Suelta(psCdl_); Suelta(psCopia_); Suelta(psLut_); Suelta(cb_); Suelta(lin_); Suelta(pto_); Suelta(rs_);
+        Suelta(vs_); Suelta(psCdl_); Suelta(psCopia_); Suelta(psLut_); Suelta(psRgb_); Suelta(psHue_); Suelta(cb_); Suelta(lin_); Suelta(pto_); Suelta(rs_);
     }
     bool Init(const ColorPaquete& p, void* dev, void* cola, std::string& err) override {
         paq_ = &p;
         dev_ = (ID3D11Device*)dev;
         ctx_ = (ID3D11DeviceContext*)cola;
-        ID3DBlob* b = Compila(kComun, "VS", "vs_5_0", err);
+        const std::string comun = std::string(kAtan) + kComun;
+        ID3DBlob* b = Compila(comun, "VS", "vs_5_0", err);
         if (!b) return false;
         dev_->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vs_);
         b->Release();
-        if (!(psCdl_ = Ps(kComun, "PSCdl", err)) || !(psCopia_ = Ps(kComun, "PSCopia", err)) || !(psLut_ = Ps(kComun, "PSLut", err))) return false;
+        if (!(psCdl_ = Ps(comun, "PSCdl", err)) || !(psCopia_ = Ps(comun, "PSCopia", err)) || !(psLut_ = Ps(comun, "PSLut", err)) ||
+            !(psRgb_ = Ps(comun, "PSRgb", err)) || !(psHue_ = Ps(comun, "PSHue", err))) return false;
         D3D11_BUFFER_DESC bd = {};
         bd.ByteWidth = sizeof(Const);
         bd.Usage = D3D11_USAGE_DYNAMIC;
@@ -122,6 +159,9 @@ public:
     void Recicla() override {
         for (auto i = viejas_.begin(); i != viejas_.end();)
             if (--i->second <= 0) { Suelta(i->first); i = viejas_.erase(i); }
+            else ++i;
+        for (auto i = tablas_.begin(); i != tablas_.end();)  // al mover una curva sale una tabla nueva en cada cuadro
+            if (++i->second.second > 120) { Suelta(i->second.first); i = tablas_.erase(i); }
             else ++i;
     }
 
@@ -212,6 +252,12 @@ public:
                     memcpy(c.dmax, l->second.b, 12);
                     sr.push_back(l->second.srv);
                 }
+            } else if (p.tipo == PasoColor::Rgb || p.tipo == PasoColor::Hue) {
+                ID3D11ShaderResourceView* q = Tabla(p);
+                if (!q) { err = "sin memoria en la GPU"; return false; }
+                sh1 = p.tipo == PasoColor::Rgb ? psRgb_ : psHue_;
+                c.p[3] = p.escala;
+                sr.push_back(q);
             }
             if (sh1 == psCopia_) c.p[3] = fin && (sw != w || sh != h) ? 1.0f : 0.0f;
             D3D11_MAPPED_SUBRESOURCE m;
@@ -323,6 +369,22 @@ private:
         t.w = w; t.h = h;
         return t.rtv && t.srv;
     }
+    ID3D11ShaderResourceView* Tabla(const PasoColor& p) {
+        auto i = tablas_.find(p.id);
+        if (i != tablas_.end()) { i->second.second = 0; return i->second.first; }
+        if (!p.tabla || p.tabla->size() < (size_t)kTablaCurvas * 8) return nullptr;
+        D3D11_TEXTURE2D_DESC d = {};
+        d.Width = kTablaCurvas; d.Height = 2; d.MipLevels = d.ArraySize = 1;
+        d.Format = DXGI_FORMAT_R32G32B32A32_FLOAT; d.SampleDesc.Count = 1;
+        d.Usage = D3D11_USAGE_IMMUTABLE;
+        d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA sd = {p.tabla->data(), (UINT)kTablaCurvas * 16, 0};
+        ID3D11Texture2D* t = nullptr;
+        ID3D11ShaderResourceView* v = nullptr;
+        if (SUCCEEDED(dev_->CreateTexture2D(&d, &sd, &t))) { dev_->CreateShaderResourceView(t, nullptr, &v); t->Release(); }
+        if (v) tablas_[p.id] = {v, 0};
+        return v;
+    }
     const Trans* Pide(const std::string& id, std::string& err) {
         {
             std::lock_guard<std::mutex> l(mTrans_);
@@ -355,12 +417,7 @@ private:
             t.srv.push_back(sv);
             t.smp.push_back(x.lineal ? lin_ : pto_);
         }
-#ifdef __MINGW32__
-        // Solo para las pruebas de desarrollo en un Windows emulado: su compilador de shaders no conoce atan2
-        s = "float pxAtan(float x) { bool i = x > 1; x = i ? 1 / x : x; float z = x * x; float r = x * (0.99999611 + z * (-0.33317376 + z * (0.19807869 + z * (-0.13233510 + "
-            "z * (0.07962632 + z * (-0.03360627 + z * 0.00681241)))))); return i ? 1.57079633 - r : r; }\nfloat atan2(float y, float x) { float r = pxAtan(abs(y) / max(abs(x), 1e-30)); "
-            "r = x < 0 ? 3.14159265 - r : r; return y < 0 ? -r : r; }\n" + s;
-#endif
+        s = kAtan + s;
         s = "Texture2D<float4> gSrc : register(t0);\n" + s +
             "\nfloat4 PSMain(float4 pos : SV_Position) : SV_Target { return float4(PxColor(float4(gSrc.Load(int3(pos.xy, 0)).rgb, 1)).rgb, 1); }\n";
         t.ps = Ps(s, "PSMain", err);
@@ -375,7 +432,7 @@ private:
     ID3D11Device* dev_ = nullptr;
     ID3D11DeviceContext* ctx_ = nullptr;
     ID3D11VertexShader* vs_ = nullptr;
-    ID3D11PixelShader *psCdl_ = nullptr, *psCopia_ = nullptr, *psLut_ = nullptr;
+    ID3D11PixelShader *psCdl_ = nullptr, *psCopia_ = nullptr, *psLut_ = nullptr, *psRgb_ = nullptr, *psHue_ = nullptr;
     ID3D11Buffer* cb_ = nullptr;
     ID3D11SamplerState *lin_ = nullptr, *pto_ = nullptr;
     ID3D11RasterizerState* rs_ = nullptr;
@@ -384,6 +441,7 @@ private:
     std::set<std::string> malas_;
     std::vector<std::pair<ID3D11ShaderResourceView*, int>> viejas_;
     std::map<int, LutT> luts_;
+    std::map<std::string, std::pair<ID3D11ShaderResourceView*, int>> tablas_;  // de las curvas, y cuánto llevan sin usarse
     int sig_ = 0;
     std::map<int, Tex> dest_;
     Tex tmp_[2];

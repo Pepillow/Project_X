@@ -14,6 +14,7 @@ inline ImU32 C(unsigned rgb, float a = 1) { return IM_COL32(rgb >> 16 & 255, rgb
 inline ImVec4 V(unsigned rgb, float a = 1) { return ImVec4((rgb >> 16 & 255) / 255.f, (rgb >> 8 & 255) / 255.f, (rgb & 255) / 255.f, a); }
 
 // Colores del boceto
+constexpr unsigned kRojo = 0xe0564f;
 constexpr unsigned kFondo = 0x161718, kPanel = 0x1c1e20, kBarra = 0x202224, kCaja = 0x26292c, kCampo = 0x2a2d30, kCampo2 = 0x34383c, kLinea = 0x2e3134, kTexto = 0xe3e3e3,
                    kGris = 0xa7adb3, kGris2 = 0x8d949a, kAzul = 0x3a5a80, kAzulClaro = 0x9cc4ff, kSel = 0x2c3e52, kVerde = 0x6fd38f, kAmbar = 0xf2d27a, kAcento = 0x5b9be6;
 
@@ -63,5 +64,9 @@ struct Tarjeta {  // caja con fondo y márgenes, del alto de lo que lleva dentro
     ~Tarjeta();
 };
 bool AbreDialogo(const char* id, float w);   // ventana modal centrada
+bool AbreVentana(const char* id, float w, float h);  // igual, con su cabecera y sin márgenes (Proyectos, Ajustes)
+enum Dibujo { DReproducir, DPausa, DCuadroAtras, DCuadroAlante, DMarcaAtras, DMarcaAlante };
+bool BotonDibujo(const char* id, Dibujo k, const char* tip, float w = 30, float h = 28, unsigned fondo = kCampo);
+void Cadena(ImVec2 c, ImU32 col);            // dos eslabones: enlazado
 void CierraDialogo();
 }  // namespace ui

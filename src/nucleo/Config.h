@@ -131,7 +131,8 @@ struct LayerConfig {
     bool scaleCustom = false;
     ScaleSettings custom;
     std::string lut;               // LUT de la biblioteca ("l1"...), vacío = sin LUT
-    std::string fc;                // escala de falso color ("rotato"...), vacío = imagen normal
+    std::string fc;                // escala de falso color ("rotato"...), vacío = imagen normal. Es la que mide una señal en log...
+    std::string fcIre;             // ... y esta, la que mide una imagen ya convertida
     bool fcAfterLut = false;       // el falso color mide la imagen ya con el LUT de la capa (si no, la señal de la cámara)
     // 0 = imagen de la entrada; 1 = leyenda del falso color (barra con los colores y los diafragmas de la
     // escala 'fc', con la curva y el quemado de la entrada 'input'); 2 = scope.

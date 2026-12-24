@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "ColorGpu.h"
+#include "Curvas.h"
 
 // ---- look
 struct Mandos {  // lo que se toca; el CDL sale de aquí (MandosACdl) y se guardan los dos
@@ -19,7 +20,7 @@ struct NodoColor {
     Nodo t = Nodo::Cdl;
     std::string nombre;                // CDL: su nombre. IDT, ODT y LUT: cuál es
     Mandos g;
-    std::map<std::string, std::vector<double>> c;  // curvas: hh hs hl ls ss, o m r g b
+    Curvas c;                          // sus puntos (Curvas.h): hh hs hl ls ss, o m r g b
     std::string salida;                // en qué salida va ("" = en todas)
     bool principal = false;            // sin ACES: el LUT que hace de ODT
     bool EsSalida() const { return t == Nodo::Odt || principal; }
@@ -55,6 +56,10 @@ void QuitaSalida(Look& l, const std::string& sal);
 void ResetColor(Look& l);
 bool IgualLook(const Look& a, const Look& b);                                   // si se ven y se exportan igual
 bool TieneCurvasOLut(const Look& l);                                            // no cabe entero en un CDL
+// Cámaras enlazadas: lo que ha cambiado de 'antes' a 'ahora', llevado a otro look. Los mandos se mueven lo mismo, así que cada cámara
+// conserva su diferencia; volver un mando a cero o elegir una curva, un LUT o una ODT, igual en las dos. Cada una sigue con su IDT.
+Look Traslada(const Look& antes, const Look& ahora, const Look& otro, bool& entero);
+Look ConSuIdt(Look l, const Look& de);                                          // 'l' con la IDT de 'de'
 // Pasos de la GPU para una salida. vista: 0 con look, 1 sin CDL, 2 limpio. lut(nombre) da el LUT cargado (-1 = no está).
 template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::string& sal, int vista, F lut);
 
@@ -64,6 +69,7 @@ extern const char* kLutArri;
 // ---- clips
 struct Campo { const char* id; const char* nombre; bool editable; };
 extern const std::vector<Campo> kCampos;
+extern const std::vector<std::string> kVistaCamara;  // columnas de fábrica de la vista «Cámara»
 extern const std::vector<std::string> kPuestos;  // campos del equipo técnico
 const Campo* BuscaCampo(const std::string& id);
 
@@ -77,7 +83,14 @@ struct Clip {
     // Señal simulada: de dónde sale la imagen
     std::string archivo;
     bool sinVideo = false;                   // grabado de una toma SDI: de momento solo se guardan sus datos
-    double in = 0, out = 0;
+    double in = 0, out = 0;                  // su tramo de 'archivo', en segundos
+    bool propio = false;                     // 'archivo' lo ha grabado el programa (no es un vídeo que hace de cámara)
+    // Playback, en segundos desde el principio del clip
+    double desde = -1, hasta = -1;           // in y out (−1: sin poner)
+    std::vector<double> marcas;
+    std::string grab;                        // el trigger con el que se grabó: junta los de todas las cámaras
+    std::string enlace;                      // puesto a mano; "-" = que vaya solo
+    double Dur() const;
     int mini = -1, miniW = 160;              // miniatura en la GPU (sin look) y su ancho
     std::string miniDe;                      // de dónde sale: "carta", su archivo en Miniaturas/ o nada
     char Cam() const { return id.empty() ? 'A' : id[0]; }
@@ -116,7 +129,11 @@ struct Proyecto {
     std::vector<int> DeRuta(const std::string& ruta) const;             // "g1/3/42" -> clips
     std::string NombreRuta(const std::string& ruta) const;
     const Grupo* GrupoDe(const std::string& ruta) const;
-    std::vector<std::string> Juntos(const std::string& clip) const;     // grabados a la vez, uno por cámara
+    // Los que se reproducen con ese clip, uno por cámara y él el primero: enlazados a mano, por el mismo trigger o por timecode
+    enum Enlace { Solo, AMano, Trigger, Timecode };
+    std::vector<std::string> Juntos(const std::string& clip, Enlace* como = nullptr) const;
+    std::string Une(const std::vector<std::string>& ids);               // enlaza; devuelve por qué no, si no se puede
+    void Separa(const std::vector<std::string>& ids);
 };
 std::string EtiquetaNivel(const std::string& campo, const std::string& valor);
 bool MenorNatural(const std::string& a, const std::string& b);          // "2" antes que "10"
@@ -147,9 +164,12 @@ template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::stri
             hay = true;
             continue;
         }
-        if (n.t == Nodo::Hue || n.t == Nodo::Curvas) continue;  // aún sin imagen (se avisa en la interfaz)
         suelta();
         PasoColor p;
+        if (n.t == Nodo::Hue || n.t == Nodo::Curvas) {
+            if (vista == 0 && PasoDeCurvas(n.c, n.t == Nodo::Hue, despues, p)) r.push_back(p);
+            continue;
+        }
         if (n.t == Nodo::Lut) {
             const int k = lut(n.nombre);
             if (k < 0) continue;

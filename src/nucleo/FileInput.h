@@ -60,6 +60,7 @@ public:
     virtual bool Loop() const = 0;
     virtual void SetLoop(bool on) = 0;
     virtual void Seek(double t) = 0;
+    virtual bool Seeking() const = 0;   // aún no ha salido el fotograma del último Seek
     // Solo reproduce de 'in' a 'out' segundos (out <= in: el archivo entero). Para un clip grabado de una señal simulada.
     virtual void SetRange(double in, double out) = 0;
 };

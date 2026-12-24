@@ -1,6 +1,6 @@
 # Programa de color en set: documento de diseño
 
-Copia del 23/12/2026
+Copia del 24/12/2026
 
 ## Objetivo y alcance
 
@@ -143,6 +143,8 @@ Los datos van en dos grupos, y cuantos más haya, mejor:
 
 **Columnas de la biblioteca:** se añaden, se quitan y se ordenan arrastrando, también el thumbnail, y cada combinación se guarda como una vista con nombre. El ancho se cambia arrastrando el borde, y un clic en la cabecera ordena los clips: el primero de mayor a menor y el siguiente al revés. La lista para añadir columnas va por orden alfabético y se acota escribiendo. Los mismos campos sirven para los grupos inteligentes, y son los que ya usan DaVinci y los programas de set. LUT y ODT van separadas; la LUT es la del look o, si no hay, la que lleva la cámara.
 
+**Eliminar clips:** con clic derecho o con la tecla Supr. Antes pregunta si solo de la biblioteca o también del disco. Del disco se borra solo lo que ha grabado el programa, y va a la papelera.
+
 **AMF para DaVinci:** la casilla «AMF · DaVinci workflow» de Exportar copia cada AMF y sus CLF junto a su original de cámara, con el nombre del clip, como hace [AMF\_RESOLVE](https://github.com/Pepillow/AMF_RESOLVE). Dice cuántos originales ha encontrado y cuáles faltan. En DaVinci se enlazan todos de una vez. Cuando ya no hacen falta, un clic derecho en el día o en los clips quita solo los AMF y CLF que copió el programa. En Ajustes se eligen la carpeta de originales, la subcarpeta y si se copia el AMF de SDR o el de HDR.
 
 **Proyectos:** una carpeta raíz y, dentro, una por proyecto con todo lo suyo: clips por día, capturas, looks, importar, exportar y copias. Para pasar el proyecto a otra persona se copia la carpeta, con clips o sin ellos. El pipeline no es del proyecto, sino de cada look; los FPS se eligen en la entrada de cada cámara.
@@ -165,13 +167,21 @@ Cada salida es un destino con su propia vista (una cámara, el multiview o un cl
 
 **Reescalado:** por capa. En automático no toca nada a 1:1 y añade nitidez según cuánto se amplía o se reduce; también hay presets y ajuste a mano de filtro, nitidez y anti-ringing.
 
-**Playback:** se lanza con doble clic en la miniatura de un clip; un solo clic selecciona, y doble clic en un campo lo edita. Los clips grabados juntos con el trigger salen en sync, cada uno en el hueco de su cámara. Se carga el pipeline del clip para retocar su look y dar continuidad a la secuencia, y esos cambios no llegan a las LUT boxes. Con el trigger activado, si la cámara empieza a grabar, el programa graba y vuelve a directo; se puede desactivar en Ajustes.
+**Playback:** se lanza con doble clic en la miniatura de un clip; un solo clic selecciona, y doble clic en un campo lo edita. Los clips grabados con el mismo trigger salen a la vez, cada uno en el hueco de su cámara, aunque sus timecodes no cuadren; también se pueden enlazar a mano, y entonces empiezan juntos en su in. Se carga el pipeline del clip para retocar su look y dar continuidad a la secuencia, y esos cambios no llegan a las LUT boxes. Con el trigger activado, si la cámara empieza a grabar, el programa graba y vuelve a directo; se puede desactivar en Ajustes.
+
+**Línea de tiempo:** sale entre la biblioteca y los layouts durante el playback. Tiene pausa, cuadro a cuadro, in y out y varias marcas, con botones y con el teclado, y un botón grande para volver al directo. El playback empieza siempre en el in. Mientras se graba, «Inicio aquí» pone el in en vivo: en los retakes sin cortar se pulsa en cada «acción» y se queda el último.
+
+**Referencias en los layouts:** clic derecho en un clip lo carga como Ref 1, Ref 2… y se pone en cualquier layout, como una cámara más, para igualar sin salir del directo.
+
+**Monitor siempre en directo:** cada salida puede enseñar lo mismo que ve el DIT o seguir siempre la cámara con el último look enviado. Así el DOP no ve los playbacks ni las pruebas en privado.
 
 **Configuración de cámara:** el modelo, la curva y el EI los pone el DIT, porque la señal muchas veces no trae metadatos. En ACES, la IDT sale sola de esos datos. Si la señal trae metadatos, el programa los confirma o avisa de que no cuadran.
 
 **Guardar un look:** lo que se cambia en un clip hay que guardarlo; si se sale sin guardar, el clip conserva el look que tenía y un aviso permite recuperar los cambios. Con clic derecho en un clip se usa su look en el directo, se copia, se pega o se exporta. «Reset color» pone el CDL y las curvas a cero y deja IDT, LUT y ODT.
 
 **Mandos de color:** hay dos juegos sobre el mismo CDL. Primero sale lift, gamma y gain, que es también lo que mueven las mesas de color; el otro, «Ajustes», tiene exposición, contraste, temperatura, tinte y saturación. En los ajustes del programa se puede elegir slope, offset y power. El programa lo convierte a slope, offset y power sin perder precisión. Se pueden añadir nodos de CDL, curvas o LUT.
+
+**Cámaras enlazadas:** con la cadena puesta en dos o más cámaras, lo que se mueve en una se mueve igual en las demás, y cada una conserva su diferencia. Restablecer o pegar un look las deja iguales.
 
 **Modos de vista:** con look, sin CDL (solo el paso a Rec 709 o el LUT) y limpio (la señal log). Cambian el monitor del DIT, nunca la LUT box.
 
@@ -258,9 +268,11 @@ Los ajustes van en dos niveles: los del **proyecto** (cámaras, modo de etalonaj
 
 **Restablecer:** todo lo que se puede modificar (cada rueda, cada ajuste, cada curva, cada nodo, el escalado de una capa) lleva al lado una flecha ↺ para volver a su valor.
 
+**Estado de cada entrada:** el recuadro es rojo cuando graba, verde en playback y azul en directo.
+
 **Reparto:** la raya entre la biblioteca y los layouts se arrastra. En pantallas estrechas, capas y salidas comparten columna. Las barras de desplazamiento son casi del color del fondo.
 
-**Todo lo de una cámara en un sitio:** el botón «•••» de cada entrada abre su toma SDI, modelo, curva, EI, rango y LUT box. Los ajustes del programa van en una ventana aparte.
+**Todo lo de una cámara en un sitio:** el botón «•••» de cada entrada abre su toma SDI, modelo, curva, EI, rango y LUT box. Los ajustes del programa y los proyectos se abren en una ventana centrada, encima de la pantalla.
 
 El boceto de esta pantalla se aprobó el 23 de diciembre de 2026 y el programa ya la sigue.
 

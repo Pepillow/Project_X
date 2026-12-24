@@ -30,6 +30,7 @@ void ShowError(const std::string& msg);
 std::string ChooseFile(const char* title, const char* filterName, const char* ext);
 // Archivos soltados en la ventana principal desde el último fotograma (y dónde, en coordenadas de ImGui).
 bool TakeDroppedFiles(std::vector<std::string>& files, float& x, float& y);
+bool ALaPapelera(const std::string& ruta);  // false si no se ha podido: no lo borra del todo
 void OpenFolder(const std::string& path);  // en el Explorador o el Finder
 // Diálogo de guardar; "" si se cancela. Añade la extensión si falta.
 std::string ChooseSaveFile(const char* title, const char* filterName, const char* ext, const std::string& defaultName);

@@ -213,9 +213,11 @@ public:
     void SetRange(double in, double out) override {
         in_ = std::max(0.0, in);
         out_ = out > in ? out : 0;
+        ++pide_;
         seekTo_ = in_.load();
     }
-    void Seek(double t) override { seekTo_ = std::clamp(t, 0.0, std::max(0.0, dur_)); }
+    void Seek(double t) override { ++pide_; seekTo_ = std::clamp(t, 0.0, std::max(0.0, dur_)); }
+    bool Seeking() const override { return hecho_ != pide_ || seekTo_ >= 0; }
 
 private:
     std::string Timecode(double t) const {
@@ -255,8 +257,10 @@ private:
         while (!stop_) {
             Tick();
             const double sk = seekTo_.exchange(-1);
+            const int pide = pide_;
             if (sk >= 0) {
                 if (dec_->Seek(sk) && dec_->Next(f)) Publish(f);
+                hecho_ = pide;
                 based = false;
                 continue;
             }
@@ -286,7 +290,7 @@ private:
     std::thread th_;
     std::atomic<bool> stop_{false}, playing_{true}, loop_{true};
     std::atomic<double> seekTo_{-1}, in_{0}, out_{0};
-    std::atomic<int> refs_{1};
+    std::atomic<int> refs_{1}, pide_{0}, hecho_{0};
     bool still_ = false;
     double dur_ = 0, fps_ = 0;
     mutable std::mutex m_;

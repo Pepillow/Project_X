@@ -72,7 +72,8 @@ void PonLook(Filas& f, const Look& l) {
         for (const double* p : {g.gain, g.lift, g.gamma}) for (int k = 0; k < 3; ++k) q.push_back(Num(p[k]));
         f.F(q);
         for (const auto& c : n.c) {
-            Fila w = {"curva", c.first};
+            if (c.second.empty()) continue;
+            Fila w = {"puntos", c.first};
             for (double x : c.second) w.push_back(Num(x));
             f.F(w);
         }
@@ -104,12 +105,25 @@ bool LeeLook(const std::vector<Fila>& f, size_t& i, Look& l) {
             std::vector<double>& c = l.nodos.back().c[q[1]];
             c.clear();
             for (size_t k = 2; k < q.size(); ++k) c.push_back(ANum(q, k));
+            c = CurvaVieja(q[1], c);
+            if (c.empty()) l.nodos.back().c.erase(q[1]);
+        } else if (q[0] == "puntos" && q.size() > 3 && q.size() % 2 == 0) {
+            if (l.nodos.empty()) continue;
+            std::vector<double> c;
+            for (size_t k = 2; k + 1 < q.size() && c.size() < (size_t)kMaxPuntos * 2; k += 2)
+                if (const double x = ANum(q, k); x >= 0 && x <= 1 && (c.empty() || x > c[c.size() - 2])) { c.push_back(x); c.push_back(std::clamp(ANum(q, k + 1), -1.0, 1.0)); }
+            l.nodos.back().c[q[1]] = c;
         } else break;
     }
     return true;
 }
 void PonClip(Filas& f, const char* tipo, const Clip& c) {
-    f.F({tipo, c.id, c.falso ? "1" : "0", c.bandera ? "1" : "0", c.modificado ? "1" : "0", std::to_string(c.etiqueta), std::to_string(c.fpsTc), c.archivo, c.sinVideo ? "1" : "0", Num(c.in), Num(c.out), c.miniDe});
+    f.F({tipo, c.id, c.falso ? "1" : "0", c.bandera ? "1" : "0", c.modificado ? "1" : "0", std::to_string(c.etiqueta), std::to_string(c.fpsTc), c.archivo, c.sinVideo ? "1" : "0", Num(c.in), Num(c.out), c.miniDe, c.propio ? "1" : "0"});
+    if (c.desde >= 0 || c.hasta >= 0 || !c.marcas.empty() || !c.grab.empty() || !c.enlace.empty()) {
+        Fila q = {"playback", Num(c.desde), Num(c.hasta), c.grab, c.enlace};
+        for (double x : c.marcas) q.push_back(Num(x));
+        f.F(q);
+    }
     for (const auto& d : c.d) if (!d.second.empty()) f.F({"dato", d.first, d.second});
     PonLook(f, c.look);
 }
@@ -125,6 +139,12 @@ bool LeeClip(const std::vector<Fila>& f, size_t& i, Clip& c) {
     c.sinVideo = ATexto(q, 8) == "1";
     c.in = ANum(q, 9); c.out = ANum(q, 10);
     c.miniDe = ATexto(q, 11);
+    c.propio = ATexto(q, 12) == "1";
+    if (i + 1 < f.size() && f[i + 1][0] == "playback") {
+        const Fila& w = f[++i];
+        c.desde = ANum(w, 1, -1); c.hasta = ANum(w, 2, -1); c.grab = ATexto(w, 3); c.enlace = ATexto(w, 4);
+        for (size_t k = 5; k < w.size(); ++k) c.marcas.push_back(ANum(w, k));
+    }
     for (; i + 1 < f.size() && f[i + 1][0] == "dato"; ++i) if (f[i + 1].size() > 2) c.d[f[i + 1][1]] = f[i + 1][2];
     if (i + 1 < f.size() && f[i + 1][0] == "look") { ++i; LeeLook(f, i, c.look); }
     return !c.look.nodos.empty();
@@ -167,6 +187,8 @@ bool LeeProyecto(const std::string& t, Proyecto& p) {
         else if (k == "vista" && q.size() > 2) {
             std::vector<std::string> v;
             for (size_t n = 2; n < q.size(); ++n) if (BuscaCampo(q[n])) v.push_back(q[n]);
+            static const std::vector<std::string> vieja = {"th", "cam", "clip", "reel", "tc", "tco", "dur", "ei", "wb", "tint", "obt", "fps", "nd", "lens", "stop", "foco"};
+            if (a == "Cámara" && v == vieja) v = kVistaCamara;  // la de fábrica, sin tocar: se pone al día
             if (!v.empty()) r.vistas[a] = v;
         } else if (k == "grupo" && q.size() > 5) {
             Grupo g;

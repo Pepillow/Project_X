@@ -16,12 +16,15 @@ struct Cdl {
 };
 
 struct PasoColor {
-    enum Tipo { Transforma, CdlP, Lut, Copia } tipo = Copia;
-    std::string id;          // Transforma: "idt/ARRI LogC4", "odt/2.0 · SDR 100 nits · Rec 709"...
+    enum Tipo { Transforma, CdlP, Lut, Copia, Rgb, Hue } tipo = Copia;
+    std::string id;          // Transforma: "idt/ARRI LogC4", "odt/2.0 · SDR 100 nits · Rec 709"... Curvas: sus puntos
     Cdl cdl;                 // CdlP
     bool recorta = false;    // CdlP: recorta a 0..1 antes del power (CDL en log); en ACEScct no se recorta
     int lut = -1;            // Lut: identificador de CreaLut
+    std::shared_ptr<const std::vector<float>> tabla;  // Rgb y Hue: 2 filas de kTablaCurvas x 4 (Curvas.cpp)
+    float escala = 1;        // Hue: saturación que vale 1 en la curva
 };
+constexpr int kTablaCurvas = 1024;
 
 // recursos/color.pak
 class ColorPaquete {

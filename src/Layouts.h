@@ -11,7 +11,7 @@
 
 struct FuenteCapa {
     int slot = -1;       // en el compositor
-    InputConfig in;      // curva y EI de la señal (Rec 709 si la imagen ya lleva el look)
+    InputConfig in;      // curva y EI de esa imagen (Rec 709 si ya está convertida para la pantalla)
 };
 // La imagen de una entrada: vista 0 con look, 1 sin CDL, 2 limpia. 'cruda' = siempre la señal de la cámara. False sin señal.
 using PideFuente = std::function<bool(int input, int vista, bool cruda, FuenteCapa& f)>;
@@ -21,12 +21,12 @@ public:
     explicit PintorCapas(Compositor& c) : c_(c) {}
     std::vector<LayerDraw> Capas(const std::vector<LayerConfig>& layers, const AppConfig& cfg, const PideFuente& pide, int w, int h, bool scopesHd);
     void Recoge();       // de vez en cuando: suelta leyendas, retículas y false color sin uso
-    std::string NotaFc(int input, const std::string& escala, bool despues) const;
+    std::string NotaFc(int input, const std::string& escala, const InputConfig& in) const;
 
 private:
     struct Cosa { int id = -1; std::string firma, nota; int ocio = 0; };
-    int Fc(const AppConfig& c, int input, const InputConfig& in, const std::string& escala, bool despues);
-    int Leyenda(const AppConfig& c, int input, const InputConfig& in, const std::string& escala, bool despues, int w, int h);
+    int Fc(const AppConfig& c, int input, const InputConfig& in, const std::string& escala);
+    int Leyenda(const AppConfig& c, int input, const InputConfig& in, const std::string& escala, int w, int h);
     int Reticula(const ScopeConfig& s, const InputConfig* curva, int w, int h);
     int Libre() const;
     LayerDraw Scope(const ScopeConfig& sc, int slot, int sw, int sh, const float* crop, int rot, const float* dest, const InputConfig* curva, bool hd);
@@ -34,7 +34,9 @@ private:
     std::map<std::string, Cosa> fc_, ley_, ret_;
 };
 
-InputConfig MedidaFc(const InputConfig& in, bool despues);                  // lo que mide el false color
-std::string EscalaFc(const AppConfig& c, const std::string& id, const InputConfig& in);  // la que se usa de verdad
+InputConfig EnRec709(const InputConfig& in);                                // lo que se mide de una imagen ya convertida
+// La escala del false color de una capa según lo que mide: una señal en log, la suya (en Stops, o la que se elija); una imagen ya
+// convertida, solo en IRE. Se guardan las dos, así que al cambiar de una a otra vuelve la que había.
+std::string EscalaFc(const AppConfig& c, const LayerConfig& l, const InputConfig& in);
 std::vector<LayerConfig> SoloCapa(const std::vector<LayerConfig>& l, int id);  // esa capa, a toda la salida (0 = todas)
 std::vector<LayoutConfig> LayoutsDeFabrica();

@@ -9,7 +9,7 @@
 #include "nucleo/Scopes.h"
 
 namespace {
-constexpr int kSlot0 = 300;  // ranuras del compositor para leyendas y retículas
+constexpr int kSlot0 = 600;  // ranuras del compositor para leyendas y retículas
 
 std::string Firma(const FcScale& s, const InputConfig& in) {
     const FcLimits l = FcInputLimits(in);
@@ -23,22 +23,20 @@ std::string Firma(const FcScale& s, const InputConfig& in) {
     }
     return r;
 }
-std::string Clave(int input, const std::string& e, bool d) { return std::to_string(input) + "|" + e + (d ? "|look" : ""); }
+std::string Clave(int input, const std::string& e, const InputConfig& in) { return std::to_string(input) + "|" + e + (FcCurveIsLog(in.curve) ? "" : "|look"); }
 }  // namespace
 
-InputConfig MedidaFc(const InputConfig& in, bool despues) {
-    if (!despues) return in;
+InputConfig EnRec709(const InputConfig& in) {
     InputConfig v = in;
     v.curve = v.camera = 0;
     v.mode = v.fullLevels = false;
     v.measures.clear();
     return v;
 }
-std::string EscalaFc(const AppConfig& c, const std::string& id, const InputConfig& in) {
-    const bool log = FcCurveIsLog(in.curve);
-    const FcScale* s = FcFindScale(c, id);
-    if (s && (log || !s->stops)) return id;  // una señal log se mide en Stops o en IRE; una imagen ya convertida, solo en IRE
-    return log ? c.fcDefaultStops : c.fcDefaultIre;
+std::string EscalaFc(const AppConfig& c, const LayerConfig& l, const InputConfig& in) {
+    if (FcCurveIsLog(in.curve)) return FcFindScale(c, l.fc) ? l.fc : c.fcDefaultStops;
+    const FcScale* s = FcFindScale(c, l.fcIre);
+    return s && !s->stops ? l.fcIre : c.fcDefaultIre;
 }
 std::vector<LayerConfig> SoloCapa(const std::vector<LayerConfig>& layers, int id) {
     const int i = id ? LayerIndexById(layers, id) : -1;
@@ -87,11 +85,11 @@ int PintorCapas::Libre() const {
     while (u.count(s)) ++s;
     return s;
 }
-int PintorCapas::Fc(const AppConfig& c, int input, const InputConfig& in, const std::string& escala, bool despues) {
+int PintorCapas::Fc(const AppConfig& c, int input, const InputConfig& in, const std::string& escala) {
     const FcScale* s = FcFindScale(c, escala);
     if (!s) return -1;
     const std::string f = Firma(*s, in);
-    Cosa& x = fc_[Clave(input, escala, despues)];
+    Cosa& x = fc_[Clave(input, escala, in)];
     x.ocio = 0;
     if (x.id >= 0 && x.firma == f) return x.id;
     if (x.id >= 0) c_.DestroyFalseColor(x.id);
@@ -102,15 +100,15 @@ int PintorCapas::Fc(const AppConfig& c, int input, const InputConfig& in, const 
     x.nota = x.id >= 0 ? b.note : err;
     return x.id;
 }
-std::string PintorCapas::NotaFc(int input, const std::string& e, bool d) const {
-    auto i = fc_.find(Clave(input, e, d));
+std::string PintorCapas::NotaFc(int input, const std::string& e, const InputConfig& in) const {
+    auto i = fc_.find(Clave(input, e, in));
     return i == fc_.end() ? "" : i->second.nota;
 }
-int PintorCapas::Leyenda(const AppConfig& c, int input, const InputConfig& in, const std::string& escala, bool despues, int w, int h) {
+int PintorCapas::Leyenda(const AppConfig& c, int input, const InputConfig& in, const std::string& escala, int w, int h) {
     const FcScale* s = FcFindScale(c, escala);
     if (!s) return -1;
     const std::string f = Firma(*s, in);
-    Cosa& x = ley_[Clave(input, escala, despues) + "|" + std::to_string(w) + "x" + std::to_string(h)];
+    Cosa& x = ley_[Clave(input, escala, in) + "|" + std::to_string(w) + "x" + std::to_string(h)];
     x.ocio = 0;
     if (x.id < 0) x.id = Libre();
     if (x.firma != f) {
@@ -190,15 +188,17 @@ std::vector<LayerDraw> PintorCapas::Capas(const std::vector<LayerConfig>& layers
             if (!pide(l.input, l.vista, false, f) || dest[2] < 8 || dest[3] < 8) continue;  // sin señal no se dibuja nada: nunca una imagen congelada
             c_.InputSize(f.slot, sw, sh);
             if (!sw || !PlaceLayer(l, InputConfig(), sw, sh, ow, oh, pl)) continue;
-            r.push_back(Scope(l.scope, f.slot, sw, sh, pl.crop, l.rotation, dest, FcCurveIsLog(f.in.curve) ? &f.in : nullptr, hd && l.scopeHiRes));
+            const bool log = FcCurveIsLog(f.in.curve);
+            ScopeConfig sc = l.scope;
+            if (!log && sc.scale == 2) sc.scale = 0;  // en Stops solo se mide una señal en log; al volver a ella, vuelven
+            r.push_back(Scope(sc, f.slot, sw, sh, pl.crop, l.rotation, dest, log ? &f.in : nullptr, hd && l.scopeHiRes));
             continue;
         }
         if (l.kind == 1) {
             if (l.fc.empty() || !pide(l.input, l.vista, !l.fcAfterLut, f)) continue;
-            const InputConfig in = MedidaFc(f.in, l.fcAfterLut);
             const bool gira = l.rotation == 90 || l.rotation == 270;
             const int lw = std::clamp((int)std::lround(gira ? l.cell[3] * oh : l.cell[2] * ow) & ~1, 16, 4096), lh = std::clamp((int)std::lround(gira ? l.cell[2] * ow : l.cell[3] * oh), 8, 2160);
-            f.slot = Leyenda(cfg, l.input, in, EscalaFc(cfg, l.fc, in), l.fcAfterLut, lw, lh);
+            f.slot = Leyenda(cfg, l.input, f.in, EscalaFc(cfg, l, f.in), lw, lh);
             if (f.slot < 0) continue;
         } else if (!pide(l.input, l.vista, !l.fc.empty() && !l.fcAfterLut, f)) continue;
         c_.InputSize(f.slot, sw, sh);
@@ -218,10 +218,7 @@ std::vector<LayerDraw> PintorCapas::Capas(const std::vector<LayerConfig>& layers
         d.sharpen = l.kind == 1 ? 0.0f : s.sharpen;
         if (l.kind == 0) {
             d.gamut = l.gamut;
-            if (!l.fc.empty()) {
-                const InputConfig in = MedidaFc(f.in, l.fcAfterLut);
-                d.fc = Fc(cfg, l.input, in, EscalaFc(cfg, l.fc, in), l.fcAfterLut);
-            }
+            if (!l.fc.empty()) d.fc = Fc(cfg, l.input, f.in, EscalaFc(cfg, l, f.in));
         }
         r.push_back(d);
     }

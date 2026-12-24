@@ -52,7 +52,7 @@ if(CON_TARJETAS)
 endif()
 
 set(FUENTES
-    src/Main.cpp src/Interfaz.cpp src/InterfazLayouts.cpp src/Ui.cpp src/Motor.cpp src/Layouts.cpp src/Simulada.cpp src/Guardado.cpp src/Modelo.cpp src/Exportar.cpp src/ColorPaquete.cpp
+    src/Main.cpp src/Interfaz.cpp src/InterfazLayouts.cpp src/InterfazTiempo.cpp src/Ui.cpp src/Motor.cpp src/Playback.cpp src/Curvas.cpp src/Layouts.cpp src/Simulada.cpp src/Guardado.cpp src/Modelo.cpp src/Exportar.cpp src/ColorPaquete.cpp
     # Piezas que vienen de Rotato (ver src/nucleo/LEEME.md)
     src/nucleo/Config.cpp src/nucleo/VideoIO.cpp src/nucleo/Lut.cpp src/nucleo/FalseColor.cpp src/nucleo/Scopes.cpp src/nucleo/FileInput.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp ${TARJETAS})
@@ -134,4 +134,5 @@ if(CON_TARJETAS)
     target_link_libraries(projectx PRIVATE ajantv2)
 endif()
 target_include_directories(projectx PRIVATE src src/nucleo "${CMAKE_BINARY_DIR}/generated" ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-target_compile_definitions(projectx PRIVATE IMGUI_DEFINE_MATH_OPERATORS)
+# Lo del «test engine» son solo los avisos de cada control: la autoprueba mira con ellos que no haya dos con el mismo identificador
+target_compile_definitions(projectx PRIVATE IMGUI_DEFINE_MATH_OPERATORS IMGUI_ENABLE_TEST_ENGINE)

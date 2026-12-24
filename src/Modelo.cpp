@@ -18,16 +18,6 @@ const std::vector<std::string> kOdt1 = {"1.3 · SDR vídeo · Rec 709", "1.3 · 
     "1.3 · HDR 1000 nits · Rec 2020", "1.3 · Cine HDR 108 nits · P3"};
 
 namespace {
-const std::map<std::string, std::vector<double>>& Hue0() {
-    static const std::vector<double> z(6, 0.0);
-    static const std::map<std::string, std::vector<double>> m = {{"hh", z}, {"hs", z}, {"hl", z}, {"ls", z}, {"ss", z}};
-    return m;
-}
-const std::map<std::string, std::vector<double>>& Curva0() {
-    static const std::vector<double> z(5, 0.0);
-    static const std::map<std::string, std::vector<double>> m = {{"m", z}, {"r", z}, {"g", z}, {"b", z}};
-    return m;
-}
 bool Hdr(const std::string& s) { return s.find("HDR") != std::string::npos; }
 }  // namespace
 
@@ -44,8 +34,6 @@ NodoColor NodoNuevo(Nodo t, const std::string& nombre) {
     NodoColor n;
     n.t = t;
     n.nombre = nombre;
-    if (t == Nodo::Hue) n.c = Hue0();
-    if (t == Nodo::Curvas) n.c = Curva0();
     return n;
 }
 
@@ -246,7 +234,8 @@ bool IgualLook(const Look& a, const Look& b) {
     for (size_t i = 0; i < a.nodos.size(); ++i) {
         const NodoColor &x = a.nodos[i], &y = b.nodos[i];
         const Mandos &g = x.g, &h = y.g;
-        if (x.t != y.t || x.salida != y.salida || x.c != y.c || (x.t != Nodo::Cdl && x.nombre != y.nombre)) return false;
+        auto curvas = [](const NodoColor& n) { Curvas c; for (const auto& q : n.c) if (!CurvaNeutra(q.first, q.second)) c.insert(q); return c; };
+        if (x.t != y.t || x.salida != y.salida || curvas(x) != curvas(y) || (x.t != Nodo::Cdl && x.nombre != y.nombre)) return false;
         if (g.exp != h.exp || g.con != h.con || g.temp != h.temp || g.tinte != h.tinte || g.sat != h.sat) return false;
         for (int k = 0; k < 3; ++k) if (g.gain[k] != h.gain[k] || g.lift[k] != h.lift[k] || g.gamma[k] != h.gamma[k]) return false;
     }
@@ -263,8 +252,7 @@ void QuitaSalida(Look& l, const std::string& sal) {
 void ResetColor(Look& l) {
     for (auto& n : l.nodos) {
         if (n.t == Nodo::Cdl) n.g = Mandos();
-        if (n.t == Nodo::Hue) n.c = Hue0();
-        if (n.t == Nodo::Curvas) n.c = Curva0();
+        if (n.t == Nodo::Hue || n.t == Nodo::Curvas) n.c.clear();
     }
 }
 
@@ -277,16 +265,17 @@ bool TieneCurvasOLut(const Look& l) {
 // ------------------------------------------------------------------ campos y clips
 const std::vector<Campo> kCampos = {{"th", "Thumbnail", false}, {"ban", "Bandera", false}, {"et", "Etiqueta", false}, {"sc", "Escena", true},
     {"sh", "Plano", true}, {"tk", "Toma", true}, {"cam", "Cámara", false}, {"clip", "Clip", false}, {"reel", "Rollo", false}, {"d", "Día", true},
-    {"tc", "TC entrada", false}, {"tco", "TC salida", false}, {"dur", "Duración", false}, {"ei", "EI", true}, {"wb", "Balance", false},
-    {"tint", "Tinte", false}, {"obt", "Obturador", false}, {"fps", "FPS sensor", false}, {"nd", "ND", false}, {"lens", "Lente", true},
-    {"focal", "Distancia focal", false}, {"stop", "Diafragma", false}, {"foco", "Distancia de foco", false}, {"filt", "Filtros", true},
-    {"tilt", "Tilt", false}, {"roll", "Roll", false}, {"mod", "Modelo de cámara", false}, {"serie", "Número de serie", false},
-    {"res", "Resolución", false}, {"codec", "Códec", false}, {"lut", "LUT", false}, {"odt", "ODT", false}, {"look", "Look", false},
+    {"tc", "TC entrada", false}, {"tco", "TC salida", false}, {"dur", "Duración", false}, {"ei", "EI", true}, {"wb", "Balance de blancos", true},
+    {"tint", "Tinte", true}, {"obt", "Obturador", true}, {"fps", "FPS sensor", true}, {"pfps", "FPS de proyecto", true}, {"nd", "ND", true}, {"lens", "Lente", true},
+    {"focal", "Distancia focal", true}, {"stop", "Diafragma", true}, {"foco", "Distancia de foco", true}, {"desq", "Desqueeze", true}, {"filt", "Filtros", true},
+    {"tilt", "Tilt", true}, {"roll", "Roll", true}, {"pan", "Pan", true}, {"mod", "Modelo de cámara", true}, {"curva", "Curva y gamut", false}, {"serie", "Número de serie", true},
+    {"slen", "Serie de la lente", true}, {"fw", "Firmware", true}, {"area", "Área de sensor", true}, {"res", "Resolución", true}, {"codec", "Códec", false}, {"fgrab", "Fecha de grabación", false}, {"lut", "LUT", false}, {"odt", "ODT", false}, {"look", "Look", false},
     {"com", "Comentario", true}, {"val", "Valoración", true}, {"temp", "Temporada", true}, {"ep", "Episodio", true}, {"uni", "Unidad", true},
     {"loc", "Localización", true}, {"ie", "Int/Ext", true}, {"dn", "Día/Noche", true}, {"dir", "Dirección", true},
     {"dop", "Dirección de foto", true}, {"dit", "DIT", true}, {"prod", "Productora", true}, {"pror", "Producción", true}, {"ayd", "Ayte. de dirección", true},
     {"ope", "Operador", true}, {"foq", "Foquista", true}, {"aux", "Auxiliar de cámara", true}, {"maq", "Maquinista", true}, {"son", "Sonido", true},
     {"scr", "Script", true}, {"dm", "Data manager", true}, {"col", "Colorista", true}};
+const std::vector<std::string> kVistaCamara = {"th", "cam", "clip", "reel", "tc", "tco", "dur", "pfps", "fps", "ei", "wb", "tint", "obt", "nd", "lens", "desq", "stop", "foco", "tilt", "roll", "mod"};
 const std::vector<std::string> kPuestos = {"dir", "ayd", "pror", "dop", "ope", "foq", "aux", "maq", "dit", "dm", "son", "scr", "col"};
 
 const std::vector<std::pair<std::string, unsigned>> kColoresDaVinci = {{"Red", 0xd8433c}, {"Orange", 0xe8752a}, {"Apricot", 0xf2a65a}, {"Yellow", 0xe0b93a}, {"Lime", 0x9cc13c},
@@ -442,16 +431,126 @@ std::string Proyecto::NombreRuta(const std::string& ruta) const {
     return r;
 }
 
-std::vector<std::string> Proyecto::Juntos(const std::string& id) const {
+double Clip::Dur() const {
+    if (out > in) return out - in;
+    const long a = TcAFotogramas(D("tc"), fpsTc), b = TcAFotogramas(D("tco"), fpsTc);
+    return b > a ? (double)(b - a) / fpsTc : 0;
+}
+
+std::vector<std::string> Proyecto::Juntos(const std::string& id, Enlace* como) const {
     const Clip* t = nullptr;
     for (const auto& c : clips)
         if (c.id == id) t = &c;
     std::vector<std::string> r;
+    if (como) *como = Solo;
     if (!t) return r;
-    const long a = TcAFotogramas(t->D("tc"), t->fpsTc);
     r.push_back(id);
-    for (const auto& c : clips)
-        if (c.Cam() != t->Cam() && c.D("d") == t->D("d") && std::labs(TcAFotogramas(c.D("tc"), c.fpsTc) - a) < t->fpsTc && r.size() < 2) r.push_back(c.id);
+    if (t->enlace == "-") return r;
+    const Enlace e = !t->enlace.empty() ? AMano : !t->grab.empty() ? Trigger : Timecode;
+    const long a = TcAFotogramas(t->D("tc"), t->fpsTc);
+    std::set<char> hay = {t->Cam()};
+    for (const auto& c : clips) {
+        if (hay.count(c.Cam()) || (e != AMano && !c.enlace.empty())) continue;
+        const bool va = e == AMano ? c.enlace == t->enlace : e == Trigger ? c.grab == t->grab :
+                        c.grab.empty() && c.D("tc").compare(0, 2, t->D("tc"), 0, 2) == 0 && c.D("d") == t->D("d") && std::labs(TcAFotogramas(c.D("tc"), c.fpsTc) - a) < t->fpsTc;
+        if (!va) continue;
+        hay.insert(c.Cam());
+        r.push_back(c.id);
+    }
+    if (como && r.size() > 1) *como = e;
+    return r;
+}
+std::string Proyecto::Une(const std::vector<std::string>& ids) {
+    std::map<char, std::string> de;
+    for (const auto& i : ids) {
+        const Clip* c = Busca(i);
+        if (!c) continue;
+        if (de.count(c->Cam())) return de[c->Cam()] + " y " + i + " son de la misma cámara y no caben a la vez en su hueco. Carga uno como referencia (clic derecho)";
+        de[c->Cam()] = i;
+    }
+    if (de.size() < 2) return "Hacen falta clips de dos cámaras";
+    int n = 0;
+    for (const auto& c : clips) if (c.enlace.size() > 1) n = std::max(n, atoi(c.enlace.c_str() + 1));
+    std::vector<std::string> antes;  // los grupos de los que salen
+    for (const auto& x : de) { Clip* c = Busca(x.second); if (c->enlace.size() > 1) antes.push_back(c->enlace); c->enlace = "e" + std::to_string(n + 1); }
+    for (const auto& a : antes) {
+        std::vector<Clip*> q;
+        for (auto& c : clips) if (c.enlace == a) q.push_back(&c);
+        if (q.size() == 1) q[0]->enlace.clear();
+    }
+    return "";
+}
+void Proyecto::Separa(const std::vector<std::string>& ids) {
+    for (const auto& i : ids) {
+        const auto j = Juntos(i);
+        if (Clip* c = Busca(i)) c->enlace = "-";
+        if (j.size() == 2) if (Clip* c = Busca(j[1])) if (c->enlace.size() > 1) c->enlace = "-";  // se queda sin pareja
+    }
+}
+
+namespace {
+// Los nodos de 'b' que son los de 'a': mismo tipo, mismo nombre (los CDL) y misma salida, en su orden
+std::vector<int> Parejas(const std::vector<NodoColor>& a, const std::vector<NodoColor>& b) {
+    std::vector<int> r(a.size(), -1);
+    std::vector<bool> usado(b.size());
+    for (int pasada = 0; pasada < 2; ++pasada)  // primero por nombre y, si no, por orden
+        for (size_t i = 0; i < a.size(); ++i)
+            for (size_t j = 0; r[i] < 0 && j < b.size(); ++j)
+                if (!usado[j] && a[i].t == b[j].t && a[i].salida == b[j].salida && a[i].principal == b[j].principal && (pasada || a[i].t != Nodo::Cdl || a[i].nombre == b[j].nombre)) { r[i] = (int)j; usado[j] = true; }
+    return r;
+}
+bool MismaForma(const Look& a, const Look& b) {
+    if (a.p != b.p || a.salidas != b.salidas || a.nodos.size() != b.nodos.size()) return false;
+    for (size_t i = 0; i < a.nodos.size(); ++i)
+        if (a.nodos[i].t != b.nodos[i].t || a.nodos[i].salida != b.nodos[i].salida || a.nodos[i].principal != b.nodos[i].principal || (a.nodos[i].t == Nodo::Cdl && a.nodos[i].nombre != b.nodos[i].nombre)) return false;
+    return true;
+}
+void Mueve(double antes, double ahora, double cero, bool veces, double min, double max, double& v) {
+    if (antes == ahora) return;
+    if (ahora == cero) { v = cero; return; }  // restablecido: igual en todas
+    v = std::clamp(veces && std::fabs(antes) > 1e-6 ? v * ahora / antes : v + ahora - antes, min, max);
+}
+}  // namespace
+
+Look ConSuIdt(Look l, const Look& de) {
+    for (auto& n : l.nodos)
+        if (n.t == Nodo::Idt) for (const auto& q : de.nodos) if (q.t == Nodo::Idt) n.nombre = q.nombre;
+    return l;
+}
+Look Traslada(const Look& antes, const Look& ahora, const Look& otro, bool& entero) {
+    entero = true;
+    Look r = otro;
+    if (!MismaForma(antes, ahora)) {  // nodos añadidos, quitados o movidos, otro pipeline u otra salida
+        if (!MismaForma(antes, otro)) { entero = false; return r; }
+        r = ConSuIdt(ahora, otro);
+        const auto q = Parejas(ahora.nodos, otro.nodos);
+        for (size_t i = 0; i < r.nodos.size(); ++i) if (q[i] >= 0 && r.nodos[i].t != Nodo::Idt && !r.nodos[i].EsSalida()) { r.nodos[i].g = otro.nodos[q[i]].g; r.nodos[i].c = otro.nodos[q[i]].c; if (r.nodos[i].t == Nodo::Lut) r.nodos[i].nombre = otro.nodos[q[i]].nombre; }
+        return r;
+    }
+    const auto q = Parejas(ahora.nodos, r.nodos);
+    for (size_t i = 0; i < ahora.nodos.size(); ++i) {
+        const NodoColor &a = antes.nodos[i], &b = ahora.nodos[i];
+        const Mandos &x = a.g, &y = b.g;
+        bool toca = a.nombre != b.nombre || a.c != b.c || x.exp != y.exp || x.con != y.con || x.temp != y.temp || x.tinte != y.tinte || x.sat != y.sat;
+        for (int k = 0; k < 3; ++k) toca = toca || x.gain[k] != y.gain[k] || x.lift[k] != y.lift[k] || x.gamma[k] != y.gamma[k];
+        if (!toca || b.t == Nodo::Idt) continue;
+        if (q[i] < 0) { entero = false; continue; }
+        NodoColor& n = r.nodos[q[i]];
+        Mandos& g = n.g;
+        if (a.nombre != b.nombre) n.nombre = b.nombre;
+        for (const auto& c : b.c) { const auto j = a.c.find(c.first); if (j == a.c.end() || j->second != c.second) n.c[c.first] = c.second; }
+        for (const auto& c : a.c) if (!b.c.count(c.first)) n.c.erase(c.first);
+        Mueve(x.exp, y.exp, 0, false, -3, 3, g.exp);
+        Mueve(x.con, y.con, 1, true, .5, 1.5, g.con);
+        Mueve(x.temp, y.temp, 0, false, -1, 1, g.temp);
+        Mueve(x.tinte, y.tinte, 0, false, -1, 1, g.tinte);
+        Mueve(x.sat, y.sat, 1, true, 0, 2, g.sat);
+        for (int k = 0; k < 3; ++k) {
+            Mueve(x.gain[k], y.gain[k], 1, true, .2, 1.8, g.gain[k]);
+            Mueve(x.lift[k], y.lift[k], 0, false, -.5, .5, g.lift[k]);
+            Mueve(x.gamma[k], y.gamma[k], 1, true, .2, 1.8, g.gamma[k]);
+        }
+    }
     return r;
 }
 
@@ -520,7 +619,7 @@ Proyecto ProyectoDePrueba() {
     l2.nodos = {cdl(d2), lut};
     l3.nombre = "Noche ventana";
     l3.nodos = {NodoNuevo(Nodo::Idt, kIdt[0]), cdl(d2), NodoNuevo(Nodo::Hue), odt()};
-    l3.nodos[2].c["hs"] = {0.3, 0, 0, 0, -0.4, 0};
+    l3.nodos[2].c["hs"] = {0, .3, .2, 0, .4, 0, .6, 0, .8, -.4};
     Proyecto p;
     p.nombre = "Rodaje de prueba";
     p.etiquetas = {{0, "Clip falso", "Red"}, {0, "Revisar", "Orange"}, {0, "Referencia", "Yellow"},
@@ -546,7 +645,7 @@ Proyecto ProyectoDePrueba() {
         const int seg = c.falso ? 1 : 34 + i * 7 % 41;
         c.d = {{"d", x.d}, {"sc", x.sc}, {"sh", x.sh}, {"tk", x.tk}, {"cam", std::string(1, x.clip[0])}, {"reel", c.id.substr(0, 4)}, {"tc", x.tc},
                {"tco", TcMas(x.tc, seg * 24L, 24)}, {"dur", std::to_string(seg) + " s"}, {"ei", "800"}, {"wb", "5600 K"}, {"tint", "0"}, {"obt", "180°"},
-               {"fps", "23,98"}, {"nd", "0.6"}, {"lens", x.lens}, {"focal", x.lens}, {"stop", "T2.8"}, {"foco", std::to_string(2 + i % 5) + ",4 m"},
+               {"fps", "23,98"}, {"pfps", "23,98"}, {"desq", "1x"}, {"nd", "0.6"}, {"lens", x.lens}, {"focal", x.lens}, {"stop", "T2.8"}, {"foco", std::to_string(2 + i % 5) + ",4 m"},
                {"filt", x.filt}, {"tilt", ConComa((i % 5 - 2) + 0.3, 1) + "°"}, {"roll", "0,1°"}, {"mod", "ALEXA 35"}, {"serie", x.clip[0] == 'A' ? "10001" : "10002"},
                {"res", "4608 × 3164"}, {"codec", "ARRIRAW"}, {"uni", "Principal"}, {"loc", "Localización de prueba"}, {"ie", "INT"}, {"dn", "DÍA"},
                {"com", c.falso ? "1 s" : c.id == "A012C007" ? "La buena para dirección" : ""}, {"lutcam", "Default.ALF4"}};
@@ -561,7 +660,7 @@ Proyecto ProyectoDePrueba() {
     p.looks = {l1, l2, l3, l4, l5};
     p.grupos = {{"g1", "Rodaje", {"d", "sc", "sh", "tk", "cam"}, {}}, {"g2", "Por look", {"look", "d", "sc"}, {}}, {"g3", "Por cámara", {"cam", "d"}, {}}};
     p.vistas = {{"Rodaje", {"th", "clip", "sc", "sh", "tk", "val", "et", "ban", "tc", "tco", "lens", "filt", "lut", "odt", "look", "com"}},
-                {"Cámara", {"th", "cam", "clip", "reel", "tc", "tco", "dur", "ei", "wb", "tint", "obt", "fps", "nd", "lens", "stop", "foco"}},
+                {"Cámara", kVistaCamara},
                 {"Color", {"th", "et", "sc", "sh", "tk", "clip", "ei", "wb", "lut", "odt", "look", "com"}}};
     p.claqueta = {{"d", "3"}, {"sc", "42"}, {"sh", "7"}, {"tk", "4"}, {"loc", "Localización de prueba"}, {"ie", "INT"}, {"dn", "DÍA"}, {"uni", "Principal"}};
     return p;

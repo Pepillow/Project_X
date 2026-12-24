@@ -417,4 +417,47 @@ bool AbreDialogo(const char* id, float w) {
     return r;
 }
 void CierraDialogo() { ImGui::EndPopup(); }
+bool AbreVentana(const char* id, float w, float h) {
+    if (!ImGui::IsPopupOpen(id)) ImGui::OpenPopup(id);
+    const ImVec2 z = ImGui::GetMainViewport()->Size;
+    ImGui::SetNextWindowPos(ImVec2(std::floor(z.x / 2), std::floor(z.y / 2)), ImGuiCond_Always, ImVec2(.5f, .5f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(P(w), z.x - P(40)), std::min(P(h), z.y - P(40))), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, P(10));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, P(10));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, C(kFondo));
+    ImGui::PushStyleColor(ImGuiCol_Border, C(0x4a5056));
+    const bool r = ImGui::BeginPopupModal(id, nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(4);
+    return r;
+}
+bool BotonDibujo(const char* id, Dibujo k, const char* tip, float w, float h, unsigned fondo) {
+    ImGui::PushID(id);
+    const ImVec2 p = ImGui::GetCursorScreenPos(), z(P(w), P(h));
+    const bool r = ImGui::InvisibleButton("d", z), enc = ImGui::IsItemHovered();
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    const float a = ImGui::GetStyle().Alpha;
+    d->AddRectFilled(p, p + z, C(enc ? Aclara(fondo) : fondo, a), P(4));
+    const ImVec2 c(std::floor(p.x + z.x / 2), std::floor(p.y + z.y / 2));
+    const ImU32 col = C(kTexto, a);
+    const float s = k & 1 ? 1.f : -1.f, q = P(5.5f);  // los impares miran a la derecha
+    if (k == DReproducir) d->AddTriangleFilled(c + ImVec2(-q * .75f, -q), c + ImVec2(-q * .75f, q), c + ImVec2(q, 0), col);
+    else if (k == DPausa) { d->AddRectFilled(c + ImVec2(-P(5), -q), c + ImVec2(-P(1.5f), q), col); d->AddRectFilled(c + ImVec2(P(1.5f), -q), c + ImVec2(P(5), q), col); }
+    else if (k == DCuadroAtras || k == DCuadroAlante) {
+        d->PathLineTo(c + ImVec2(-s * P(2.5f), -P(5))); d->PathLineTo(c + ImVec2(s * P(2.5f), 0)); d->PathLineTo(c + ImVec2(-s * P(2.5f), P(5)));
+        d->PathStroke(col, 0, S * 1.8f);
+    } else {
+        d->AddTriangleFilled(c + ImVec2(-s * P(4.5f), -P(4.5f)), c + ImVec2(-s * P(4.5f), P(4.5f)), c + ImVec2(s * P(2.5f), 0), col);
+        d->AddRectFilled(c + ImVec2(s > 0 ? P(3.5f) : -P(5.5f), -P(5)), c + ImVec2(s > 0 ? P(5.5f) : -P(3.5f), P(5)), col);
+    }
+    Tip(tip);
+    ImGui::PopID();
+    return r;
+}
+void Cadena(ImVec2 c, ImU32 col) {
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    for (float s : {-1.f, 1.f}) d->AddRect(c + ImVec2(s * P(3) - P(4), -P(2.6f)), c + ImVec2(s * P(3) + P(4), P(2.6f)), col, P(2.6f), S * 1.4f);
+}
 }  // namespace ui
