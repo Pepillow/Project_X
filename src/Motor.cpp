@@ -244,7 +244,7 @@ std::string Motor::TextoMontaje() const {
         f.F({"salida", x.nombre, x.toma, x.layout, x.rango, x.formato, x.abierta ? "1" : "0", std::to_string(p.x), std::to_string(p.y), std::to_string(p.w), std::to_string(p.h), p.entera ? "1" : "0", x.directo ? "1" : "0"});
     }
     const ConfigMesas& c = mesas;
-    f.F({"mesas", Num(c.bolas), Num(c.aros), c.sop ? "1" : "0", c.vector ? "1" : "0", c.a, c.b, std::to_string(c.brillo), c.sigue ? "1" : "0"});
+    f.F({"mesas", Num(c.bolas), Num(c.aros), c.sop ? "1" : "0", "-", c.a, c.b, std::to_string(c.brillo), c.sigue ? "1" : "0"});
     for (const auto& p : c.paginas) { Fila v = {"teclas"}; v.insert(v.end(), p.begin(), p.end()); f.F(v); }
     return f.s;
 }
@@ -258,7 +258,7 @@ void Motor::LeeMontaje(const std::string& t) {
             mesas.bolas = std::clamp(ANum(v, 1, 1), .2, 4.);
             mesas.aros = std::clamp(ANum(v, 2, 1), .2, 4.);
             mesas.sop = ATexto(v, 3) == "1";
-            mesas.vector = ATexto(v, 4) == "1";
+            // la 4 era hacia dónde quedaba el rojo de las ruedas: ya no se elige
             mesas.a = ATexto(v, 5, "alt");
             mesas.b = ATexto(v, 6, "cam_sig");
             mesas.brillo = std::clamp((int)ANum(v, 7, 70), 5, 100);

@@ -170,9 +170,9 @@ bool Interfaz::Haz(const std::string& id) {
     else if (id == "pegar") { if (!m.hayPortapapeles) return false; m.PonLookUnidas(c, m.portapapeles); nodo = -1; }
     else if (id == "reset") { const Look a = m.LookDe(c); Look l = a; ResetColor(l); const std::string no = m.Reparte(c, a, l); if (!no.empty()) Avisa(no); }
     else if (id == "enlaza") { if (EsRef(c.id) || m.cams.size() < 2) return false; c.unida = !c.unida; }
-    else if (id == "exp+" || id == "exp-") { const double d = id == "exp+" ? .1 : -.1; Mueve([&](Mandos& q) { MueveMando(q, MExp, d, false, false); if (std::fabs(q.exp) < 1e-9) q.exp = 0; }); }
-    else if (id == "con+" || id == "con-") { const double d = id == "con+" ? .02 : -.02; Mueve([&](Mandos& q) { MueveMando(q, MCon, d, false, false); if (std::fabs(q.con - 1) < 1e-9) q.con = 1; }); }
-    else if (id == "sat+" || id == "sat-") { const double d = id == "sat+" ? .02 : -.02; Mueve([&](Mandos& q) { MueveMando(q, MSat, d, false, false); if (std::fabs(q.sat - 1) < 1e-9) q.sat = 1; }); }
+    else if (id == "exp+" || id == "exp-") { const double d = id == "exp+" ? .1 : -.1; Mueve([&](Mandos& q) { MueveMando(q, MExp, d, false); if (std::fabs(q.exp) < 1e-9) q.exp = 0; }); }
+    else if (id == "con+" || id == "con-") { const double d = id == "con+" ? .02 : -.02; Mueve([&](Mandos& q) { MueveMando(q, MCon, d, false); if (std::fabs(q.con - 1) < 1e-9) q.con = 1; }); }
+    else if (id == "sat+" || id == "sat-") { const double d = id == "sat+" ? .02 : -.02; Mueve([&](Mandos& q) { MueveMando(q, MSat, d, false); if (std::fabs(q.sat - 1) < 1e-9) q.sat = 1; }); }
     else if (id == "cam_sig") {
         size_t i = 0;
         while (i < m.cams.size() && m.cams[i].id != cam) ++i;
@@ -342,7 +342,7 @@ void Interfaz::Mesas() {
                 for (const auto& s : mueve) {
                     const int que = (int)(s.id - kIdMando);
                     if (s.que == Tangent::Suceso::Restablece) CeroMando(g, que, c.sop);
-                    else MueveMando(g, que, s.cuanto * (que < MExp && que % 6 <= MBolaY ? c.bolas : c.aros), c.sop, c.vector);
+                    else MueveMando(g, que, s.cuanto * (que < MExp && que % 6 <= MBolaY ? c.bolas : c.aros), c.sop);
                 }
             });
             mueve.clear();
@@ -358,7 +358,7 @@ void Interfaz::Mesas() {
         if (i < 0) for (int j : Secuencia(l, l.salidas[0])) if (l.nodos[j].t == Nodo::Cdl) { i = j; break; }
         const Mandos g = i < 0 ? Mandos() : l.nodos[i].g;
         std::map<unsigned, Tangent::Valor> v;
-        for (int q = 0; q < kMandos; ++q) { Tangent::Valor x; x.v = (float)ValorMando(g, q, c.sop, c.vector, x.cero); v[kIdMando + q] = x; }
+        for (int q = 0; q < kMandos; ++q) { Tangent::Valor x; x.v = (float)ValorMando(g, q, c.sop, x.cero); v[kIdMando + q] = x; }
         tangent->Valores(v);
         tangent->Textos({EsRef(k.id) ? NombreDe(k.id) : std::string("Camara ") + k.id, k.play.empty() ? l.nombre : k.play, k.privado ? "Privado" : m.grabando ? "Grabando" : k.play.empty() ? "Directo" : "Playback"});
     }
@@ -397,11 +397,8 @@ void Interfaz::AjustesTangent() {
     barra("Sensibilidad de las bolas", c.bolas, "Cuánto cambia el color con el mismo gesto");
     barra("Sensibilidad de los aros", c.aros, "También la de los demás mandos");
     nombre("Ruedas, bolas y aros", "El CDL es el mismo; solo cambia qué mueve cada rueda, en la pantalla y en la mesa");
-    int r = Segmentos("lgg", {"Lift · Gamma · Gain", "Offset · Power · Slope"}, c.sop, {}, 30, true, 340);
+    const int r = Segmentos("lgg", {"Lift · Gamma · Gain", "Offset · Power · Slope"}, c.sop, {}, 30, true, 340);
     if (r >= 0) c.sop = r == 1;
-    nombre("El rojo de las ruedas", "Hacia dónde hay que mover la bola para cada color, en la pantalla y en la mesa");
-    r = Segmentos("giro", {"A la derecha", "Como un vectorscopio"}, c.vector, {}, 30, true, 340);
-    if (r >= 0) c.vector = r == 1;
     std::vector<std::string> op = {"Segunda función"}, id = {"alt"};
     for (const auto& a : Acciones()) {
         std::string x;

@@ -46,17 +46,17 @@ void PonRuedas(Mandos& g, bool sop, const double v[3][3]) {
         g.gain[k] = sop ? v[2][k] + v[0][k] : v[2][k];
     }
 }
-double AnguloCanal(int canal, bool vector) { return canal * 2.0943951023932 + (vector ? 1.8325957145940 : 0); }  // 105°
-void MueveBola(double v[3], const Rueda& r, double dx, double dy, bool vector) {
+double AnguloCanal(int canal) { return canal * 2.0943951023932 + 2.0245819323134; }  // 116°, 236° y 356°. En una captura de DaVinci: 124°, 233° y 351°
+void MueveBola(double v[3], const Rueda& r, double dx, double dy) {
     for (int k = 0; k < 3; ++k) {
-        const double an = AnguloCanal(k, vector);
+        const double an = AnguloCanal(k);
         v[k] = std::clamp(v[k] + (dx * std::cos(an) + dy * std::sin(an)) * 31 / r.z, r.min - .3, r.max + .3);
     }
 }
-void PosBola(const double v[3], const Rueda& r, double& x, double& y, bool vector) {
+void PosBola(const double v[3], const Rueda& r, double& x, double& y) {
     const double md = (v[0] + v[1] + v[2]) / 3;
     x = y = 0;
-    for (int k = 0; k < 3; ++k) { x += (v[k] - md) * std::cos(AnguloCanal(k, vector)); y += (v[k] - md) * std::sin(AnguloCanal(k, vector)); }
+    for (int k = 0; k < 3; ++k) { x += (v[k] - md) * std::cos(AnguloCanal(k)); y += (v[k] - md) * std::sin(AnguloCanal(k)); }
     x *= r.z / 1.5 / 31;
     y *= r.z / 1.5 / 31;
 }
@@ -65,26 +65,26 @@ struct Ajuste { double Mandos::* p; double min, max, cero; };
 const Ajuste kAjuste[] = {{&Mandos::exp, -3, 3, 0}, {&Mandos::con, .5, 1.5, 1}, {&Mandos::temp, -1, 1, 0}, {&Mandos::tinte, -1, 1, 0}, {&Mandos::sat, 0, 2, 1}};
 double Media(const double v[3]) { return (v[0] + v[1] + v[2]) / 3; }
 }
-void MueveMando(Mandos& g, int que, double c, bool sop, bool vector) {
+void MueveMando(Mandos& g, int que, double c, bool sop) {
     if (que >= MExp) { const Ajuste& a = kAjuste[que - MExp]; g.*a.p = std::clamp(g.*a.p + c, a.min, a.max); return; }
     const int i = que / 6, parte = que % 6;
     const Rueda& r = RuedaDe(sop, i);
     double v[3][3];
     Ruedas(g, sop, v);
-    if (parte == MBolaX) MueveBola(v[i], r, c, 0, vector);
-    else if (parte == MBolaY) MueveBola(v[i], r, 0, c, vector);
+    if (parte == MBolaX) MueveBola(v[i], r, c, 0);
+    else if (parte == MBolaY) MueveBola(v[i], r, 0, c);
     else if (parte == MAro) { const double md = Media(v[i]), d = std::clamp(md + c, r.min, r.max) - md; for (double& x : v[i]) x += d; }
     else { double& x = v[i][parte - MRojo]; x = std::clamp(x + c, r.min - .3, r.max + .3); }
     PonRuedas(g, sop, v);
 }
-double ValorMando(const Mandos& g, int que, bool sop, bool vector, bool& cero) {
+double ValorMando(const Mandos& g, int que, bool sop, bool& cero) {
     double x = 0, y = 0;
     if (que >= MExp) { const Ajuste& a = kAjuste[que - MExp]; x = g.*a.p; cero = x == a.cero; return x; }
     const int i = que / 6, parte = que % 6;
     const Rueda& r = RuedaDe(sop, i);
     double v[3][3];
     Ruedas(g, sop, v);
-    if (parte <= MBolaY) { PosBola(v[i], r, x, y, vector); if (parte == MBolaY) x = y; cero = std::fabs(x) < 1e-6; }
+    if (parte <= MBolaY) { PosBola(v[i], r, x, y); if (parte == MBolaY) x = y; cero = std::fabs(x) < 1e-6; }
     else { x = parte == MAro ? Media(v[i]) : v[i][parte - MRojo]; cero = std::fabs(x - r.cero) < 1e-6; }
     return x;
 }

@@ -1108,7 +1108,7 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         const bool era = g.Cero();
         bool c = false;
         {
-            const bool sop = m.mesas.sop, vec = m.mesas.vector;
+            const bool sop = m.mesas.sop;
             double rv[3][3];
             Ruedas(g, sop, rv);
             bool cr = false;
@@ -1126,7 +1126,7 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
                 if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 0)) {
                     const ImVec2 dd = ImGui::GetIO().MouseDelta;
                     const double fino = (ImGui::GetIO().KeyShift ? .1 : .35) / S / 31;
-                    MueveBola(q.v, q, dd.x * fino, -dd.y * fino, vec);
+                    MueveBola(q.v, q, dd.x * fino, -dd.y * fino);
                     cr = cr || dd.x != 0 || dd.y != 0;
                 }
                 if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) { for (int k = 0; k < 3; ++k) q.v[k] = md; cr = true; }
@@ -1134,14 +1134,14 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
                 ImDrawList* d = ImGui::GetWindowDrawList();
                 const int seg = 48;
                 for (int s = 0; s < seg; ++s) {
-                    const float giro = (float)AnguloCanal(0, vec), a0 = -s * 6.2831853f / seg - giro, a1 = -(s + 1.35f) * 6.2831853f / seg - giro;
+                    const float giro = (float)AnguloCanal(0), a0 = -s * 6.2831853f / seg - giro, a1 = -(s + 1.35f) * 6.2831853f / seg - giro;
                     float cr, cg, cb;
                     ImGui::ColorConvertHSVtoRGB((float)s / seg, .62f, .84f, cr, cg, cb);
                     d->PathArcTo(cn, P(39), a0, a1, 3);
                     d->PathStroke(ImGui::GetColorU32(ImVec4(cr, cg, cb, 1)), 0, P(6));
                 }
                 double bx, by;
-                PosBola(q.v, q, bx, by, vec);
+                PosBola(q.v, q, bx, by);
                 bx *= 31;
                 by *= -31;
                 const double lg = std::hypot(bx, by);

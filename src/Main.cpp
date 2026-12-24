@@ -224,18 +224,26 @@ void PruebaMandos(Prueba& p) {
     peor = 0;
     for (int k = 0; k < 3; ++k) for (double d : {c.o[k] - s[0][k], c.p[k] - s[1][k], c.s[k] - s[2][k]}) peor = std::max(peor, std::fabs(d));
     p.Di(peor < 1e-12, "y lo que marcan las ruedas es lo que sale en el CDL");
-    for (bool vec : {false, true}) {
+    {
         double w[3] = {1.1, 1, .9}, x, y, x2, y2;
         const Rueda& r = RuedaDe(false, 2);
-        PosBola(w, r, x, y, vec);
-        MueveBola(w, r, .2, -.35, vec);
-        PosBola(w, r, x2, y2, vec);
-        p.Di(std::fabs(x2 - x - .2) < 1e-9 && std::fabs(y2 - y + .35) < 1e-9 && std::fabs((w[0] + w[1] + w[2]) / 3 - 1) < 1e-12, std::string("la bola se mueve lo que se le pide y no cambia la luz media") + (vec ? ", girada como un vectorscopio" : ""));
+        PosBola(w, r, x, y);
+        MueveBola(w, r, .2, -.35);
+        PosBola(w, r, x2, y2);
+        p.Di(std::fabs(x2 - x - .2) < 1e-9 && std::fabs(y2 - y + .35) < 1e-9 && std::fabs((w[0] + w[1] + w[2]) / 3 - 1) < 1e-12, "la bola se mueve lo que se le pide y no cambia la luz media");
     }
-    double w[3] = {1, 1, 1};
-    MueveBola(w, RuedaDe(false, 2), -.25, 1, true);
-    p.Di(w[0] > w[1] && w[0] > w[2], "como en un vectorscopio, hacia arriba y un poco a la izquierda es rojo");
-    MueveMando(g, MAro, -.5, false, false);
+    {   // los ángulos, medidos en una captura de las ruedas de DaVinci
+        const struct { double grados; int mas, menos; const char* n; } c[] = {{124, 0, -1, "rojo"}, {178, -1, 2, "amarillo"}, {233, 1, -1, "verde"}, {300, -1, 0, "cian"}, {351, 2, -1, "azul"}, {58, -1, 1, "magenta"}};
+        std::string mal;
+        for (const auto& q : c) {
+            double w[3] = {1, 1, 1};
+            const double a = q.grados * 3.14159265358979 / 180;
+            MueveBola(w, RuedaDe(false, 2), std::cos(a), std::sin(a));
+            for (int k = 0; k < 3; ++k) if ((q.mas >= 0 && k != q.mas && w[k] >= w[q.mas]) || (q.menos >= 0 && k != q.menos && w[k] <= w[q.menos])) mal += std::string(" ") + q.n;
+        }
+        p.Di(mal.empty(), "cada color queda donde en las ruedas de DaVinci" + (mal.empty() ? std::string() : ", menos" + mal));
+    }
+    MueveMando(g, MAro, -.5, false);
     p.Di(std::fabs((g.lift[0] + g.lift[1] + g.lift[2]) / 3 + .2) < 1e-12 && std::fabs(g.lift[0] - g.lift[1] - .03) < 1e-12, "un aro para en su tope y los canales guardan su diferencia");
     for (int k = 0; k < kMandos; ++k) CeroMando(g, k, false);
     p.Di(g.Cero(), "todos los mandos vuelven a cero");
@@ -1318,7 +1326,7 @@ int ProjectXMain(int argc, char** argv) {
              const Look l = m.LookDe(m.Cam('A'));
              const Mandos g = v.nodo >= 0 ? l.nodos[v.nodo].g : Mandos();
              hub.Oye(100);
-             pr.Di(std::fabs(g.lift[0] - .5 * 31 / 400) < 1e-9 && std::fabs(g.lift[1] + .25 * 31 / 400) < 1e-9 && std::fabs(g.gain[1] - 1.125) < 1e-9 && std::fabs(g.exp - .25) < 1e-9, "las bolas, los aros y los mandos mueven el CDL de la cámara elegida");
+             pr.Di(std::fabs(g.lift[0] - .5 * 31 / 400 * std::cos(AnguloCanal(0))) < 1e-9 && g.lift[2] > .038 && g.lift[2] < .039 && std::fabs(g.gain[1] - 1.125) < 1e-9 && std::fabs(g.exp - .25) < 1e-9, "las bolas, los aros y los mandos mueven el CDL de la cámara elegida");
              auto val = [&](unsigned k) { return hub.valores.count(V::kIdMando + k) ? hub.valores[V::kIdMando + k] : std::pair<float, bool>(-9, false); };
              pr.Di(std::fabs(val(MBolaX).first - .5) < 1e-5 && !val(MBolaX).second && std::fabs(val(14).first - 1.125) < 1e-5 && val(MSat).second && hub.textos.size() == 3 && hub.textos[0] == "Camara A", "y a la mesa le llega cómo ha quedado cada uno");
              hub.Orden(3, V::kIdMando + MBolaX);
@@ -1332,7 +1340,7 @@ int ProjectXMain(int argc, char** argv) {
              for (const auto& n : l.nodos) cero = cero && (n.t != Nodo::Cdl || n.g.Cero());
              pr.Di(cero && v.cam == 'B', "los botones de poner a cero y «Cámara siguiente»");
          }},
-        {"68_tangent_sop", [&](V&, M& m) { m.mesas.sop = m.mesas.vector = true; }, -1, -1, -1, -1, -1, .6, [&](V&, M&) {
+        {"68_tangent_sop", [&](V&, M& m) { m.mesas.sop = true; }, -1, -1, -1, -1, -1, .6, [&](V&, M&) {
              std::string prog, dir;
              unsigned modo = 0;
              pr.Di(hub.Conecta(prog, dir, modo), "al pasar a offset, power y slope se vuelve a presentar, para que la mesa los nombre");
