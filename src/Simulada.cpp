@@ -1,5 +1,9 @@
 #include "Simulada.h"
 
+#include "Red.h"
+
+#include <cstring>
+
 #include <atomic>
 #include <cmath>
 #include <chrono>
@@ -223,4 +227,120 @@ int NumeroDeCuadro(const uint8_t* p) {
     int s = 0;
     for (int k = 0; k < 8; ++k) { const uint8_t* q = p + 5120 * (16 + k) + 32; s += (q[4] | q[5] << 8) & 1023; }  // la luminancia de un píxel de dentro
     return (int)std::lround((s / 8.0 - 100) / 8);
+}
+
+// ------------------------------------------------------------------ Stream Deck
+namespace {
+std::mutex mDeck;
+int deckPid = 0;
+bool deckElgato = false;
+DeckVisto deckVe;
+std::map<int, std::vector<uint8_t>> deckMedias;  // lo que va llegando de cada imagen
+std::vector<bool> deckTeclas(32);
+bool deckCambia = false;
+class DeckFalso : public IHid {
+public:
+    explicit DeckFalso(int pid) : pid_(pid) {}
+    bool Escribe(const uint8_t* d, size_t n) override {
+        std::lock_guard<std::mutex> l(mDeck);
+        if (deckPid != pid_) return false;
+        const bool v2 = d[1] == 0x07, primero = pid_ == 0x0060, viejo = primero || pid_ == 0x0063;
+        const int tecla = v2 ? d[2] : d[5] - 1;
+        const size_t cab = v2 ? 8 : 16, parte = v2 ? (size_t)(d[6] | d[7] << 8) : (size_t)d[2] - (primero ? 1 : 0);
+        auto& m = deckMedias[tecla];
+        if (n != (primero ? 8191u : 1024u) || d[0] != 0x02 || v2 == viejo || (parte == 0) != m.empty()) ++deckVe.mal;
+        const size_t z = v2 ? (size_t)(d[4] | d[5] << 8) : primero ? (54 + 72 * 72 * 3) / 2 : n - cab;  // el primero, en dos mitades
+        m.insert(m.end(), d + cab, d + cab + z);
+        if (d[v2 ? 3 : 4]) {
+            if (!v2) m.resize((size_t)(m[2] | m[3] << 8));  // el BMP dice lo que mide
+            deckVe.imagen[tecla] = m;
+            ++deckVe.imagenes;
+            m.clear();
+        }
+        return true;
+    }
+    bool Caracteristica(const uint8_t* d, size_t) override {
+        std::lock_guard<std::mutex> l(mDeck);
+        if (deckPid != pid_) return false;
+        if ((d[0] == 0x03 && d[1] == 0x02) || (d[0] == 0x0B && d[1] == 0x63)) deckVe.logo = true;
+        else if (d[0] == 0x03 && d[1] == 0x08) deckVe.brillo = d[2];
+        else if (d[0] == 0x05 && d[1] == 0x55 && d[2] == 0xAA && d[3] == 0xD1 && d[4] == 0x01) deckVe.brillo = d[5];
+        else ++deckVe.mal;
+        return true;
+    }
+    int Lee(uint8_t* d, size_t n, int ms) override {
+        {
+            std::lock_guard<std::mutex> l(mDeck);
+            if (deckPid != pid_) return -1;
+            if (deckCambia) {
+                deckCambia = false;
+                const bool viejo = pid_ == 0x0060 || pid_ == 0x0063;
+                std::memset(d, 0, n);
+                d[0] = 0x01;
+                if (!viejo) d[2] = 15;
+                for (size_t i = 0; i < 32; ++i) d[(viejo ? 1 : 4) + i] = deckTeclas[i];
+                return viejo ? 17 : 512;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+        return 0;
+    }
+
+private:
+    int pid_;
+};
+}  // namespace
+StreamDeck::Usb DeckSimulado() {
+    return {[] { std::lock_guard<std::mutex> l(mDeck); std::vector<HidInfo> v; if (deckPid) { HidInfo i; i.ruta = "x"; i.pid = deckPid; v.push_back(i); } return v; },
+            [](const std::string&, std::string&) -> std::unique_ptr<IHid> { std::lock_guard<std::mutex> l(mDeck); return std::make_unique<DeckFalso>(deckPid); },
+            [] { std::lock_guard<std::mutex> l(mDeck); return deckElgato; }};
+}
+void EnchufaDeck(int pid) { std::lock_guard<std::mutex> l(mDeck); deckPid = pid; deckVe = DeckVisto(); deckMedias.clear(); std::fill(deckTeclas.begin(), deckTeclas.end(), false); }
+void AbreElgato(bool si) { std::lock_guard<std::mutex> l(mDeck); deckElgato = si; }
+void PulsaDeck(int t, bool abajo) { std::lock_guard<std::mutex> l(mDeck); deckTeclas[(size_t)t] = abajo; deckCambia = true; }
+DeckVisto VeDeck() { std::lock_guard<std::mutex> l(mDeck); return deckVe; }
+
+// ------------------------------------------------------------------ Tangent Hub
+namespace {
+void H32(std::string& s, uint32_t v) { for (int i = 24; i >= 0; i -= 8) s += (char)(v >> i & 255); }
+uint32_t L32(const std::string& s, size_t p) { return p + 4 > s.size() ? 0 : (uint32_t)(uint8_t)s[p] << 24 | (uint32_t)(uint8_t)s[p + 1] << 16 | (uint32_t)(uint8_t)s[p + 2] << 8 | (uint32_t)(uint8_t)s[p + 3]; }
+std::string LTexto(const std::string& s, size_t& p) { const uint32_t n = L32(s, p); p += 4; const std::string t = s.substr(std::min(p, s.size()), n); p += n; return t; }
+}
+HubSimulado::HubSimulado() : oye_(new Tcp), con_(new Tcp) { oye_->Escucha(puerto_); }
+HubSimulado::~HubSimulado() { delete con_; delete oye_; }
+void HubSimulado::Manda(const std::string& m) { std::string s; H32(s, (uint32_t)m.size()); s += m; con_->Envia(s.data(), s.size()); }
+bool HubSimulado::Mensaje(std::string& m, int ms) {
+    const auto fin = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    for (;;) {
+        if (llega_.size() >= 4 && llega_.size() >= 4 + (size_t)L32(llega_, 0)) { const size_t n = L32(llega_, 0); m = llega_.substr(4, n); llega_.erase(0, 4 + n); return true; }
+        const int queda = (int)std::chrono::duration_cast<std::chrono::milliseconds>(fin - std::chrono::steady_clock::now()).count();
+        if (queda <= 0) return false;
+        char b[2048];
+        const int n = con_->Recibe(b, sizeof(b), queda);
+        if (n < 0) return false;
+        llega_.append(b, (size_t)n);
+    }
+}
+bool HubSimulado::Conecta(std::string& programa, std::string& carpeta, unsigned& modo) {
+    llega_.clear();
+    if (!oye_->Acepta(*con_, 5000)) return false;
+    std::string s, m;
+    for (uint32_t v : {0x01u, 4u, 1u, 0x11u, 0x00110001u}) H32(s, v);  // hola: versión 4, una mesa, una Ripple
+    Manda(s);
+    if (!Mensaje(m, 3000) || L32(m, 0) != 0x81) return false;
+    size_t p = 4;
+    programa = LTexto(m, p);
+    carpeta = LTexto(m, p);
+    if (!Mensaje(m, 3000) || L32(m, 0) != 0x85) return false;
+    modo = L32(m, 4);
+    return true;
+}
+void HubSimulado::Mueve(unsigned id, float c) { std::string s; uint32_t v; std::memcpy(&v, &c, 4); H32(s, 0x02); H32(s, id); H32(s, v); Manda(s); }
+void HubSimulado::Orden(int cual, unsigned id) { std::string s; H32(s, (uint32_t)cual); H32(s, id); Manda(s); }
+void HubSimulado::Oye(int ms) {
+    std::string m;
+    while (Mensaje(m, ms)) {
+        if (L32(m, 0) == 0x82) { const uint32_t v = L32(m, 8); float f; std::memcpy(&f, &v, 4); valores[L32(m, 4)] = {f, L32(m, 12) != 0}; }
+        if (L32(m, 0) == 0x86) { textos.clear(); size_t p = 8; for (uint32_t i = 0; i < L32(m, 4); ++i) { textos.push_back(LTexto(m, p)); p += 4; } }
+    }
 }

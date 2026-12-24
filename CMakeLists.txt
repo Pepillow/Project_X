@@ -52,7 +52,7 @@ if(CON_TARJETAS)
 endif()
 
 set(FUENTES
-    src/Main.cpp src/Interfaz.cpp src/InterfazLayouts.cpp src/InterfazTiempo.cpp src/InterfazEscalas.cpp src/Ui.cpp src/Motor.cpp src/Playback.cpp src/Curvas.cpp src/Layouts.cpp src/Simulada.cpp src/Guardado.cpp src/Carpeta.cpp src/Importar.cpp src/Carga.cpp src/Modelo.cpp src/Exportar.cpp src/Informe.cpp src/Cocina.cpp src/Grabadora.cpp src/Planos.cpp src/ColorPaquete.cpp
+    src/Main.cpp src/Interfaz.cpp src/InterfazLayouts.cpp src/InterfazTiempo.cpp src/InterfazEscalas.cpp src/InterfazMesas.cpp src/Tangent.cpp src/StreamDeck.cpp src/Red.cpp src/Ui.cpp src/Motor.cpp src/Playback.cpp src/Curvas.cpp src/Layouts.cpp src/Simulada.cpp src/Guardado.cpp src/Carpeta.cpp src/Importar.cpp src/Carga.cpp src/Modelo.cpp src/Exportar.cpp src/Informe.cpp src/Cocina.cpp src/Grabadora.cpp src/Planos.cpp src/ColorPaquete.cpp
     # Piezas que vienen de Rotato (ver src/nucleo/LEEME.md)
     src/nucleo/Config.cpp src/nucleo/Anc.cpp src/nucleo/VideoIO.cpp src/nucleo/Lut.cpp src/nucleo/FalseColor.cpp src/nucleo/Scopes.cpp src/nucleo/FileInput.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp ${TARJETAS})
@@ -76,10 +76,10 @@ if(WIN32)
             DEPENDS "${DL_SDK}/DeckLinkAPI.idl" COMMENT "MIDL: DeckLinkAPI.idl")
         list(APPEND FUENTES "${DL_GEN}/DeckLinkAPI_h.h" "${DL_GEN}/DeckLinkAPI_i.c")
     endif()
-    add_executable(projectx WIN32 ${FUENTES} ${DECODIFICADOR} src/PlatformWin.cpp src/ColorD3D11.cpp src/nucleo/CompositorD3D11.cpp recursos/projectx.rc
+    add_executable(projectx WIN32 ${FUENTES} ${DECODIFICADOR} src/PlatformWin.cpp src/HidWin.cpp src/ColorD3D11.cpp src/nucleo/CompositorD3D11.cpp recursos/projectx.rc
         ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp)
     target_compile_definitions(projectx PRIVATE NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
-    target_link_libraries(projectx PRIVATE d3d11 d3dcompiler dxgi dxguid ole32 oleaut32 uuid comdlg32 shell32 dwmapi)
+    target_link_libraries(projectx PRIVATE d3d11 d3dcompiler dxgi dxguid ole32 oleaut32 uuid comdlg32 shell32 dwmapi setupapi hid ws2_32)
     if(CON_TARJETAS)
         target_include_directories(projectx PRIVATE "${DL_GEN}" "${DL_SDK}")
     endif()
@@ -112,7 +112,7 @@ elseif(APPLE)
         set(DL_MAC "${CMAKE_SOURCE_DIR}/terceros/decklink-sdk/Mac/include")
         list(APPEND FUENTES "${DL_MAC}/DeckLinkAPIDispatch.cpp")
     endif()
-    set(MM src/PlatformMac.mm src/ColorMetal.mm src/nucleo/CompositorMetal.mm src/nucleo/FileDecoderMac.mm src/EscritorMac.mm)
+    set(MM src/PlatformMac.mm src/ColorMetal.mm src/nucleo/CompositorMetal.mm src/nucleo/FileDecoderMac.mm src/EscritorMac.mm src/HidMac.mm)
     add_executable(projectx MACOSX_BUNDLE ${FUENTES} ${MM} ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_metal.mm ${MAC_REC})
     set_source_files_properties(${MM} ${imgui_SOURCE_DIR}/backends/imgui_impl_metal.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
     set_target_properties(projectx PROPERTIES OUTPUT_NAME "Project X"

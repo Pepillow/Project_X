@@ -28,6 +28,86 @@ bool Mandos::Cero() const {
     return ok;
 }
 
+const Rueda& RuedaDe(bool sop, int i) {
+    static const Rueda r[2][3] = {{{"Lift", -.2, .2, 0, 400}, {"Gamma", .5, 1.5, 1, 200}, {"Gain", .5, 1.5, 1, 400}}, {{"Offset", -.2, .2, 0, 400}, {"Power", .5, 1.5, 1, 200}, {"Slope", .5, 1.5, 1, 400}}};
+    return r[sop][i];
+}
+void Ruedas(const Mandos& g, bool sop, double v[3][3]) {
+    for (int k = 0; k < 3; ++k) {
+        v[0][k] = g.lift[k];
+        v[1][k] = sop ? 1 / g.gamma[k] : g.gamma[k];
+        v[2][k] = sop ? g.gain[k] - g.lift[k] : g.gain[k];
+    }
+}
+void PonRuedas(Mandos& g, bool sop, const double v[3][3]) {
+    for (int k = 0; k < 3; ++k) {
+        g.lift[k] = v[0][k];
+        g.gamma[k] = sop ? 1 / std::max(.05, v[1][k]) : v[1][k];
+        g.gain[k] = sop ? v[2][k] + v[0][k] : v[2][k];
+    }
+}
+double AnguloCanal(int canal, bool vector) { return canal * 2.0943951023932 + (vector ? 1.8325957145940 : 0); }  // 105°
+void MueveBola(double v[3], const Rueda& r, double dx, double dy, bool vector) {
+    for (int k = 0; k < 3; ++k) {
+        const double an = AnguloCanal(k, vector);
+        v[k] = std::clamp(v[k] + (dx * std::cos(an) + dy * std::sin(an)) * 31 / r.z, r.min - .3, r.max + .3);
+    }
+}
+void PosBola(const double v[3], const Rueda& r, double& x, double& y, bool vector) {
+    const double md = (v[0] + v[1] + v[2]) / 3;
+    x = y = 0;
+    for (int k = 0; k < 3; ++k) { x += (v[k] - md) * std::cos(AnguloCanal(k, vector)); y += (v[k] - md) * std::sin(AnguloCanal(k, vector)); }
+    x *= r.z / 1.5 / 31;
+    y *= r.z / 1.5 / 31;
+}
+namespace {
+struct Ajuste { double Mandos::* p; double min, max, cero; };
+const Ajuste kAjuste[] = {{&Mandos::exp, -3, 3, 0}, {&Mandos::con, .5, 1.5, 1}, {&Mandos::temp, -1, 1, 0}, {&Mandos::tinte, -1, 1, 0}, {&Mandos::sat, 0, 2, 1}};
+double Media(const double v[3]) { return (v[0] + v[1] + v[2]) / 3; }
+}
+void MueveMando(Mandos& g, int que, double c, bool sop, bool vector) {
+    if (que >= MExp) { const Ajuste& a = kAjuste[que - MExp]; g.*a.p = std::clamp(g.*a.p + c, a.min, a.max); return; }
+    const int i = que / 6, parte = que % 6;
+    const Rueda& r = RuedaDe(sop, i);
+    double v[3][3];
+    Ruedas(g, sop, v);
+    if (parte == MBolaX) MueveBola(v[i], r, c, 0, vector);
+    else if (parte == MBolaY) MueveBola(v[i], r, 0, c, vector);
+    else if (parte == MAro) { const double md = Media(v[i]), d = std::clamp(md + c, r.min, r.max) - md; for (double& x : v[i]) x += d; }
+    else { double& x = v[i][parte - MRojo]; x = std::clamp(x + c, r.min - .3, r.max + .3); }
+    PonRuedas(g, sop, v);
+}
+double ValorMando(const Mandos& g, int que, bool sop, bool vector, bool& cero) {
+    double x = 0, y = 0;
+    if (que >= MExp) { const Ajuste& a = kAjuste[que - MExp]; x = g.*a.p; cero = x == a.cero; return x; }
+    const int i = que / 6, parte = que % 6;
+    const Rueda& r = RuedaDe(sop, i);
+    double v[3][3];
+    Ruedas(g, sop, v);
+    if (parte <= MBolaY) { PosBola(v[i], r, x, y, vector); if (parte == MBolaY) x = y; cero = std::fabs(x) < 1e-6; }
+    else { x = parte == MAro ? Media(v[i]) : v[i][parte - MRojo]; cero = std::fabs(x - r.cero) < 1e-6; }
+    return x;
+}
+void CeroMando(Mandos& g, int que, bool sop) {
+    if (que >= MExp) { const Ajuste& a = kAjuste[que - MExp]; g.*a.p = a.cero; return; }
+    const int i = que / 6, parte = que % 6;
+    const Rueda& r = RuedaDe(sop, i);
+    double v[3][3];
+    Ruedas(g, sop, v);
+    const double md = Media(v[i]);
+    if (parte <= MBolaY) for (double& x : v[i]) x = md;
+    else if (parte == MAro) for (double& x : v[i]) x += r.cero - md;
+    else v[i][parte - MRojo] = r.cero;
+    PonRuedas(g, sop, v);
+    // al volver a cero no quedan restos del redondeo
+    const Mandos z;
+    for (int k = 0; k < 3; ++k) {
+        if (std::fabs(g.lift[k]) < 1e-12) g.lift[k] = z.lift[k];
+        if (std::fabs(g.gamma[k] - 1) < 1e-12) g.gamma[k] = z.gamma[k];
+        if (std::fabs(g.gain[k] - 1) < 1e-12) g.gain[k] = z.gain[k];
+    }
+}
+
 const char* PipeNombre(Pipe p) { return p == Pipe::Aces2 ? "ACES 2.0" : p == Pipe::Aces13 ? "ACES 1.3" : "Sin ACES"; }
 
 NodoColor NodoNuevo(Nodo t, const std::string& nombre) {

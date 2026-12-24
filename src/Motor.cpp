@@ -1,6 +1,7 @@
 #include "Motor.h"
 
 #include "Carpeta.h"
+#include "Exportar.h"
 #include "Guardado.h"
 
 #include <algorithm>
@@ -14,7 +15,7 @@
 #include "nucleo/Levels.h"
 
 namespace {
-constexpr int kCartaW = 1920, kCartaH = 1080, kMiniCruda = 1000, kMiniLook = 5000, kLogo = 16, kImagen = 100, kEditor = 100000;
+constexpr int kCartaW = 1920, kCartaH = 1080, kMiniCruda = 1000, kMiniLook = 5000, kLogo = 16, kImagen = 100, kCaptura = 962, kEditor = 100000;
 // Ranuras del compositor: la señal tal cual (Cruda) y, desde kImagen, 32 por cámara o referencia con su color
 int Cruda(int n, bool clip) { return n >= kMaxCams ? 20 + n - kMaxCams : n + (clip ? kMaxCams : 0); }
 
@@ -185,6 +186,7 @@ bool Motor::Init(Compositor& comp, ColorGpu& color, std::string& err) {
 }
 void Motor::Cierra() {
     ParaExportar();
+    capturas_.clear();  // espera a que se escriban
     for (auto& c : cams) if (c.video && c.graba) c.graba->Para(false);
     for (auto& c : cerrando_) Espera(*c.g);
     for (auto& c : cams) { if (c.video) Espera(*c.video); c.graba.reset(); }
@@ -241,6 +243,9 @@ std::string Motor::TextoMontaje() const {
         const auto& p = x.sitio;
         f.F({"salida", x.nombre, x.toma, x.layout, x.rango, x.formato, x.abierta ? "1" : "0", std::to_string(p.x), std::to_string(p.y), std::to_string(p.w), std::to_string(p.h), p.entera ? "1" : "0", x.directo ? "1" : "0"});
     }
+    const ConfigMesas& c = mesas;
+    f.F({"mesas", Num(c.bolas), Num(c.aros), c.sop ? "1" : "0", c.vector ? "1" : "0", c.a, c.b, std::to_string(c.brillo), c.sigue ? "1" : "0"});
+    for (const auto& p : c.paginas) { Fila v = {"teclas"}; v.insert(v.end(), p.begin(), p.end()); f.F(v); }
     return f.s;
 }
 void Motor::LeeMontaje(const std::string& t) {
@@ -248,6 +253,18 @@ void Motor::LeeMontaje(const std::string& t) {
     for (const Fila& v : LeeFilas(t)) {
         if (v[0] == "camara" && v.size() >= 13 && v[1].size() == 1 && v[1][0] >= 'A' && v[1][0] < 'A' + kMaxCams) cs.push_back(v);
         if (v[0] == "salida" && v.size() >= 7) ss.push_back(v);
+        if (v[0] == "mesas") {
+            mesas = ConfigMesas();
+            mesas.bolas = std::clamp(ANum(v, 1, 1), .2, 4.);
+            mesas.aros = std::clamp(ANum(v, 2, 1), .2, 4.);
+            mesas.sop = ATexto(v, 3) == "1";
+            mesas.vector = ATexto(v, 4) == "1";
+            mesas.a = ATexto(v, 5, "alt");
+            mesas.b = ATexto(v, 6, "cam_sig");
+            mesas.brillo = std::clamp((int)ANum(v, 7, 70), 5, 100);
+            mesas.sigue = ATexto(v, 8, "1") == "1";
+        }
+        if (v[0] == "teclas") mesas.paginas.emplace_back(v.begin() + 1, v.end());
     }
     if (!cs.empty()) {
         while (!cams.empty()) { cams.back().vivo.Cierra(); cams.back().clip.Cierra(); cams.pop_back(); }
@@ -444,6 +461,46 @@ std::string Motor::CarpetaDia() const {
     auto d = pr.claqueta.find("d");
     const std::string dia = d == pr.claqueta.end() ? "" : carpeta::Sano(d->second);
     return CarpetaClips() + (dia.empty() ? "" : "/Día " + dia);
+}
+bool Motor::Captura(const Camara& c, std::string& archivo, std::string& err) {
+    const Look l = LookDe(c);
+    std::string sal = l.salidas[0];  // en un JPG va la SDR, si hay
+    for (const auto& q : l.salidas) if (SalidaCorta(NodoDeSalida(l, q)).find("HDR") == std::string::npos) { sal = q; break; }
+    const auto ps = c.vista == 2 ? std::vector<PasoColor>() : PasosDe(l, sal, c.vista, [&](const std::string& n) { return LutId(n); });
+    if (!Dispon(ps, err)) return false;
+    auto im = std::make_shared<Imagen8>();
+    {
+        std::lock_guard<std::mutex> lk(gpu);
+        const int r = Cruda(c.N(), !c.play.empty());
+        const Senal& s = c.play.empty() ? c.vivo : c.clip;
+        if (!version_[r] || !s.Hay()) { err = "no hay imagen"; return false; }
+        int w = 0, h = 0;
+        std::vector<float> v;
+        comp_->InputSize(r, w, h);
+        void* t = comp_->AcquireInputTexture(r);
+        const bool ok = color_->Procesa(t, w, h, ps, kCaptura, err);
+        comp_->ReleaseTexture(t);
+        if (!ok || !color_->Lee(kCaptura, v, im->w, im->h)) { if (err.empty()) err = "la GPU no la ha devuelto"; return false; }
+        color_->Libera(kCaptura);
+        im->rgb.resize(v.size());
+        for (size_t i = 0; i < v.size(); ++i) im->rgb[i] = (unsigned char)std::lround(std::clamp(v[i], 0.f, 1.f) * 255);
+    }
+    auto clq = [&](const char* k) { auto i = pr.claqueta.find(k); return i == pr.claqueta.end() ? std::string() : i->second; };
+    char hora[32];
+    const std::time_t ya = std::time(nullptr);
+    std::strftime(hora, sizeof(hora), "%H%M%S", std::localtime(&ya));
+    std::string n = c.play;
+    if (n.empty()) { n = std::string(1, c.id); for (const char* k : {"sc", "sh", "tk"}) if (!clq(k).empty()) n += "_" + clq(k); }
+    const std::string dia = carpeta::Sano(clq("d")), sub = "Capturas" + (dia.empty() ? "" : "/Día " + dia), dir = carpeta::En(sub);
+    carpeta::CreaTodas(dir);
+    if (!carpeta::EsCarpeta(dir)) { err = "no se puede escribir en " + dir; return false; }
+    std::string ruta = carpeta::Libre(dir, carpeta::Sano(n + "_" + hora), ".jpg");
+    if (ruta == ultimaCaptura_) ruta = carpeta::Libre(dir, carpeta::Sano(n + "_" + hora + "b"), ".jpg");  // la de este mismo segundo aún se está escribiendo
+    ultimaCaptura_ = ruta;
+    archivo = sub + ruta.substr(dir.size());
+    capturas_.erase(std::remove_if(capturas_.begin(), capturas_.end(), [](std::future<void>& f) { return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }), capturas_.end());
+    capturas_.push_back(std::async(std::launch::async, [im, ruta] { EscribeSeguro(ruta, Jpg(*im)); }));
+    return true;
 }
 std::string Motor::CarpetaClips() const { return pr.grabarEn.empty() ? carpeta::En("Clips") : pr.grabarEn; }
 double Motor::MbS(int codec, double fps) {  // los que da Apple para 1920 × 1080 a 25, en megabits

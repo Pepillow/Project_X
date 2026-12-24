@@ -1525,10 +1525,11 @@ void Interfaz::BarraMenus(float alto) {
             } else if (i == 3) {
                 if (Item("Datos de la señal SDI…")) { pantalla = Datos; if (!m.Busca(datosDe) || !m.Cam(datosDe).vivo.sdi) for (const auto& c2 : m.cams) if (c2.vivo.sdi) { datosDe = c2.id; break; } }
                 ImGui::Separator();
+                if (Item(("Captura de " + NombreDe(cam)).c_str(), true, "La imagen de su hueco, tal como se ve, en un JPG de la carpeta Capturas del proyecto. Atajo: S")) Haz("captura");
                 if (Item("Escalas de False Color…")) AbreEscalas(m.cfg.fcDefaultStops, m.Cam(cam).N(), -1);
                 Item("LUT boxes…", false, "Aún no");
-                Item("Stream Deck…", false, "Aún no");
-                Item("Tangent…", false, "Aún no");
+                if (Item("Stream Deck…")) { ajuste = "deck"; pantalla = Ajustes; }
+                if (Item("Mesas de color…")) { ajuste = "tangent"; pantalla = Ajustes; }
             } else {
                 const std::pair<const char*, const char*> a[] = {{"grabacion", "Grabación…"}, {"etiquetas", "Etiquetas…"}, {"exportar", "Exportar…"}, {"davinci", "DaVinci…"}, {"dispositivos", "Dispositivos…"}, {"general", "General…"}, {"atajos", "Atajos de teclado…"}};
                 for (const auto& x : a) if (Item(x.second)) { ajuste = x.first; pantalla = Ajustes; }
@@ -1561,7 +1562,7 @@ void Interfaz::BarraMenus(float alto) {
         b.borde = m.grabando ? 0xc0392b : 0x3a3e42;
         b.izquierda = true;
         b.margen = 28;
-        b.tip = m.grabando ? "Para todas las cámaras que estén grabando" : m.cams.size() > 1 ? "Graba todas las cámaras a la vez, un clip por cámara. Para grabar solo una, su botón ● en Entradas. De una toma SDI todavía no graba la imagen, solo los datos" : "De una toma SDI todavía no graba la imagen, solo los datos";
+        b.tip = m.grabando ? "Para todas las cámaras que estén grabando" : m.cams.size() > 1 ? "Graba todas las cámaras a la vez, un clip por cámara. Para grabar solo una, su botón ● en Entradas." : "Graba un clip. Lo que se graba de las tomas SDI está en Ajustes › Grabación";
         ImGui::SetCursorScreenPos(ImVec2(o.x + z.x - P(b.w + 10), o.y + P(7)));
         if (Boton(m.grabando ? "Parar##grab" : "Grabar##grab", b)) m.Graba(!m.grabando);
         const ImVec2 q = ImGui::GetItemRectMin() + ImVec2(P(16), P(14));

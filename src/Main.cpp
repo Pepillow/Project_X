@@ -204,6 +204,42 @@ void PruebaDatos(Prueba& p) {
     p.Di(Numero(-0.0000001) == "0.000000" && Numero(-0.05) == "-0.050000", "los números no salen como -0");
 }
 
+void PruebaMandos(Prueba& p) {
+    fprintf(p.f, "\n== Ruedas y mandos de las mesas\n");
+    Mandos g;
+    g.lift[0] = .02; g.lift[1] = -.01; g.lift[2] = .03;
+    g.gamma[0] = 1.1; g.gamma[1] = .92; g.gamma[2] = 1.03;
+    g.gain[0] = 1.2; g.gain[1] = .97; g.gain[2] = 1.05;
+    g.exp = .4; g.con = 1.1; g.sat = .9;
+    double v[3][3], peor = 0;
+    Ruedas(g, true, v);
+    Mandos q = g;
+    PonRuedas(q, true, v);
+    for (int k = 0; k < 3; ++k) for (double d : {q.lift[k] - g.lift[k], q.gamma[k] - g.gamma[k], q.gain[k] - g.gain[k]}) peor = std::max(peor, std::fabs(d));
+    p.Di(peor < 1e-12, "offset, power y slope son los mismos mandos: ida y vuelta sin cambios");
+    Mandos z;
+    const double s[3][3] = {{.03, .01, -.02}, {1.2, .9, 1.05}, {1.1, .95, 1.3}};
+    PonRuedas(z, true, s);
+    const Cdl c = MandosACdl(z, true);
+    peor = 0;
+    for (int k = 0; k < 3; ++k) for (double d : {c.o[k] - s[0][k], c.p[k] - s[1][k], c.s[k] - s[2][k]}) peor = std::max(peor, std::fabs(d));
+    p.Di(peor < 1e-12, "y lo que marcan las ruedas es lo que sale en el CDL");
+    for (bool vec : {false, true}) {
+        double w[3] = {1.1, 1, .9}, x, y, x2, y2;
+        const Rueda& r = RuedaDe(false, 2);
+        PosBola(w, r, x, y, vec);
+        MueveBola(w, r, .2, -.35, vec);
+        PosBola(w, r, x2, y2, vec);
+        p.Di(std::fabs(x2 - x - .2) < 1e-9 && std::fabs(y2 - y + .35) < 1e-9 && std::fabs((w[0] + w[1] + w[2]) / 3 - 1) < 1e-12, std::string("la bola se mueve lo que se le pide y no cambia la luz media") + (vec ? ", girada como un vectorscopio" : ""));
+    }
+    double w[3] = {1, 1, 1};
+    MueveBola(w, RuedaDe(false, 2), -.25, 1, true);
+    p.Di(w[0] > w[1] && w[0] > w[2], "como en un vectorscopio, hacia arriba y un poco a la izquierda es rojo");
+    MueveMando(g, MAro, -.5, false, false);
+    p.Di(std::fabs((g.lift[0] + g.lift[1] + g.lift[2]) / 3 + .2) < 1e-12 && std::fabs(g.lift[0] - g.lift[1] - .03) < 1e-12, "un aro para en su tope y los canales guardan su diferencia");
+    for (int k = 0; k < kMandos; ++k) CeroMando(g, k, false);
+    p.Di(g.Cero(), "todos los mandos vuelven a cero");
+}
 void PruebaCurvas(Prueba& p, ColorGpu& g) {
     fprintf(p.f, "\n== Curvas\n");
     std::vector<double> v = CurvaDePartida("hs");
@@ -518,9 +554,10 @@ struct Escena {
     double segundos = 0;                                // lo que tiene que pasar, además de unos cuadros
     std::function<void(Interfaz&, Motor&)> mira;        // al acabar
     bool aguanta = false;                               // no suelta el botón: lo hace la siguiente
+    std::function<bool(Interfaz&, Motor&)> listo = {};  // si aún no, espera hasta 15 s más: en un ordenador lento, lo que va por cuadros tarda
 };
 int erroresUi = 0;
-void Tecla(ImGuiKey k, ImGuiKey con = ImGuiKey_None) {  // como si se pulsara
+void Pulsa(ImGuiKey k, ImGuiKey con = ImGuiKey_None) {  // como si se pulsara
     ImGuiIO& io = ImGui::GetIO();
     if (con != ImGuiKey_None) io.AddKeyEvent(con, true);
     io.AddKeyEvent(k, true);
@@ -591,7 +628,7 @@ int ProjectXMain(int argc, char** argv) {
     if (!paq.Carga(plat::BundledPath("color.pak"), err)) return falla(err);
     auto color = CreaColorGpu();
     if (!color->Init(paq, comp->NativeDevice(), comp->NativeQueue(), err)) return falla(err);
-    if (test && (solo.empty() || solo.find(",pruebas,") != std::string::npos)) { PruebaDatos(pr); PruebaEnlaces(pr); PruebaAnc(pr); PruebaLlegan(pr); PruebaGraba(pr); PruebaGuardado(pr); }
+    if (test && (solo.empty() || solo.find(",pruebas,") != std::string::npos)) { PruebaDatos(pr); PruebaMandos(pr); PruebaEnlaces(pr); PruebaAnc(pr); PruebaLlegan(pr); PruebaGraba(pr); PruebaGuardado(pr); }
     if (test && solo.empty()) { PruebaColor(pr, *color, paq); PruebaCurvas(pr, *color); }
 
     IMGUI_CHECKVERSION();
@@ -632,6 +669,8 @@ int ProjectXMain(int argc, char** argv) {
             AjaLog("arranque");
             plat::StartGuardian();
             motor.BuscaTarjetas();
+            ventana.tangent = std::make_unique<Tangent>(plat::ConfigPath("tangent"));
+            ventana.deck = std::make_unique<StreamDeck>(plat::BundledPath("Inter-SemiBold.ttf"));
         }
     }
     if (!cierre.empty()) {
@@ -657,6 +696,10 @@ int ProjectXMain(int argc, char** argv) {
     std::string recTc;
     FcScale escalaAntes;
     auto acaba = [](M& m) { for (int k = 0; k < 1200 && m.CierraVideos(); ++k) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); m.Cuadro(); m.FinCuadro(); } };
+    HubSimulado hub;
+    auto saca = [&](const DeckVisto& d, const std::string& n) {  // lo que recibe, para verlo
+        for (const auto& x : d.imagen) if (FILE* f = plat::OpenFile(prueba + "/" + n + "_" + std::to_string(x.first) + (x.second[0] == 'B' ? ".bmp" : ".jpg"), "wb")) { fwrite(x.second.data(), 1, x.second.size(), f); fclose(f); }
+    };
     auto cdlDe = [](M& m, const char* id) { const Look& l = m.pr.Busca(id)->look; return CdlDelClip(l, l.salidas[0]); };
     std::string toma;
     static const std::vector<Escena> esc = {
@@ -671,8 +714,8 @@ int ProjectXMain(int argc, char** argv) {
         {"08_proyectos", [&](V& v, M& m) { v.pantalla = V::Proyectos; m.pr.claqueta["prod"] = "Productora de prueba"; m.pr.claqueta["dir"] = "Nombre Apellido"; m.pr.claqueta["dit"] = "Nombre Apellido"; if (!logo.empty()) { int w = 0, h = 0; pr.Di(m.PonLogo(logo) && m.Logo(w, h) && w == 600 && h == 300, "el logo se carga de un PNG"); } }},
         {"09_ajustes", [](V& v, M&) { v.pantalla = V::Ajustes; v.ajuste = "etiquetas"; }},
         {"10_grabando", [](V& v, M& m) { v.pantalla = V::Principal; v.cam = 'A'; v.layout = 0; v.capa = -1; m.Graba(true); }, -1, -1, -1, -1, -1, 1.5},
-        {"inicio_aqui_1", [](V&, M&) { Tecla(ImGuiKey_I); }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) { pr.Di(m.grabIn > 1 && m.grabMarcas.empty(), "grabando, la tecla I pone el inicio: " + N(m.grabIn) + " s"); tInicio = m.grabIn; }},
-        {"10b_inicio_aqui", [](V&, M&) { Tecla(ImGuiKey_I); }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) { pr.Di(m.grabIn > tInicio && m.grabMarcas == std::vector<double>({tInicio}), "otra vez, se queda el último, y el de antes pasa a ser una marca"); tInicio = m.grabIn; }},
+        {"inicio_aqui_1", [](V&, M&) { Pulsa(ImGuiKey_I); }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) { pr.Di(m.grabIn > 1 && m.grabMarcas.empty(), "grabando, la tecla I pone el inicio: " + N(m.grabIn) + " s"); tInicio = m.grabIn; }},
+        {"10b_inicio_aqui", [](V&, M&) { Pulsa(ImGuiKey_I); }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) { pr.Di(m.grabIn > tInicio && m.grabMarcas == std::vector<double>({tInicio}), "otra vez, se queda el último, y el de antes pasa a ser una marca"); tInicio = m.grabIn; }},
         {"11_grabado", [](V& v, M& m) { m.pr.cortoSeg = 0; m.Graba(false); v.foco = "g1"; }, -1, -1, -1, -1, -1, 0, [&](V&, M& m) {
              const Clip &a = m.pr.clips[0], &b = m.pr.clips[1];
              pr.Di(!a.grab.empty() && a.grab == b.grab, "los clips del mismo trigger quedan emparejados");
@@ -726,12 +769,18 @@ int ProjectXMain(int argc, char** argv) {
          }},
         {"16_entrada", [](V& v, M&) { SenalSimulada(true); v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, 1},
         {"17_montaje_guardado", [](V& v, M& m) { v.entradaDe = 0; }, -1, -1, -1, -1, -1, 0, [&](V&, M& m) {
+             m.mesas.bolas = 1.5; m.mesas.sop = true; m.mesas.a = "privado"; m.mesas.brillo = 40;
+             m.mesas.paginas = PaginasDeFabrica();
+             m.mesas.paginas[2][3] = "layout:0|A | B";
              const std::string t = m.TextoMontaje();
+             m.mesas = ConfigMesas();
              m.LeeMontaje(t);
+             pr.Di(m.mesas.bolas == 1.5 && m.mesas.sop && m.mesas.a == "privado" && m.mesas.brillo == 40 && m.mesas.paginas.size() == 4 && m.mesas.paginas[2][3] == "layout:0|A | B", "lo de las mesas y las teclas del Stream Deck se guarda");
              pr.Di(m.TextoMontaje() == t && m.cams.size() == 3 && m.salidas.size() == 2, "cámaras y salidas se guardan y se recuperan");
              std::string e;
              AppConfig c;
              pr.Di(LoadConfigTexto(TextoConfig(m.cfg), c, e) && c.layouts.size() == m.cfg.layouts.size() && c.layouts.back().name == "C reducida" && c.layouts.back().layers[0].vista == 2, "y los layouts, con lo que enseña cada capa");
+             m.mesas = ConfigMesas();
              m.QuitaSalida(1);
              m.QuitaCamara('C');
              m.salidas[0].toma.clear();
@@ -771,16 +820,16 @@ int ProjectXMain(int argc, char** argv) {
              if (!video.empty()) pr.Di(std::fabs(PosClip(m, 0) - PosClip(m, 1)) < .13, "van a la vez: " + N(PosClip(m, 0)) + " y " + N(PosClip(m, 1)) + " s, después de dar la vuelta");
              pr.Di(std::fabs(t->largo - 2) < .01 && t->t < 2, "la línea dura lo que el clip y se repite: " + N(t->t) + " de " + N(t->largo) + " s");
          }},
-        {"pausa", [](V&, M&) { Tecla(ImGuiKey_Space); }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) { pr.Di(m.Tr(0)->pausa, "espacio: pausa"); m.IrA(0, 1); }},
-        {"cuadro", [&](V&, M& m) { Tecla(ImGuiKey_RightArrow); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+        {"pausa", [](V&, M&) { Pulsa(ImGuiKey_Space); }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) { pr.Di(m.Tr(0)->pausa, "espacio: pausa"); m.IrA(0, 1); }},
+        {"cuadro", [&](V&, M& m) { Pulsa(ImGuiKey_RightArrow); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
              pr.Di(std::fabs(m.Tr(0)->t - 1.04) < .001, "flecha derecha: un cuadro justo, de 1 a " + N(m.Tr(0)->t) + " s");
              if (!video.empty()) pr.Di(std::fabs(PosClip(m, 0) - 1.04) < .001 && std::fabs(PosClip(m, 1) - 1.04) < .001, "y los dos vídeos están en ese cuadro: " + N(PosClip(m, 0)) + " y " + N(PosClip(m, 1)));
          }},
-        {"cuadro_atras", [&](V&, M&) { Tecla(ImGuiKey_LeftArrow, ImGuiMod_Shift); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(std::fabs(m.Tr(0)->t - .64) < .001, "Mayúsculas y flecha izquierda: diez atrás"); }},
-        {"pone_in", [&](V&, M&) { Tecla(ImGuiKey_I); }, -1, -1, -1, -1, -1, 0, [&](V&, M& m) { pr.Di(std::fabs(m.pr.Busca("A001C901")->desde - .64) < .001 && std::fabs(m.pr.Busca("B001C902")->desde - .64) < .001, "I pone el in en los dos clips"); m.IrA(0, 1.2); }},
-        {"pone_marca", [&](V&, M&) { Tecla(ImGuiKey_M); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(m.Marcas(*m.Tr(0)).size() == 1 && std::fabs(m.Marcas(*m.Tr(0))[0] - 1.2) < .001, "M pone una marca"); m.IrA(0, 1.6); }},
-        {"pone_out", [&](V&, M&) { Tecla(ImGuiKey_O); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(std::fabs(m.Out(*m.Tr(0)) - 1.64) < .001, "O pone el out, con ese cuadro dentro"); }},
-        {"31_marcas", [&](V&, M&) { Tecla(ImGuiKey_UpArrow); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+        {"cuadro_atras", [&](V&, M&) { Pulsa(ImGuiKey_LeftArrow, ImGuiMod_Shift); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(std::fabs(m.Tr(0)->t - .64) < .001, "Mayúsculas y flecha izquierda: diez atrás"); }},
+        {"pone_in", [&](V&, M&) { Pulsa(ImGuiKey_I); }, -1, -1, -1, -1, -1, 0, [&](V&, M& m) { pr.Di(std::fabs(m.pr.Busca("A001C901")->desde - .64) < .001 && std::fabs(m.pr.Busca("B001C902")->desde - .64) < .001, "I pone el in en los dos clips"); m.IrA(0, 1.2); }},
+        {"pone_marca", [&](V&, M&) { Pulsa(ImGuiKey_M); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(m.Marcas(*m.Tr(0)).size() == 1 && std::fabs(m.Marcas(*m.Tr(0))[0] - 1.2) < .001, "M pone una marca"); m.IrA(0, 1.6); }},
+        {"pone_out", [&](V&, M&) { Pulsa(ImGuiKey_O); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(std::fabs(m.Out(*m.Tr(0)) - 1.64) < .001, "O pone el out, con ese cuadro dentro"); }},
+        {"31_marcas", [&](V&, M&) { Pulsa(ImGuiKey_UpArrow); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
              pr.Di(std::fabs(m.Tr(0)->t - 1.2) < .001, "flecha arriba: a la marca anterior");
              m.VuelveADirecto();
              m.Reproduce("B001C902");
@@ -806,7 +855,7 @@ int ProjectXMain(int argc, char** argv) {
          }},
         {"linea_clic", [](V&, M&) {}, 905, 458, 0, -1, -1, .5, [&](V&, M& m) { pr.Di(std::fabs(m.Tr(0)->t - 1) < .05, "un clic en la línea lleva la cabeza ahí: " + N(m.Tr(0)->t) + " s"); }},
         {"linea_arrastra", [](V&, M&) {}, 905, 458, 0, 1100, 458, .5, [&](V&, M& m) { pr.Di(std::fabs(m.Tr(0)->t - 1.31) < .05 && m.Tr(0)->pausa, "y se arrastra: " + N(m.Tr(0)->t) + " s"); }},
-        {"directo", [](V&, M&) { Tecla(ImGuiKey_D); }, -1, -1, -1, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.EnPlayback() && !m.Tr(0), "D vuelve al directo"); }},
+        {"directo", [](V&, M&) { Pulsa(ImGuiKey_D); }, -1, -1, -1, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.EnPlayback() && !m.Tr(0), "D vuelve al directo"); }},
         // ---- referencias, y un monitor que no se entera de nada de esto
         {"32_referencias", [&](V& v, M& m) {
              m.CargaRef('1', "A001C901"); m.CargaRef('2', "A012C002");
@@ -902,8 +951,8 @@ int ProjectXMain(int argc, char** argv) {
              v.foco = "g1\x1f" "3\x1f" "42"; m.aviso.clear();
          }},
         {"elige_clip", [](V&, M&) {}, 420, 217, 0},
-        {"supr", [](V&, M&) { Tecla(ImGuiKey_Delete); }, -1, -1, -1, -1, -1, 0, [&](V& v, M&) { pr.Di(v.borrando == std::vector<std::string>({"A012C006"}), "Supr en la biblioteca pregunta antes de borrar"); }},
-        {"cancela", [](V&, M&) { Tecla(ImGuiKey_Escape); }, -1, -1, -1, -1, -1, 0, [&](V& v, M& m) { pr.Di(v.borrando.empty() && m.pr.Busca("A012C006"), "y con Esc no se borra nada"); v.sel.clear(); }},
+        {"supr", [](V&, M&) { Pulsa(ImGuiKey_Delete); }, -1, -1, -1, -1, -1, 0, [&](V& v, M&) { pr.Di(v.borrando == std::vector<std::string>({"A012C006"}), "Supr en la biblioteca pregunta antes de borrar"); }},
+        {"cancela", [](V&, M&) { Pulsa(ImGuiKey_Escape); }, -1, -1, -1, -1, -1, 0, [&](V& v, M& m) { pr.Di(v.borrando.empty() && m.pr.Busca("A012C006"), "y con Esc no se borra nada"); v.sel.clear(); }},
         {"40_estrecha", [](V& v, M& m) { plat::SetWindowSize(1280, 720); m.Reproduce("A012C007"); m.PonMarca(0); }, -1, -1, -1, -1, -1, .5},
         {"41_ancha", [](V& v, M& m) { plat::SetWindowSize(1920, 1080); m.VuelveADirecto(); }},
         // ---- elegir con un recuadro y arrastrar clips
@@ -916,7 +965,7 @@ int ProjectXMain(int argc, char** argv) {
         {"recuadro_suelta", [](V&, M&) {}, 500, 190, 0, -1, -1, 0, [&](V& v, M&) { pr.Di(v.sel.size() == conClips, "y al soltar siguen elegidos"); }},
         {"recuadro_negro", [](V&, M&) {}, 570, 133, 0, 700, 217, 0, [&](V& v, M&) { pr.Di(v.sel.size() == 3, "también desde el negro de una fila: " + std::to_string(v.sel.size())); }},
         {"fondo_clic", [](V&, M&) {}, 900, 420, 0, -1, -1, 0, [&](V& v, M&) { pr.Di(v.sel.empty(), "un clic en el fondo no deja ninguno elegido"); }},
-        {"recuadro_borde", [](V& v, M&) { v.foco = "g3"; }, 570, 133, 0, 800, 520, 2.5, [&](V& v, M& m) { pr.Di(v.sel.size() == m.pr.clips.size(), "al llegar al borde la lista se mueve sola: " + std::to_string(v.sel.size()) + " de " + std::to_string(m.pr.clips.size())); }, true},
+        {"recuadro_borde", [](V& v, M&) { v.foco = "g3"; }, 570, 133, 0, 800, 520, 2.5, [&](V& v, M& m) { pr.Di(v.sel.size() == m.pr.clips.size(), "al llegar al borde la lista se mueve sola: " + std::to_string(v.sel.size()) + " de " + std::to_string(m.pr.clips.size())); }, true, [](V& v, M& m) { return v.sel.size() == m.pr.clips.size(); }},
         {"recuadro_fin", [](V&, M&) {}, 800, 520, 0},
         {"clic_deja_uno", [](V&, M&) {}, 385, 217, 0, -1, -1, 0, [&](V& v, M&) { pr.Di(v.sel.size() == 1, "un clic en uno de los elegidos lo deja solo a él"); }},
         {"43_arrastra_a_ref", [&](V& v, M& m) { while (!m.refs.empty()) m.QuitaRef(m.refs[0].id); v.foco = "g1\x1f" "3\x1f" "42\x1f" "7"; v.sel.clear(); v.cam = 'A'; arrastrados.clear(); }, 312, 133, 0, 390, 900, .5, [&](V& v, M& m) { pr.Di(ImGui::GetDragDropPayload() && m.refs.empty() && v.sel.size() == 1, "la miniatura se coge y se arrastra"); arrastrados = v.sel; }, true},
@@ -965,7 +1014,7 @@ int ProjectXMain(int argc, char** argv) {
              SimulaCamara("sim:1", {1, false, "C_0007C003_261224_101112_a1XYZ", 1600});
          }},
         {"54_ficha_senal", [](V& v, M& m) { v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, .5},
-        {"54_cierra", [](V&, M&) { Tecla(ImGuiKey_Escape); }, -1, -1, -1, -1, -1, 0, [&](V& v, M&) { pr.Di(!v.entradaDe, "Esc cierra la ficha"); }},
+        {"54_cierra", [](V&, M&) { Pulsa(ImGuiKey_Escape); }, -1, -1, -1, -1, -1, 0, [&](V& v, M&) { pr.Di(!v.entradaDe, "Esc cierra la ficha"); }},
         {"trigger_arma", [&](V&, M& m) { conClips = m.pr.clips.size(); }, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) {
              pr.Di(m.armado && !m.grabando, "un clic en el trigger lo arma, sin grabar");
              Filas f("sesion");
@@ -1109,20 +1158,20 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(IgualCdl(cdlDe(m, "A012C006"), llega, 1e-5) && !m.pr.Busca("A012C006")->modificado, "un EDL que llega a la carpeta vigilada se carga solo en su clip");
              pr.Di(m.pr.llegados.size() == 3 && m.PorRevisar() == 2, "y lo que no tiene clip, o se retocó a mano, queda por revisar: " + std::to_string(m.pr.llegados.size()) + " y " + std::to_string(m.PorRevisar()));
              pr.Di(carpeta::Existe(d + "/Hechos/Dia 3.edl") && !carpeta::Existe(d + "/Dia 3.edl") && carpeta::Existe(d + "/A099C001.cdl") && carpeta::Existe(d + "/leeme.txt"), "el que ya está cargado pasa a «Hechos»; los demás se quedan");
-         }},
+         }, false, [](V&, M& m) { return m.pr.llegados.size() >= 3; }},
         {"56_llegan_deshacer", [&](V&, M& m) {
-             int i = 0;
-             while (m.pr.llegados[i].que != Llegado::Aplicado) ++i;
-             m.DeshazLlegado(i);
+             size_t i = 0;
+             while (i < m.pr.llegados.size() && m.pr.llegados[i].que != Llegado::Aplicado) ++i;
+             if (i < m.pr.llegados.size()) m.DeshazLlegado((int)i);
          }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
              pr.Di(IgualLook(m.pr.Busca("A012C006")->look, antesDeCargar), "deshacerlo devuelve el look que tenía");
-             int i = 0;
-             while (m.pr.llegados[i].clip != "B008C006") ++i;
-             m.ResuelveLlegado(i, "B008C006");
+             size_t i = 0;
+             while (i < m.pr.llegados.size() && m.pr.llegados[i].clip != "B008C006") ++i;
+             if (i < m.pr.llegados.size()) m.ResuelveLlegado((int)i, "B008C006");
              pr.Di(m.PorRevisar() == 1 && IgualCdl(cdlDe(m, "B008C006"), llega, 1e-5) && carpeta::Existe(m.Vigilada() + "/Hechos/B008C006.cdl"), "uno por revisar se carga a mano y también pasa a «Hechos»");
              EscribeSeguro(m.Vigilada() + "/A099C001.cdl", TextoCdl({{"B008C005", CdlDelClip(m.pr.Busca("B008C006")->look, "s1")}}, 0));
          }},
-        {"llegan_cambiado", [](V&, M&) {}, -1, -1, -1, -1, -1, 1.5, [&](V&, M& m) { pr.Di(m.PorRevisar() == 0 && m.pr.llegados[0].clip == "B008C005", "si el archivo cambia, se vuelve a leer"); m.pr.llegados.clear(); }},
+        {"llegan_cambiado", [](V&, M&) {}, -1, -1, -1, -1, -1, 1.5, [&](V&, M& m) { pr.Di(m.PorRevisar() == 0 && !m.pr.llegados.empty() && m.pr.llegados[0].clip == "B008C005", "si el archivo cambia, se vuelve a leer"); m.pr.llegados.clear(); }, false, [](V&, M& m) { return !m.PorRevisar(); }},
         {"57_dudas", [&](V& v, M& m) {
              v.pantalla = V::Principal;
              m.aviso.clear();
@@ -1175,7 +1224,7 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(m.Exporta(v.expClips, v.op), "empieza a exportar en segundo plano");
              v.exportando = false;
          }},
-        {"exportado", [](V&, M&) {}, -1, -1, -1, -1, -1, 25, [&](V&, M& m) {
+        {"exportado", [](V&, M&) {}, -1, -1, -1, -1, -1, 20, [&](V&, M& m) {
              const std::string d = prueba + "/exportado", oc = plat::ConfigPath("tarjetas") + "/01_OCF/A012R1AB/";
              std::map<std::string, int> n;
              std::string lista;
@@ -1208,8 +1257,97 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(LeeColor(oc + "A_0012C006_260101_101010_a1CNY.amf", v, e) && v.size() == 1 && v[0].Nombre() == "A_0012C006_260101_101010_a1CNY" && v[0].clf.size() == 1 && carpeta::Existe(oc + "A012C007.amf"), "los AMF quedan junto a sus originales, con su nombre dentro");
              m.QuitaAmf({"A012C006"});
              pr.Di(!carpeta::Existe(oc + "A_0012C006_260101_101010_a1CNY.amf") && !carpeta::Existe(oc + "A_0012C006_260101_101010_a1CNY.clf") && carpeta::Existe(oc + "A_0012C006_260101_101010_a1CNY.mxf") && carpeta::Existe(oc + "A012C007.amf"), "y se quitan sin tocar nada más");
-         }},
+         }, false, [](V&, M& m) { return !m.Exportando(); }},
         {"61_ajustes_davinci", [](V& v, M& m) { v.pantalla = V::Ajustes; v.ajuste = "davinci"; m.BuscaOriginales(); }, -1, -1, -1, -1, -1, .5},
+        // Stream Deck y Tangent Hub de mentira
+        {"62_deck", [&](V& v, M& m) { v.pantalla = V::Principal; v.cam = 'A'; v.nodo = -1; m.VuelveADirecto(); v.pagina = 0; EnchufaDeck(0x0080); v.deck = std::make_unique<StreamDeck>(plat::BundledPath("Inter-SemiBold.ttf"), DeckSimulado()); }, -1, -1, -1, -1, -1, 2, [&](V& v, M&) {
+             const DeckVisto d = VeDeck();
+             int jpg = 0;
+             for (const auto& x : d.imagen) jpg += x.second.size() > 200 && x.second[0] == 0xFF && x.second[1] == 0xD8 && x.second[x.second.size() - 2] == 0xFF && x.second.back() == 0xD9;
+             pr.Di(v.deck->Cual().cols == 5 && d.imagen.size() == 15 && jpg == 15 && !d.mal && d.logo && d.brillo == 70, "el Stream Deck recibe sus 15 teclas, enteras: " + std::to_string(jpg));
+             saca(d, "deck");
+         }},
+        {"63_deck_ajustes", [](V& v, M&) { v.pantalla = V::Ajustes; v.ajuste = "deck"; v.teclaEd = 1; PulsaDeck(6, true); }, -1, -1, -1, -1, -1, .6, [&](V& v, M&) {
+             pr.Di(v.cam == 'B' && VeDeck().imagenes > 15, "la segunda tecla de la segunda fila elige la cámara B, y se redibuja lo que cambia: " + std::to_string(VeDeck().imagenes - 15) + " teclas");
+             PulsaDeck(6, false);
+         }},
+        {"deck_privado", [](V&, M&) { PulsaDeck(7, true); }, -1, -1, -1, -1, -1, .4, [&](V&, M& m) { pr.Di(m.Cam('B').privado && !m.Cam('A').privado, "«Privado», desde el Stream Deck"); PulsaDeck(7, false); }},
+        {"deck_pagina", [](V&, M&) { PulsaDeck(14, true); }, -1, -1, -1, -1, -1, .4, [&](V& v, M&) { pr.Di(v.pagina == 1, "la última tecla pasa a la página 2"); PulsaDeck(14, false); }},
+        {"64_deck_repite", [&](V& v, M& m) { v.pantalla = V::Ajustes; tInicio = m.LookDe(m.Cam('B')).nodos.size(); PulsaDeck(11, true); }, -1, -1, -1, -1, -1, 1.4, [&](V& v, M& m) {
+             PulsaDeck(11, false);
+             const Look l = m.LookDe(m.Cam('B'));
+             pr.Di(v.nodo >= 0 && l.nodos[v.nodo].t == Nodo::Cdl && l.nodos[v.nodo].g.exp > .25 && m.Cam('B').look.nodos.size() >= (size_t)tInicio, "«Exposición +», mantenida, se repite: " + N(v.nodo >= 0 ? l.nodos[v.nodo].g.exp : 0));
+         }},
+        {"deck_descarta", [](V& v, M&) { v.Haz("descarta"); v.Haz("privado"); }, -1, -1, -1, -1, -1, .3, [&](V&, M& m) { pr.Di(!m.Cam('B').privado && IgualLook(m.Cam('B').look, m.Cam('B').enviado), "«Descartar» vuelve al look enviado"); }},
+        {"65_deck_playback", [](V& v, M&) { v.pagina = 0; v.pantalla = V::Principal; v.Haz("ultimo"); }, -1, -1, -1, -1, -1, 1, [&](V& v, M& m) { pr.Di(m.EnPlayback() && v.pagina == 1 && v.TeclaDe("pausa").a == "Pausa", "«Último clip» lo reproduce y el Stream Deck pasa a la página 2"); saca(VeDeck(), "deck2"); }},
+        {"deck_directo", [](V& v, M&) { v.Haz("directo"); }, -1, -1, -1, -1, -1, .4, [&](V& v, M& m) { pr.Di(!m.EnPlayback() && v.pagina == 0 && !v.Haz("pausa") && !v.Haz("no existe"), "«Directo» vuelve, y con él la página 1"); }},
+        {"deck_otro", [](V&, M&) { AbreElgato(true); EnchufaDeck(0x0060); }, -1, -1, -1, -1, -1, 2.6, [&](V& v, M&) { pr.Di(!v.deck->Cual().pid && v.deck->Nota().find("Elgato") != std::string::npos, "con el programa de Elgato abierto no se toca, y se dice"); AbreElgato(false); }},
+        {"deck_primero", [](V&, M&) { }, -1, -1, -1, -1, -1, 3.2, [&](V& v, M&) {
+             const DeckVisto d = VeDeck();
+             pr.Di(v.deck->Cual().pid == 0x0060 && d.imagen.size() == 15 && !d.mal && d.brillo == 70 && d.imagen.begin()->second.size() == 54 + 72 * 72 * 3, "el primer modelo recibe las suyas, en su formato");
+             saca(d, "deck3");
+             PulsaDeck(8, true);  // este cuenta de derecha a izquierda: es la segunda de la segunda fila
+         }},
+        {"deck_mini", [](V&, M&) { }, -1, -1, -1, -1, -1, .4, [&](V& v, M&) { pr.Di(v.cam == 'B', "y sus teclas, contadas al revés, son las que son"); EnchufaDeck(0x0063); }},
+        {"deck_quita", [](V& v, M&) { v.cam = 'A'; }, -1, -1, -1, -1, -1, 3, [&](V& v, M&) { const DeckVisto d = VeDeck(); pr.Di(v.deck->Cual().cols == 3 && d.imagen.size() == 6 && !d.mal, "un Mini, las seis suyas"); saca(d, "deck4"); EnchufaDeck(0); }},
+        {"66_tangent", [&](V& v, M& m) {
+             v.deck.reset();
+             v.pantalla = V::Principal; v.cam = 'A'; v.nodo = -1;
+             { Look l = m.LookDe(m.Cam('A')); ResetColor(l); m.PonLook(m.Cam('A'), l); }
+             v.tangent = std::make_unique<Tangent>(plat::ConfigPath("tangent"), hub.Puerto());
+         }, -1, -1, -1, -1, -1, .5, [&](V&, M&) {
+             std::string prog, dir;
+             unsigned modo = 0;
+             const bool si = hub.Conecta(prog, dir, modo);
+             pr.Di(si && prog == "Project X" && modo == Tangent::kModo && carpeta::Existe(dir + "/controls.xml") && carpeta::Existe(dir + "/ripple-map.xml"), "se presenta a Tangent Hub y le dice dónde están sus mandos");
+             hub.Mueve(V::kIdMando + MBolaX, .5f);        // la bola de lift
+             hub.Mueve(V::kIdMando + 12 + MAro, .125f);   // el aro de gain
+             hub.Mueve(V::kIdMando + MExp, .25f);
+         }},
+        {"67_tangent_mueve", [&](V& v, M&) { v.pantalla = V::Ajustes; v.ajuste = "tangent"; }, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             const Look l = m.LookDe(m.Cam('A'));
+             const Mandos g = v.nodo >= 0 ? l.nodos[v.nodo].g : Mandos();
+             hub.Oye(100);
+             pr.Di(std::fabs(g.lift[0] - .5 * 31 / 400) < 1e-9 && std::fabs(g.lift[1] + .25 * 31 / 400) < 1e-9 && std::fabs(g.gain[1] - 1.125) < 1e-9 && std::fabs(g.exp - .25) < 1e-9, "las bolas, los aros y los mandos mueven el CDL de la cámara elegida");
+             auto val = [&](unsigned k) { return hub.valores.count(V::kIdMando + k) ? hub.valores[V::kIdMando + k] : std::pair<float, bool>(-9, false); };
+             pr.Di(std::fabs(val(MBolaX).first - .5) < 1e-5 && !val(MBolaX).second && std::fabs(val(14).first - 1.125) < 1e-5 && val(MSat).second && hub.textos.size() == 3 && hub.textos[0] == "Camara A", "y a la mesa le llega cómo ha quedado cada uno");
+             hub.Orden(3, V::kIdMando + MBolaX);
+             hub.Orden(3, V::kIdMando + 14);
+             hub.Orden(3, V::kIdMando + MExp);
+             hub.Orden(8, V::kIdAccion + 60);
+         }},
+        {"tangent_botones", [&](V& v, M&) { v.pantalla = V::Principal; }, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             const Look l = m.LookDe(m.Cam('A'));
+             bool cero = true;
+             for (const auto& n : l.nodos) cero = cero && (n.t != Nodo::Cdl || n.g.Cero());
+             pr.Di(cero && v.cam == 'B', "los botones de poner a cero y «Cámara siguiente»");
+         }},
+        {"68_tangent_sop", [&](V&, M& m) { m.mesas.sop = m.mesas.vector = true; }, -1, -1, -1, -1, -1, .6, [&](V&, M&) {
+             std::string prog, dir;
+             unsigned modo = 0;
+             pr.Di(hub.Conecta(prog, dir, modo), "al pasar a offset, power y slope se vuelve a presentar, para que la mesa los nombre");
+         }},
+        {"tangent_fin", [&](V& v, M& m) { v.tangent.reset(); m.mesas = ConfigMesas(); v.cam = 'A'; v.nodo = -1; }},
+        {"69_captura", [&](V& v, M& m) {
+             v.pantalla = V::Principal;
+             for (const auto& x : carpeta::Lista(carpeta::En("Capturas"))) carpeta::Borra(carpeta::En("Capturas/" + x.nombre));
+             { Look l = m.LookDe(m.Cam('A')); ResetColor(l); l.nodos[1].g.gain[0] = 1.3; m.PonLook(m.Cam('A'), l); }
+         }, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             const bool si = v.Haz("captura");
+             pr.Di(si && v.TeclaDe("captura").b == "Guardada", "«Captura»: " + m.aviso);
+             v.Haz("captura");
+             v.Haz("limpio");
+             v.Haz("captura");
+             v.Haz("limpio");
+         }},
+        {"captura_fin", [](V&, M&) {}, -1, -1, -1, -1, -1, 1.5, [&](V&, M& m) {
+             const std::string d = carpeta::En("Capturas/Día " + m.pr.claqueta["d"]);
+             size_t bien = 0;
+             const auto l = carpeta::Lista(d);
+             for (const auto& x : l) { const std::string t = LeeArchivo(d + "/" + x.nombre); bien += t.size() > 5000 && (uint8_t)t[0] == 0xFF && (uint8_t)t[1] == 0xD8 && x.nombre.compare(0, 2, "A_") == 0; }
+             pr.Di(l.size() == 3 && bien == 3, "tres seguidas son tres JPG enteros, con la escena, el plano y la toma en el nombre: " + std::to_string(l.size()));
+             Look q = m.LookDe(m.Cam('A')); ResetColor(q); m.PonLook(m.Cam('A'), q);
+         }},
         // proyectos, cada uno en su carpeta
         {"58_proyecto_nuevo", [&](V& v, M& m) { v.pantalla = V::Proyectos; m.aviso.clear(); conClips = m.pr.clips.size(); m.pide = {PideProyecto::Crear, "Anuncio: coche / prueba", true}; }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
              const std::string d = plat::DocumentsPath() + "/Project X/Anuncio coche prueba";
@@ -1251,7 +1389,7 @@ int ProjectXMain(int argc, char** argv) {
                 if (cuadro == 7 && es.boton >= 0 && !es.aguanta) io.AddMouseButtonEvent(es.boton, false);
                 if (es.boton < 0) std::this_thread::sleep_for(std::chrono::milliseconds(80));
             }
-            if (++cuadro >= 14 && std::chrono::duration<double>(std::chrono::steady_clock::now() - tEsc).count() >= es.segundos) { foto = prueba + "/" + es.nombre + ".ppm"; cuadro = 0; }
+            if (++cuadro >= 14 && std::chrono::duration<double>(std::chrono::steady_clock::now() - tEsc).count() >= es.segundos + (es.listo && !es.listo(ventana, motor) ? 15 : 0)) { foto = prueba + "/" + es.nombre + ".ppm"; cuadro = 0; }
         }
         if (!cierre.empty()) {
             Trajina(motor, (int)++cuadros);

@@ -41,7 +41,7 @@ void Interfaz::LineaTiempo(float w, float h) {
         b.fondo = 0x7a2f2a;
         b.texto = 0xffffff;
         b.negrita = true;
-        b.tip = "Para los retakes sin cortar: púlsalo en cada «acción». Se queda el último, y los de antes pasan a ser marcas. Atajo: I. Con el Stream Deck, más adelante";
+        b.tip = "Para los retakes sin cortar: púlsalo en cada «acción». Se queda el último, y los de antes pasan a ser marcas. Atajo: I.";
         if (Boton("Inicio aquí  ·  I", b)) m.InicioAqui();
         ImGui::SameLine();
         b.w = 108;
@@ -190,6 +190,8 @@ void Interfaz::Teclas() {
     const ImGuiIO& io = ImGui::GetIO();
     if (io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) || pantalla != Principal || io.KeyCtrl || io.KeySuper || io.KeyAlt) return;
     auto pulsa = [](ImGuiKey k, bool repite = false) { return ImGui::IsKeyPressed(k, repite); };
+    if (pulsa(ImGuiKey_P)) Haz("privado");
+    if (pulsa(ImGuiKey_S)) Haz("captura");
     if (m.grabando) {
         if (pulsa(ImGuiKey_I)) m.InicioAqui();
         if (pulsa(ImGuiKey_M)) m.MarcaGrabando();

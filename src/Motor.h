@@ -142,6 +142,7 @@ public:
     std::vector<Salida> salidas;
     std::vector<Toma> tomas;
     std::string driverBmd, driverAja;
+    ConfigMesas mesas;                               // las de color y el Stream Deck
     AppConfig cfg;                                   // layouts, presets de escalado y escalas de false color
     std::string soloLayout;                          // una capa a toda la salida
     int soloId = 0;
@@ -233,6 +234,7 @@ public:
     std::map<std::string, Original> originales;      // los encontrados, por clip
     std::vector<std::string> AmfDe(const std::vector<std::string>& clips) const;  // lo que hay copiado junto a sus originales
     void QuitaAmf(const std::vector<std::string>& clips);
+    bool Captura(const Camara& c, std::string& archivo, std::string& err);  // lo que se ve en su hueco, en un JPG de la carpeta Capturas
     double cadaVigila = 2;
     void SueltaProyecto();                           // antes de abrir otro
     // biblioteca
@@ -332,6 +334,8 @@ private:
     std::string trasGrabar_;                         // el clip que se pondrá en playback cuando estén todos
     struct Encargo;
     std::unique_ptr<Encargo> encargo_;
+    std::vector<std::future<void>> capturas_;
+    std::string ultimaCaptura_;
     void SigueExportando();
     bool Dispon(const std::vector<PasoColor>& ps, std::string& err);
     bool Fotograma(const Clip& c, double t, int ancho, const std::vector<PasoColor>& ps, Imagen8& im, std::string& err);  // t, desde el principio del clip

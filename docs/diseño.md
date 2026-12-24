@@ -123,7 +123,7 @@ Cada toma es una fila con sus datos, su look y su captura, y la lista se filtra 
 | EI, balance, lente, óptica | La señal, o el DIT si no llega |
 | Filtros (ND, pola, difusión) | El DIT, de una lista propia |
 | Look (CDL, LUT, plantilla) y sus versiones | El programa |
-| Captura del fotograma | El programa, al grabar o a mano |
+| Captura del fotograma | El programa, al grabar; a mano, un JPG en la carpeta Capturas (tecla S) |
 | Valoración y notas | El DIT |
 
 Los datos van en dos grupos, y cuantos más haya, mejor:
@@ -187,7 +187,7 @@ Cada salida es un destino con su propia vista (una cámara, el multiview o un cl
 
 **Guardar un look:** lo que se cambia en un clip hay que guardarlo; si se sale sin guardar, el clip conserva el look que tenía y un aviso permite recuperar los cambios. Con clic derecho en un clip se usa su look en el directo, se copia, se pega o se exporta. «Reset color» pone el CDL y las curvas a cero y deja IDT, LUT y ODT.
 
-**Mandos de color:** hay dos juegos sobre el mismo CDL. Primero sale lift, gamma y gain, que es también lo que mueven las mesas de color; el otro, «Ajustes», tiene exposición, contraste, temperatura, tinte y saturación. En los ajustes del programa se puede elegir slope, offset y power. El programa lo convierte a slope, offset y power sin perder precisión. Se pueden añadir nodos de CDL, curvas o LUT.
+**Mandos de color:** hay dos juegos sobre el mismo CDL. Primero sale lift, gamma y gain, que es también lo que mueven las mesas de color; el otro, «Ajustes», tiene exposición, contraste, temperatura, tinte y saturación. En los ajustes del programa se puede elegir slope, offset y power. También se elige hacia dónde queda el rojo de las ruedas, a la derecha o como en un vectorscopio, y vale igual para las bolas de la mesa. En la Ripple, el botón A da la segunda función (los aros pasan a exposición, contraste y saturación; la primera bola, a temperatura y tinte) y el B cambia de cámara; los dos se pueden cambiar. El programa lo convierte a slope, offset y power sin perder precisión. Se pueden añadir nodos de CDL, curvas o LUT.
 
 **Cámaras enlazadas:** con la cadena puesta en dos o más cámaras, lo que se mueve en una se mueve igual en las demás, y cada una conserva su diferencia. Restablecer o pegar un look las deja iguales.
 
@@ -237,7 +237,7 @@ Las cajas de hardware se reservan para donde importa no depender del ordenador o
 
 **Layouts:** como en Rotato, se crean varios (A grande, A | B, cuadrícula con referencia, etalonada junto a log) y cada uno se manda con un clic a la salida que se quiera. La interfaz solo enseña miniaturas para comprobar que entra y sale señal: la imagen se juzga en los monitores.
 
-**Stream Deck:** imprescindible. Cada botón hace una acción: privado, enviar look, grabar, captura, sin grade, elegir puesto, copiar grade entre cámaras y mandar un layout a una salida. Las mismas acciones tienen atajo de teclado.
+**Stream Deck:** imprescindible. Cada botón hace una acción: privado, enviar look, grabar, captura, sin grade, elegir puesto, copiar grade entre cámaras y mandar un layout a una salida. Las mismas acciones tienen atajo de teclado. El programa lo maneja directamente por USB, sin el de Elgato, y dibuja en cada tecla cómo está cada cosa. Hay cuatro páginas: la 1 es Rodaje y la 2, Playback, y al entrar en playback pasa sola a la 2. Cada tecla se cambia en Ajustes.
 
 **Señal compartida con Rotato:** cada programa abre sus propias tarjetas y comparte la imagen con el otro dentro del mismo ordenador (Syphon en Mac, Spout en Windows, o memoria compartida propia en los dos), sin gastar entradas ni salidas.
 

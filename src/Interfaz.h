@@ -1,12 +1,16 @@
 // Las pantallas del boceto: principal, Proyectos y Ajustes. Entradas, layouts y salidas, en InterfazLayouts.cpp.
 #pragma once
+#include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "Exportar.h"
 #include "Motor.h"
+#include "StreamDeck.h"
+#include "Tangent.h"
 #include "Ui.h"
 
 class Interfaz {
@@ -46,6 +50,13 @@ public:
     std::map<std::string, float> anchos;  // de cada columna, en puntos
     float reparto = .44f;            // altura de la biblioteca
     std::vector<std::string> borrando;  // clips que se van a eliminar, a falta de confirmarlo
+    // mesas de color y Stream Deck (InterfazMesas.cpp)
+    static constexpr unsigned kIdMando = 0x00020000, kIdAccion = 0x00030000;  // los números con que los conoce Tangent Hub
+    std::unique_ptr<Tangent> tangent;
+    std::unique_ptr<StreamDeck> deck;
+    int pagina = 0, teclaEd = 0;     // la que enseña el Stream Deck, y la tecla que se cambia en Ajustes (rejilla de 8 × 4)
+    bool Haz(const std::string& accion);  // false si ahora no se puede
+    Tecla TeclaDe(const std::string& accion);
     char Linea();                    // la línea de tiempo que se maneja: 0, el playback; '1'…, esa referencia
 
 private:
@@ -107,6 +118,20 @@ private:
     void PanelColor();
     void PanelNodos(Look& l, bool& cambia);
     void PanelNodoElegido(Look& l, bool& cambia);
+    void Mesas();                    // una vez por cuadro: lo que llega de fuera, y lo que enseñan
+    void DefineTangent();
+    void AjustesTangent();
+    void AjustesDeck();
+    std::vector<std::pair<std::string, std::string>> Acciones() const;
+    void Mueve(const std::function<void(Mandos&)>& f);
+    void PonPrivado(Camara& c);
+    bool Pendiente(Camara& c);
+    void Descarta(Camara& c);
+    void GuardaEnClip(Camara& c);
+    std::string defTan_, repite_;
+    int tecla_ = -1;
+    double suelta_ = 0, captura_ = -9;
+    bool enPlay_ = false;
     void Menus();
     void DialogoExportar();
     void DialogoGrupo();

@@ -54,6 +54,7 @@ void Interfaz::Dibuja() {
     if (!borrando.empty()) DialogoEliminar();
     if (!m.dudas.empty()) DialogoDudas();
     Teclas();
+    Mesas();
     ImGui::End();
     ImGui::PopFont();
 }
@@ -813,8 +814,7 @@ void Interfaz::PanelColor() {
         Txt("Etalonas " + n + " a la vez", kAmbar, 11);
     }
     if (c.play.empty()) {  // privado: se activa y, al volver a pulsar, se envía lo que se haya cambiado
-        bool cambiado = c.privado && !IgualLook(c.look, c.enviado);
-        for (const Camara* q : unidas) cambiado = cambiado || (c.privado && !IgualLook(q->look, q->enviado));
+        const bool cambiado = Pendiente(c);
         b.h = 32;
         b.r = 6;
         b.negrita = true;
@@ -823,13 +823,7 @@ void Interfaz::PanelColor() {
         b.borde = c.privado ? 0xd9a93a : 0x3a3e42;
         b.texto = c.privado ? kAmbar : kTexto;
         b.tip = "Ves tus pruebas en tu monitor y la LUT box sigue con el look enviado. Al volver a pulsar, se envía lo que hayas cambiado";
-        if (Boton(cambiado ? "Privado · pulsa para enviar" : "Privado", b)) {
-            if (c.privado) Avisa(cambiado ? std::string("Look de la cámara ") + c.id + " enviado. La LUT box todavía no se conecta en esta versión" : "Fuera de privado, sin cambios");
-            const bool pon = !c.privado;
-            c.enviado = c.look;
-            c.privado = pon;
-            for (Camara* q : unidas) { q->enviado = q->look; q->privado = pon; }
-        }
+        if (Boton(cambiado ? "Privado · pulsa para enviar" : "Privado", b)) PonPrivado(c);
         if (cambiado) {
             ImGui::SameLine();
             Bot q;
@@ -837,13 +831,11 @@ void Interfaz::PanelColor() {
             q.w = -1;
             q.r = 6;
             q.tip = "Vuelve al look enviado y sigue en privado";
-            if (Boton("Descartar", q)) { c.look = c.enviado; for (Camara* x : unidas) x->look = x->enviado; }
+            if (Boton("Descartar", q)) Descarta(c);
         }
         b = Bot();
     } else {
-        std::vector<Camara*> con = {&c};
-        con.insert(con.end(), unidas.begin(), unidas.end());
-        const bool sucio = std::any_of(con.begin(), con.end(), [&](const Camara* q) { return m.borrador.count(q->play) != 0; });
+        const bool sucio = Pendiente(c);
         if (!EsRef(c.id)) {  // aquí mismo, donde en directo está «Privado»
             b.h = 32;
             b.r = 6;
@@ -863,13 +855,12 @@ void Interfaz::PanelColor() {
             b.margen = 9;
             b.fondo = kCampo2;
             Derecha(P(202));
-            if (Boton("Descartar", b)) for (Camara* q : con) m.borrador.erase(q->play);
+            if (Boton("Descartar", b)) Descarta(c);
             ImGui::SameLine();
             b.fondo = kAzul;
             b.texto = 0xffffff;
             b.w = -1;
-            if (Boton(con.size() > 1 ? "Guardar en los clips" : "Guardar en el clip", b))
-                for (Camara* q : con) if (m.borrador.count(q->play)) if (Clip* k = m.pr.Busca(q->play)) { k->look = m.borrador[q->play]; k->modificado = true; m.borrador.erase(q->play); }
+            if (Boton(unidas.empty() ? "Guardar en el clip" : "Guardar en los clips", b)) GuardaEnClip(c);
         }
         b = Bot();
     }
@@ -1117,7 +1108,11 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         const bool era = g.Cero();
         bool c = false;
         {
-            struct R { const char* n; double* v; double min, max, cero, z; } rs[] = {{"Lift", g.lift, -.2, .2, 0, 400}, {"Gamma", g.gamma, .5, 1.5, 1, 200}, {"Gain", g.gain, .5, 1.5, 1, 400}};
+            const bool sop = m.mesas.sop, vec = m.mesas.vector;
+            double rv[3][3];
+            Ruedas(g, sop, rv);
+            bool cr = false;
+            struct R : Rueda { double* v; } rs[] = {{RuedaDe(sop, 0), rv[0]}, {RuedaDe(sop, 1), rv[1]}, {RuedaDe(sop, 2), rv[2]}};
             const float w = ImGui::GetContentRegionAvail().x, cada = P(92), paso = (w - cada) / 2;
             const ImVec2 o = ImGui::GetCursorScreenPos();
             for (int i = 0; i < 3; ++i) {
@@ -1127,31 +1122,28 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
                 ImGui::SetCursorScreenPos(p + ImVec2(P(4), 0));
                 ImGui::InvisibleButton("rueda", ImVec2(P(84), P(84)));
                 const double md = (q.v[0] + q.v[1] + q.v[2]) / 3;
-                // La bola reparte entre canales sin mover la media: rojo a 0°, verde a 120° y azul a 240°
+                // La bola reparte entre canales sin mover la media
                 if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 0)) {
                     const ImVec2 dd = ImGui::GetIO().MouseDelta;
-                    const double fino = (ImGui::GetIO().KeyShift ? .1 : .35) / S / q.z;
-                    for (int k = 0; k < 3; ++k) {
-                        const double an = k * 2.0943951;
-                        q.v[k] = std::clamp(q.v[k] + (dd.x * std::cos(an) - dd.y * std::sin(an)) * fino, q.min - .3, q.max + .3);
-                    }
-                    c = c || dd.x != 0 || dd.y != 0;
+                    const double fino = (ImGui::GetIO().KeyShift ? .1 : .35) / S / 31;
+                    MueveBola(q.v, q, dd.x * fino, -dd.y * fino, vec);
+                    cr = cr || dd.x != 0 || dd.y != 0;
                 }
-                if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) { for (int k = 0; k < 3; ++k) q.v[k] = md; c = true; }
+                if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) { for (int k = 0; k < 3; ++k) q.v[k] = md; cr = true; }
                 Tip("Arrastra la bola; con Mayúsculas, más fino. Doble clic: sin color");
                 ImDrawList* d = ImGui::GetWindowDrawList();
                 const int seg = 48;
                 for (int s = 0; s < seg; ++s) {
-                    const float a0 = -s * 6.2831853f / seg, a1 = -(s + 1.35f) * 6.2831853f / seg;
+                    const float giro = (float)AnguloCanal(0, vec), a0 = -s * 6.2831853f / seg - giro, a1 = -(s + 1.35f) * 6.2831853f / seg - giro;
                     float cr, cg, cb;
                     ImGui::ColorConvertHSVtoRGB((float)s / seg, .62f, .84f, cr, cg, cb);
                     d->PathArcTo(cn, P(39), a0, a1, 3);
                     d->PathStroke(ImGui::GetColorU32(ImVec4(cr, cg, cb, 1)), 0, P(6));
                 }
-                double bx = 0, by = 0;
-                for (int k = 0; k < 3; ++k) { bx += (q.v[k] - md) * std::cos(k * 2.0943951); by -= (q.v[k] - md) * std::sin(k * 2.0943951); }
-                bx *= q.z / 1.5;
-                by *= q.z / 1.5;
+                double bx, by;
+                PosBola(q.v, q, bx, by, vec);
+                bx *= 31;
+                by *= -31;
                 const double lg = std::hypot(bx, by);
                 if (lg > 31) { bx *= 31 / lg; by *= 31 / lg; }
                 d->AddLine(cn - ImVec2(P(5), 0), cn + ImVec2(P(5), 0), C(0x3a3e42));
@@ -1163,11 +1155,11 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
                     d->AddText(ImVec2(cn.x - tw / 2 - P(8), p.y - P(20)), C(kTexto), q.n);
                     ImGui::SetCursorScreenPos(ImVec2(cn.x + tw / 2 - P(6), p.y - P(24)));
                 }
-                if (Restablece("r", "Restablecer", q.v[0] != q.cero || q.v[1] != q.cero || q.v[2] != q.cero, 22, 22)) { for (int k = 0; k < 3; ++k) q.v[k] = q.cero; c = true; }
+                if (Restablece("r", "Restablecer", q.v[0] != q.cero || q.v[1] != q.cero || q.v[2] != q.cero, 22, 22)) { for (int k = 0; k < 3; ++k) q.v[k] = q.cero; cr = true; }
                 ImGui::SetCursorScreenPos(p + ImVec2(P(2), P(90)));
                 double x = md;
-                if (BarraSola("aro", x, q.min, q.max, P(88))) { for (int k = 0; k < 3; ++k) q.v[k] += x - md; c = true; }
-                if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) { for (int k = 0; k < 3; ++k) q.v[k] = q.cero; c = true; }
+                if (BarraSola("aro", x, q.min, q.max, P(88))) { for (int k = 0; k < 3; ++k) q.v[k] += x - md; cr = true; }
+                if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) { for (int k = 0; k < 3; ++k) q.v[k] = q.cero; cr = true; }
                 Tip("Los tres canales a la vez. Doble clic para volver a cero");
                 {
                     Fuente f(11);
@@ -1176,6 +1168,7 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
                 }
                 ImGui::PopID();
             }
+            if (cr) { PonRuedas(g, sop, rv); c = true; }
             ImGui::SetCursorScreenPos(o);
             ImGui::Dummy(ImVec2(w, P(150)));
         }
@@ -2071,7 +2064,7 @@ void Interfaz::VentanaAjustes() {
         if (Boton("Abrir", b)) { std::string c = plat::ConfigPath(""); plat::OpenFolder(c); }
     } else if (ajuste == "atajos") {
         const std::pair<const char*, const char*> a[] = {{"Playback: reproducir y pausa", "Espacio"}, {"Playback: cuadro a cuadro", "← y →. Con Mayúsculas, de diez en diez"}, {"Playback: in y out", "I y O"}, {"Playback: poner o quitar una marca", "M"},
-                                                         {"Playback: marca anterior y siguiente", "↑ y ↓"}, {"Volver al directo", "D"}, {"Grabando: el playback empieza aquí", "I. Se queda el último"}, {"Grabando: marca", "M"},
+                                                         {"Playback: marca anterior y siguiente", "↑ y ↓"}, {"Volver al directo", "D"}, {"Privado: activar, y enviar al salir", "P"}, {"Captura de la cámara elegida", "S. En la carpeta Capturas del proyecto"}, {"Grabando: el playback empieza aquí", "I. Se queda el último"}, {"Grabando: marca", "M"},
                                                          {"Elegir varios clips", "Mayúsculas o Ctrl/Cmd"}, {"Eliminar los clips elegidos", "Supr, o Cmd + Retroceso"}, {"Elegir todos", "Ctrl/Cmd + A"}, {"Ajuste fino en bolas y barras", "Mayúsculas"}, {"Restablecer un mando", "Doble clic, o su flecha ↺"},
                                                          {"Monitor a pantalla completa", "Doble clic o F en su ventana"}, {"Salir de pantalla completa", "Esc"},
                                                          {"Medir un punto en el lienzo", "Alt (Option). Con Mayúsculas, todos los valores"}, {"Dejar un marcador", "Alt + clic"}, {"Ver solo una capa", "Doble clic en ella"}, {"Copiar, pegar y duplicar capas", "Ctrl/Cmd + C, V y D"}, {"Borrar una capa", "Supr"}};
@@ -2111,7 +2104,9 @@ void Interfaz::VentanaAjustes() {
         if (Boton(m.BuscandoOriginales() ? "Buscando…" : "Buscar ahora", b)) m.BuscaOriginales();
         ImGui::EndDisabled();
         if (m.hayOcf) { ImGui::SameLine(0, P(10)); TxtFila("Encontrados los originales de " + std::to_string(m.originales.size()) + " de " + Clips(m.pr.clips.size()), m.originales.empty() ? kAmbar : kGris, 12); }
-    } else {
+    } else if (ajuste == "tangent") AjustesTangent();
+    else if (ajuste == "deck") AjustesDeck();
+    else {
         Parrafo("Este apartado aún no funciona en esta versión.", kGris, 13);
     }
     ImGui::PopStyleVar();

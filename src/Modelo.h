@@ -66,6 +66,31 @@ template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::stri
 extern const std::vector<std::string> kIdt, kOdt2, kOdt1;
 extern const char* kLutArri;
 
+// Las tres ruedas, como lift, gamma y gain o como offset, power y slope: son los mismos mandos vistos de otra manera
+struct Rueda { const char* n; double min, max, cero, z; };                      // z: cuánto se mueve la bola con el color
+const Rueda& RuedaDe(bool sop, int i);
+void Ruedas(const Mandos& g, bool sop, double v[3][3]);                         // [rueda][canal]
+void PonRuedas(Mandos& g, bool sop, const double v[3][3]);
+double AnguloCanal(int canal, bool vector);                                     // hacia dónde tira la bola: rojo a la derecha, o como en un vectorscopio
+void MueveBola(double v[3], const Rueda& r, double dx, double dy, bool vector); // reparte entre canales sin mover la media
+void PosBola(const double v[3], const Rueda& r, double& x, double& y, bool vector);  // ±1: el borde
+// Lo que se mueve desde una mesa. De 0 a 17, las ruedas (rueda × 6 + parte); después, los ajustes
+enum Mando { MBolaX, MBolaY, MAro, MRojo, MVerde, MAzul, MExp = 18, MCon, MTemp, MTinte, MSat, kMandos };
+void MueveMando(Mandos& g, int que, double cuanto, bool sop, bool vector);
+double ValorMando(const Mandos& g, int que, bool sop, bool vector, bool& cero);
+void CeroMando(Mandos& g, int que, bool sop);
+
+struct ConfigMesas {                                                            // del ordenador, no del proyecto
+    double bolas = 1, aros = 1;                                                 // sensibilidad
+    bool sop = false, vector = false;
+    std::string a = "alt", b = "cam_sig";                                       // los dos botones de la Ripple
+    int brillo = 70;
+    bool sigue = true;                                                          // en playback, la página 2
+    std::vector<std::vector<std::string>> paginas;                              // la acción de cada tecla, en una rejilla de 8 × 4
+};
+
+std::vector<std::vector<std::string>> PaginasDeFabrica();                       // InterfazMesas.cpp
+
 // ---- clips
 struct Campo { const char* id; const char* nombre; bool editable; };
 extern const std::vector<Campo> kCampos;
