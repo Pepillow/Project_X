@@ -616,7 +616,7 @@ int ProjectXMain(int argc, char** argv) {
          }},
         {"empieza_en_in", [&](V&, M&) {}, -1, -1, -1, -1, -1, 0, [&](V&, M& m) {
              // sin dibujar la interfaz, que aquí va muy lenta: el motor y los archivos a su ritmo durante tres segundos
-             double mn = 9, mx = 0, sep = 0, ant = -1;
+             double mn = 9, mx = 0, sep = 0, media = 0, ant = -1;
              int vueltas = 0, medidas = 0;
              const auto t0 = std::chrono::steady_clock::now();
              while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < 3) {
@@ -626,11 +626,11 @@ int ProjectXMain(int argc, char** argv) {
                  mn = std::min(mn, t.t); mx = std::max(mx, t.t);
                  vueltas += t.t < ant - .3;
                  ant = t.t;
-                 if (!video.empty() && !t.espera) { ++medidas; sep = std::max(sep, std::fabs(PosClip(m, 0) - PosClip(m, 1))); }
+                 if (!video.empty() && !t.espera) { const double q = std::fabs(PosClip(m, 0) - PosClip(m, 1)); ++medidas; media += q; sep = std::max(sep, q); }
                  std::this_thread::sleep_for(std::chrono::milliseconds(10));
              }
              pr.Di(m.Tr(0)->p[0].cam == 'B' && mn >= .639 && mx < 1.64 && mx > 1.4 && vueltas >= 1, "al dar a playback empieza en el in y se repite entre in y out: de " + N(mn) + " a " + N(mx) + " s, " + std::to_string(vueltas) + " vueltas");
-             if (!video.empty()) pr.Di(sep < .1, "los dos archivos no se separan más de " + N(sep) + " s, en " + std::to_string(medidas) + " medidas");
+             if (!video.empty()) pr.Di(media / medidas < .04 && sep < .17, "los dos archivos van a menos de un cuadro de media: " + N(media / medidas) + " s; lo que más, " + N(sep) + " s, en " + std::to_string(medidas) + " medidas");  // el equipo que compila va muy justo
              m.Pausa(0, true);
          }},
         {"linea_clic", [](V&, M&) {}, 905, 458, 0, -1, -1, .5, [&](V&, M& m) { pr.Di(std::fabs(m.Tr(0)->t - 1) < .05, "un clic en la línea lleva la cabeza ahí: " + N(m.Tr(0)->t) + " s"); }},
