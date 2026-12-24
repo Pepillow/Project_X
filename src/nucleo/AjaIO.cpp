@@ -347,6 +347,8 @@ bool OpenCard(const AjaDevice& d, CNTV2Card& card) { return CNTV2DeviceScanner::
 enum class Kind { Sdi, Hdmi };
 
 // ------------------------------------------------------------------ captura
+constexpr ULWord kAncBytes = 0x2000;  // lo que reserva el driver para los datos auxiliares de cada campo
+
 class AjaCapture final : public ICapture {
 public:
     AjaCapture(std::shared_ptr<AjaDevice> dev, Kind kind, int spigot, bool tenBit)
@@ -384,6 +386,7 @@ public:
         return seq_;
     }
     bool TenBit() const override { return ten_; }
+    AncReader* Anc() override { return kind_ == Kind::Sdi ? &anc_ : nullptr; }
     void Retain() override { ++ref_; }
     void Drop() override {
         if (--ref_ == 0) delete this;
@@ -483,7 +486,12 @@ private:
         host_.Allocate(fd.GetVideoWriteSize(), true);
 
         card.AutoCirculateStop(fs);
-        if (!card.AutoCirculateInitForInput(fs, 3) || !card.AutoCirculateStart(fs)) {
+        // Datos auxiliares: el extractor va con la toma, así que solo si el canal es el suyo. Si con ellos no arranca, sin ellos
+        withAnc_ = kind_ == Kind::Sdi && fs_ == spigot_ && card.features().CanDoCustomAnc();
+        if (withAnc_ && !ancF1_.GetByteCount()) { ancF1_.Allocate(kAncBytes); ancF2_.Allocate(kAncBytes); }
+        bool init = card.AutoCirculateInitForInput(fs, 3, NTV2_AUDIOSYSTEM_INVALID, withAnc_ ? AUTOCIRCULATE_WITH_ANC : 0);
+        if (!init && withAnc_) { withAnc_ = false; init = card.AutoCirculateInitForInput(fs, 3); }
+        if (!init || !card.AutoCirculateStart(fs)) {
             note = "La tarjeta AJA no pudo empezar a capturar.";
             return false;
         }
@@ -525,8 +533,10 @@ private:
                 {
                     std::lock_guard<std::mutex> lk(mtx_);
                     status_.signal = false;
+                    status_.timecode = "--:--:--:--";
                     repeats_.Reset(status_);
                 }
+                anc_.Reset();
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));
                 continue;
             }
@@ -549,11 +559,27 @@ private:
                 continue;
             }
             xfer.SetVideoBuffer((ULWord*)host_.GetHostPointer(), (ULWord)host_.GetByteCount());
+            if (withAnc_) {
+                ancF1_.Fill(ULWord(0));
+                ancF2_.Fill(ULWord(0));
+                xfer.SetAncBuffers((ULWord*)ancF1_.GetHostPointer(), ancF1_.GetByteCount(), (ULWord*)ancF2_.GetHostPointer(), ancF2_.GetByteCount());
+            }
             if (!card.AutoCirculateTransfer(fs, xfer)) continue;
+            if (withAnc_) ReadAnc();
             Publish();
         }
         if (running_) Unroute(card);
         card.DisableChannel(fs);
+    }
+
+    void ReadAnc() {
+        std::vector<AncPacket> v;
+        AncFromGump((const uint8_t*)ancF1_.GetHostPointer(), ancF1_.GetByteCount(), v);
+        AncFromGump((const uint8_t*)ancF2_.GetHostPointer(), ancF2_.GetByteCount(), v);
+        anc_.Frame(v, status_.fps);
+        const std::string tc = anc_.Data().timecode;
+        std::lock_guard<std::mutex> lk(mtx_);
+        status_.timecode = tc.empty() ? "--:--:--:--" : tc;
     }
 
     void Publish() {
@@ -587,7 +613,9 @@ private:
     bool acquired_ = false;
     int fs_ = -1;
     bool running_ = false, routedDL_ = false;
-    NTV2Buffer host_;
+    NTV2Buffer host_, ancF1_, ancF2_;
+    bool withAnc_ = false;
+    AncReader anc_;
     int w_new_ = 0, h_new_ = 0, rb_new_ = 0, fmt_new_ = 1;
 
     std::mutex mtx_;

@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "Anc.h"
+
 // Formatos de salida que se ofrecen, por nombre ("1080p25"...). Cada fabricante los traduce.
 const std::vector<std::string>& StandardModeKeys();
 // "2160p25" -> "1080p25" (para salidas que no llegan a 4K). Igual si no hay equivalente.
@@ -72,6 +74,7 @@ public:
     // Llama a f si hay un fotograma más nuevo que 'lastSeq'. Devuelve el número de secuencia actual.
     virtual uint64_t WithLatestFrame(uint64_t lastSeq, const FrameFn& f) = 0;
     virtual bool TenBit() const = 0;
+    virtual AncReader* Anc() { return nullptr; }  // los datos auxiliares de la señal; nullptr si no es SDI
     // Recuento de referencias (el hilo de salida la usa mientras la interfaz puede cerrarla).
     virtual void Retain() = 0;
     virtual void Drop() = 0;

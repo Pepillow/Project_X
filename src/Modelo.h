@@ -145,6 +145,7 @@ Proyecto ProyectoDePrueba();                                            // datos
 std::string TcMas(const std::string& tc, long fotogramas, int fps);
 long TcAFotogramas(const std::string& tc, int fps);
 std::string FotogramasATc(long f, int fps);
+bool ParteClip(const std::string& id, std::string& rollo, int& num);      // "A012C003" o "A_0012C003_260706_…" -> "A012" y 3
 std::string ConComa(double v, int decimales);                           // 1,05 con el signo − tipográfico
 
 template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::string& sal, int vista, F lut) {

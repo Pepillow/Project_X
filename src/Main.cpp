@@ -241,6 +241,42 @@ void PruebaCurvas(Prueba& p, ColorGpu& g) {
     p.Di(std::fabs(d[0] - .4f) < 1e-5 && std::fabs(d[2] - .4f) < 1e-5, "los grises no se mueven con Hue vs Lum");
 }
 
+void PruebaAnc(Prueba& p) {
+    fprintf(p.f, "\n== Datos auxiliares de la señal SDI (con paquetes hechos según los documentos de ARRI y RED)\n");
+    auto lee = [](const CamaraSimulada& c, double seg = .4) {
+        auto t = TomaSimulada("prueba", "Prueba");
+        SimulaCamara("prueba", c);
+        ICapture* k = t->CreateCapture(0, "", true);
+        std::string e;
+        k->Start(e);
+        std::this_thread::sleep_for(std::chrono::duration<double>(seg));
+        const CaptureStatus s = k->GetStatus();
+        SignalData d = k->Anc()->Data();
+        if (d.timecode != s.timecode) d.timecode = "mal";
+        k->Drop();
+        return d;
+    };
+    const SignalData a = lee({1, false, "A_0012C007_261224_101112_a1XYZ", 1600}), b = lee({1, true, "A_0012C007_261224_101112_a1XYZ", 1600});
+    p.Di(a.rec == 0 && b.rec == 1 && a.brand == "ARRI" && a.hanc && a.vanc, "ARRI: se lee si está grabando o en espera");
+    auto v = [&](const char* k) { auto i = b.d.find(k); return i == b.d.end() ? std::string("falta") : i->second; };
+    p.Di(b.clip == "A_0012C007_261224_101112_a1XYZ" && v("ei") == "1600" && v("wb") == "5600 K" && v("obt") == "172,8°" && v("fps") == "24" && v("pfps") == "25" && v("nd") == "0,6" && v("focal") == "32 mm" && v("stop") == "T2,8" &&
+         v("foco") == "2,35 m" && v("lens") == "Signature Prime 32" && v("camletra") == "A" && v("lutcam") == "Default.ALF4" && v("mod") == "Alexa 35", "y el clip, EI, balance, obturador, ND, óptica y look: " + b.clip + ", EI " + v("ei") + ", " + v("obt") + ", " + v("stop") + ", " + v("foco"));
+    p.Di(b.timecode.size() == 11 && b.timecode.compare(0, 6, "11:00:") == 0, "el timecode sale de los mismos datos: " + b.timecode);
+    const SignalData r = lee({2, true, "B003_C012_1224AZ", 800}), q = lee({2, false, "B003_C012_1224AZ", 800});
+    p.Di(r.brand == "RED" && r.rec == 1 && q.rec == 0 && r.clip == "B003_C012_1224AZ", "RED: el REC y el clip salen del timecode: " + r.clip);
+    AncReader x;  // unos user bits puestos a mano, como una fecha
+    for (int i = 0; i < 60; ++i) x.UserBits(0x24122680, 25);
+    p.Di(x.Data().rec < 0 && x.Data().clip.empty(), "unos user bits cualesquiera no se confunden con los de RED");
+    std::vector<uint8_t> g = {0, 0, 0xFF, 0x00, 0xFF, 0xB0, 0x89, 0x52, 0x4D, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0};
+    g.back() = (uint8_t)(0x52 + 0x4D + 11 + 2);
+    std::vector<AncPacket> s1, s2;
+    AncFromGump(g.data(), g.size(), s1);
+    g.back() ^= 1;
+    AncFromGump(g.data(), g.size(), s2);
+    p.Di(s1.size() == 1 && s1[0].hanc && s1[0].y && s1[0].line == 9 && s1[0].d.size() == 11 && s2.empty(), "un paquete con ruido delante se encuentra, y uno que llega mal se descarta");
+    p.Di([&] { std::string t; int n; return ParteClip("A012C003", t, n) && t == "A012" && n == 3 && ParteClip("A_0012C007_261224_101112_a1XYZ", t, n) && t == "A_0012" && n == 7 && ParteClip("B003_C012_1224AZ", t, n) && t == "B003" && n == 12 && !ParteClip("DSC_0001", t, n); }(), "el rollo y el número salen de los nombres de ARRI y de RED");
+}
+
 void PruebaEnlaces(Prueba& p) {
     fprintf(p.f, "\n== Clips juntos y cámaras enlazadas\n");
     Proyecto x = ProyectoDePrueba();
@@ -442,7 +478,8 @@ int ProjectXMain(int argc, char** argv) {
     if (!paq.Carga(plat::BundledPath("color.pak"), err)) return falla(err);
     auto color = CreaColorGpu();
     if (!color->Init(paq, comp->NativeDevice(), comp->NativeQueue(), err)) return falla(err);
-    if (test && solo.empty()) { PruebaDatos(pr); PruebaEnlaces(pr); PruebaGuardado(pr); PruebaColor(pr, *color, paq); PruebaCurvas(pr, *color); }
+    if (test && (solo.empty() || solo.find(",pruebas,") != std::string::npos)) { PruebaDatos(pr); PruebaEnlaces(pr); PruebaAnc(pr); PruebaGuardado(pr); }
+    if (test && solo.empty()) { PruebaColor(pr, *color, paq); PruebaCurvas(pr, *color); }
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -789,7 +826,26 @@ int ProjectXMain(int argc, char** argv) {
         {"26_menu_archivo_fuera", [](V&, M&) {}, 700, 62, 0},
         // ---- el trigger y grabar a mano
         {"sin_trigger", [](V&, M&) {}, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.armado, "sin ninguna entrada SDI no hay botón de trigger"); }},
-        {"con_sdi", [](V&, M& m) { Camara* c = m.AnadeCamara(); m.PonEntrada(*c, "sim:1", true); }, -1, -1, -1, -1, -1, .5},
+        {"con_sdi", [](V&, M& m) { SenalSimulada(true); Camara* c = m.AnadeCamara(); m.PonEntrada(*c, "sim:1", true); }, -1, -1, -1, -1, -1, .5},
+        // la cámara manda sus datos por la señal
+        {"52_senal_datos", [&](V& v, M& m) { SimulaCamara("sim:1", {1, false, "C_0007C003_261224_101112_a1XYZ", 1600}); v.pantalla = V::Datos; v.datosDe = 'C'; conClips = m.pr.clips.size(); }, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             const Camara& c = m.Cam('C');
+             pr.Di(c.dato.rec == 0 && c.dato.clip == "C_0007C003_261224_101112_a1XYZ" && m.NoCuadra(c) == "EI 1600", "llegan sus datos, y avisa de que el EI no cuadra: " + m.NoCuadra(c));
+             pr.Di(m.Registra('C', "Cámara de prueba"), "y se pueden guardar en un archivo");
+             m.Cam('C').vivo.cap->Anc()->Marca("REC");
+             SimulaCamara("sim:1", {1, true, "C_0007C003_261224_101112_a1XYZ", 1600});
+         }},
+        {"53_senal_guarda", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             m.ParaRegistro();
+             const std::string t = LeeArchivo(m.archivoRegistro);
+             const size_t a = t.find("# REC"), b = t.find("H Y 9 52 4D 0000000000000000000002");
+             pr.Di(a != std::string::npos && b != std::string::npos && b > a && t.find("V Y 9 44 04 ") != std::string::npos, "el archivo lleva las marcas y lo que ha cambiado, en orden: " + std::to_string(t.size() / 1024) + " kB");
+             pr.Di(m.Cam('C').dato.rec == 1 && !m.grabando && m.pr.clips.size() == conClips, "con el trigger desarmado, aunque la cámara grabe no se crea ningún clip");
+             v.pantalla = V::Principal;
+             SimulaCamara("sim:1", {1, false, "C_0007C003_261224_101112_a1XYZ", 1600});
+         }},
+        {"54_ficha_senal", [](V& v, M& m) { v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, .5},
+        {"54_cierra", [](V&, M&) { Tecla(ImGuiKey_Escape); }, -1, -1, -1, -1, -1, 0, [&](V& v, M&) { pr.Di(!v.entradaDe, "Esc cierra la ficha"); }},
         {"trigger_arma", [&](V&, M& m) { conClips = m.pr.clips.size(); }, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) {
              pr.Di(m.armado && !m.grabando, "un clic en el trigger lo arma, sin grabar");
              Filas f("sesion");
@@ -799,6 +855,26 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(m.armado, "y se recuerda al volver a abrir");
          }},
         {"47_trigger_armado", [](V&, M&) {}, 700, 62},
+        {"trigger_rec", [&](V&, M& m) { m.pr.cortoSeg = 0; conClips = m.pr.clips.size(); SimulaCamara("sim:1", {1, true, "C_0007C004_261224_111213_a1XYZ", 1600}); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             pr.Di(m.Cam('C').rec && !m.cams[0].rec && !m.cams[1].rec, "armado, el REC de una cámara la graba a ella sola");
+             SimulaCamara("sim:1", {1, false, "C_0007C005_261224_111213_a1XYZ", 800});
+         }},
+        {"trigger_para", [](V&, M&) {}, -1, -1, -1, -1, -1, .6, [&](V&, M& m) {
+             const Clip& c = m.pr.clips[0];
+             pr.Di(!m.grabando && m.pr.clips.size() == conClips + 1 && c.id == "C_0007C004_261224_111213_a1XYZ", "al parar la cámara, para, y el clip se llama como en la cámara: " + c.id);
+             pr.Di(c.D("ei") == "1600" && c.D("lens") == "Signature Prime 32" && c.D("lutcam") == "Default.ALF4" && c.D("obt") == "172,8°", "con sus metadatos: EI " + c.D("ei") + ", " + c.D("lens") + ", " + c.D("lutcam"));
+             SimulaCamara("sim:1", {2, true, "C003_C012_1224AZ", 800});
+         }},
+        {"trigger_red", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             pr.Di(m.Cam('C').rec, "también con el REC de una RED");
+             m.Graba(false, 'C');
+         }},
+        {"trigger_mano", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             pr.Di(!m.grabando && m.pr.clips[0].id == "C003_C012_1224AZ", "si se para a mano, no vuelve a arrancar hasta el siguiente REC: " + m.pr.clips[0].id);
+             SimulaCamara("sim:1", {});
+             m.Elimina({m.pr.clips[0].id, m.pr.clips[1].id}, false);
+             conClips = m.pr.clips.size();
+         }},
         {"trigger_desarma", [](V&, M&) {}, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.armado && !m.grabando && m.pr.clips.size() == conClips, "otro clic lo desarma, y no se ha creado ningún clip"); m.QuitaCamara('C'); }},
         {"48_graba_a_mano", [](V&, M&) {}, 1860, 21, 0, -1, -1, 1, [&](V&, M& m) { pr.Di(m.grabando, "«Grabar» graba a mano"); }},
         {"para_a_mano", [](V&, M&) {}, 1860, 21, 0, -1, -1, .5, [&](V&, M& m) { pr.Di(!m.grabando && m.pr.clips.size() == conClips + m.cams.size(), "y «Parar» deja un clip por cámara"); pr.Di(!m.EnPlayback(), "y se sigue en directo si no se ha pedido otra cosa"); }},

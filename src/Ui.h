@@ -64,6 +64,8 @@ struct Tarjeta {  // caja con fondo y márgenes, del alto de lo que lleva dentro
     ~Tarjeta();
 };
 bool AbreDialogo(const char* id, float w);   // ventana modal centrada
+bool Cabecera(const char* titulo, const std::string& sub, const char* boton, bool azul);  // la de AbreVentana; true si se pulsa el botón
+std::string MinSeg(double s);
 bool AbreVentana(const char* id, float w, float h);  // igual, con su cabecera y sin márgenes (Proyectos, Ajustes)
 enum Dibujo { DReproducir, DPausa, DCuadroAtras, DCuadroAlante, DMarcaAtras, DMarcaAlante };
 bool BotonDibujo(const char* id, Dibujo k, const char* tip, float w = 30, float h = 28, unsigned fondo = kCampo);

@@ -34,6 +34,7 @@ public:
     // Devuelve el número de secuencia actual.
     uint64_t WithLatestFrame(uint64_t lastSeq, const FrameFn& f) override;
     bool TenBit() const override { return ten_; }
+    AncReader* Anc() override { return &anc_; }
     void Retain() override { AddRef(); }
     void Drop() override { Release(); }
 
@@ -64,6 +65,7 @@ private:
     int fmt_ = 0;        // formato del fotograma guardado en buf_
     LevelTracker levels_;
     RepeatTracker repeats_;
+    AncReader anc_;
     BMDPixelFormat PixFmt() const { return rgb_ ? bmdFormat10BitRGB : ten_ ? bmdFormat10BitYUV : bmdFormat8BitYUV; }
 
     std::mutex mtx_;

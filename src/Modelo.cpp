@@ -601,6 +601,20 @@ std::string FotogramasATc(long f, int fps) {
 }
 std::string TcMas(const std::string& tc, long n, int fps) { return FotogramasATc(TcAFotogramas(tc, fps) + n, fps); }
 
+bool ParteClip(const std::string& id, std::string& rollo, int& num) {
+    auto cifra = [&](size_t i) { return i < id.size() && id[i] >= '0' && id[i] <= '9'; };
+    size_t i = 1;
+    if (i < id.size() && id[i] == '_') ++i;
+    const size_t a = i;
+    while (cifra(i)) ++i;
+    if (i == a) return false;
+    const size_t fin = i;
+    if (i < id.size() && id[i] == '_') ++i;  // RED: A003_C012
+    if (i >= id.size() || id[i] != 'C' || !cifra(i + 1)) return false;
+    rollo = id.substr(0, fin);
+    num = atoi(id.c_str() + i + 1);
+    return true;
+}
 std::string ConComa(double v, int dec) {
     if (std::fabs(v) < 0.5 * std::pow(10.0, -dec)) v = 0;
     char b[48];

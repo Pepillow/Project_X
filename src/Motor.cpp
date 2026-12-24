@@ -422,6 +422,9 @@ void Motor::Graba(bool si, char solo) {
             c->posIni = c->vivo.rep ? c->vivo.rep->Position() : 0;
             c->recEn = std::chrono::duration<double>(ya - t0_).count();
             c->rec = true;
+            c->porTrigger = false;
+            c->datoRec = SignalData();
+            c->sinDato = Ahora();
         }
         grabando = guardaYa = true;
         return;
@@ -434,7 +437,7 @@ void Motor::Graba(bool si, char solo) {
         nuevos.push_back(HazClip(*c, corto));
         (corto ? cortos : bien).push_back(nuevos.back().id);
         if (!corto) buenos_.push_back(nuevos.back().id);
-        c->rec = false;
+        c->rec = c->porTrigger = false;
     }
     grabando = std::any_of(cams.begin(), cams.end(), [](const Camara& c) { return c.rec; });
     guardaYa = true;
@@ -483,16 +486,22 @@ Clip Motor::HazClip(const Camara& c, bool& corto) const {
     const double seg = Grabado() - c.recEn;  // tiempo real, no timecode
     corto = pr.cortoSeg > 0 && seg < pr.cortoSeg;
     auto clq = [&](const std::string& k) { auto i = pr.claqueta.find(k); return i == pr.claqueta.end() ? std::string() : i->second; };
-    std::string rollo = std::string(1, c.id) + "001";
-    int num = 0;
+    std::string rollo = std::string(1, c.id) + "001", r;
+    int num = 0, n = 0;
     for (const auto& k : pr.clips)
-        if (k.Cam() == c.id && k.id.size() >= 8) rollo = std::max(rollo, k.id.substr(0, 4));
+        if (k.Cam() == c.id && ParteClip(k.id, r, n)) rollo = std::max(rollo, r);
     for (const auto& k : pr.clips)
-        if (k.id.compare(0, 4, rollo) == 0) num = std::max(num, atoi(k.id.c_str() + 5));
+        if (ParteClip(k.id, r, n) && r == rollo) num = std::max(num, n);
     Clip k;
     char b[32];
     snprintf(b, sizeof(b), "%sC%03d", rollo.c_str(), num + 1);
     k.id = b;
+    // el nombre que le pone la cámara, si lo manda. Uno repetido es que no ha cambiado: no vale
+    const std::string& suyo = c.datoRec.clip;
+    if (!suyo.empty() && suyo[0] >= 'A' && suyo[0] <= 'Z' && std::none_of(pr.clips.begin(), pr.clips.end(), [&](const Clip& x) { return x.id == suyo; })) {
+        k.id = suyo;
+        ParteClip(suyo, rollo, n);
+    }
     int fps;
     c.vivo.Tc(fps);
     k.fpsTc = fps;
@@ -526,6 +535,7 @@ Clip Motor::HazClip(const Camara& c, bool& corto) const {
         k.d["codec"] = s.note;
         if (s.fps > 1) k.d["pfps"] = std::fabs(s.fps - std::round(s.fps)) < .004 ? ConComa(s.fps, 0) : ConComa(s.fps, 2);
     }
+    for (const auto& x : c.datoRec.d) if (x.first == "lutcam" || BuscaCampo(x.first)) k.d[x.first] = x.second;  // lo que dice la cámara manda sobre lo puesto a mano
     for (const auto& x : pr.claqueta) if (x.first.compare(0, 4, "filt")) k.d[x.first] = x.second;
     k.d["filt"] = clq(std::string("filt") + c.id);  // los filtros van por cámara
     if (corto) {
@@ -950,8 +960,87 @@ std::string Motor::NotaFc(const LayerConfig& l) {
     return pintor_->NotaFc(l.input, EscalaFc(cfg, l, in), in);
 }
 
+// ------------------------------------------------------------------ lo que cuenta la señal
+void Motor::OyeSenal() {
+    const double t = Ahora();
+    for (auto& c : cams) {
+        AncReader* a = c.vivo.sdi && c.vivo.cap ? c.vivo.cap->Anc() : nullptr;
+        c.dato = a ? a->Data() : SignalData();
+        const int r = c.dato.rec;
+        if (r >= 0) c.sinDato = t;
+        if (r == 0) c.pidio = false;
+        if (!armado && !c.rec) c.pidio = false;  // al armarlo con la cámara ya grabando, arranca
+        if (armado && r == 1 && !c.pidio) {
+            c.pidio = true;  // si se para a mano, no vuelve a arrancar hasta el siguiente REC
+            if (!c.rec) Graba(true, c.id);
+            c.porTrigger = true;
+        }
+        if (c.rec && (r == 1 || (r < 0 && !c.dato.clip.empty()))) c.datoRec = c.dato;  // el nombre del clip vale mientras graba
+        if (c.rec && c.porTrigger && (r == 0 || (r < 0 && t - c.sinDato > 10))) Graba(false, c.id);  // si se va la señal, se le dan diez segundos
+    }
+    VuelcaRegistro();
+}
+std::string Motor::NoCuadra(const Camara& c) const {
+    std::string s;
+    auto mira = [&](const char* k, const std::string& aqui, const std::string& nombre) {
+        auto i = c.dato.d.find(k);
+        if (i != c.dato.d.end() && !i->second.empty() && i->second != aqui) s += (s.empty() ? "" : " · ") + nombre + " " + i->second;
+    };
+    mira("ei", c.ei, "EI");
+    mira("camletra", std::string(1, c.id), "Cámara");
+    if (!c.dato.brand.empty()) {
+        const bool red = c.modelo.find("RAPTOR") != std::string::npos, arri = c.modelo.find("ALEXA") == 0;
+        if ((c.dato.brand == "RED") != red || (c.dato.brand == "ARRI") != arri) s += (s.empty() ? "" : " · ") + c.dato.brand;
+    }
+    return s;
+}
+void Motor::UsaLosDeLaSenal(Camara& c) {
+    auto i = c.dato.d.find("ei");
+    if (i != c.dato.d.end() && !i->second.empty()) c.ei = i->second;
+}
+bool Motor::Registra(char id, const std::string& nota) {
+    ParaRegistro();
+    Camara* c = Busca(id);
+    AncReader* a = c && c->vivo.sdi && c->vivo.cap ? c->vivo.cap->Anc() : nullptr;
+    if (!a) return false;
+    const std::string dir = plat::ConfigPath("Datos SDI");
+    plat::MakeDir(dir);
+    std::time_t t = std::time(nullptr);
+    char b[32];
+    strftime(b, sizeof(b), "%Y-%m-%d %H.%M.%S", localtime(&t));
+    archivoRegistro = dir + "/" + b + " Camara " + id + ".txt";
+    fRegistro_ = plat::OpenFile(archivoRegistro, "wb");
+    if (!fRegistro_) { aviso = "No se puede escribir en " + dir; return false; }
+    const Toma* q = nullptr;
+    for (const auto& x : tomas) if (x.id == c->vivo.ruta) q = &x;
+    const CaptureStatus s = c->vivo.cap->GetStatus();
+    a->EmpiezaRegistro(std::string("# Datos auxiliares de la señal SDI. Cada línea: segundos, H (HANC) o V (VANC), Y o C, línea, DID, SDID y los datos.\n# Solo se escribe lo que cambia. Las marcas llevan #\n# ") +
+                       b + "\n# Tarjeta: " + (q ? q->info.model + " · " + q->info.name : c->vivo.ruta) + "\n# Señal: " + s.modeName + " " + s.sampling + "\n# Cámara: " + (nota.empty() ? c->modelo : nota) + "\n");
+    registra = id;
+    tRegistro = Ahora();
+    bytesRegistro = 0;
+    return true;
+}
+void Motor::VuelcaRegistro() {
+    if (!registra) return;
+    Camara* c = Busca(registra);
+    AncReader* a = c && c->vivo.sdi && c->vivo.cap ? c->vivo.cap->Anc() : nullptr;
+    if (!a || !a->Registrando()) { ParaRegistro(); return; }  // se ha cerrado la entrada
+    const std::string s = a->SacaRegistro();
+    if (!s.empty() && fRegistro_) { fwrite(s.data(), 1, s.size(), fRegistro_); fflush(fRegistro_); bytesRegistro += s.size(); }
+}
+void Motor::ParaRegistro() {
+    Camara* c = registra ? Busca(registra) : nullptr;
+    AncReader* a = c && c->vivo.sdi && c->vivo.cap ? c->vivo.cap->Anc() : nullptr;
+    if (a) { a->ParaRegistro(); const std::string s = a->SacaRegistro(); if (fRegistro_ && !s.empty()) { fwrite(s.data(), 1, s.size(), fRegistro_); bytesRegistro += s.size(); } }
+    if (fRegistro_) fclose(fRegistro_);
+    fRegistro_ = nullptr;
+    registra = 0;
+}
+
 void Motor::Cuadro() {
     Vigila();
+    OyeSenal();
     for (auto& s : salidas) {
         Latencia(s);
         const double t = Ahora();

@@ -297,6 +297,7 @@ HRESULT InputDevice::VideoInputFrameArrived(IDeckLinkVideoInputFrame* frame, IDe
         std::lock_guard<std::mutex> lk(mtx_);
         status_.signal = false;
         repeats_.Reset(status_);
+        anc_.Reset();
         return S_OK;
     }
     std::string tcStr = "--:--:--:--";
@@ -309,7 +310,39 @@ HRESULT InputDevice::VideoInputFrameArrived(IDeckLinkVideoInputFrame* frame, IDe
             snprintf(b, sizeof(b), "%02u:%02u:%02u%c%02u", hh, mm, ss, df ? ';' : ':', ff);
             tcStr = b;
         }
+        BMDTimecodeUserBits ub = 0;
+        if (tc->GetTimecodeUserBits(&ub) == S_OK) anc_.UserBits((uint32_t)ub, status_.fps);  // ahí van el REC y el clip de las RED
         tc->Release();
+    }
+    {   // el VANC, en todas; el HANC, solo en las 8K Pro
+        IDeckLinkVideoFrameAncillaryPackets* anc = nullptr;
+        if (frame->QueryInterface(IID_IDeckLinkVideoFrameAncillaryPackets, (void**)&anc) == S_OK && anc) {
+            std::vector<AncPacket> v;
+            IDeckLinkAncillaryPacketIterator* it = nullptr;
+            if (anc->GetPacketIterator(&it) == S_OK && it) {
+                IDeckLinkAncillaryPacket* q = nullptr;
+                while (it->Next(&q) == S_OK && q) {
+                    const void* p = nullptr;
+                    unsigned int n = 0;
+                    if (q->GetBytes(bmdAncillaryPacketFormatUInt8, &p, &n) == S_OK && (p || !n)) {
+                        AncPacket a;
+                        a.did = q->GetDID();
+                        a.sdid = q->GetSDID();
+                        a.line = (uint16_t)q->GetLineNumber();
+                        a.hanc = q->GetDataSpace() == bmdAncillaryDataSpaceHANC;
+                        a.y = q->GetDataStreamIndex() == 0;
+                        a.d.assign((const uint8_t*)p, (const uint8_t*)p + n);
+                        const bool audio = (a.did & 0xF0) == 0xE0 || (a.did & 0xF0) == 0xA0;
+                        if (!audio) v.push_back(std::move(a));
+                    }
+                    q->Release();
+                    q = nullptr;
+                }
+                it->Release();
+            }
+            anc->Release();
+            anc_.Frame(v, status_.fps);
+        }
     }
 
     const int w = (int)frame->GetWidth(), h = (int)frame->GetHeight();

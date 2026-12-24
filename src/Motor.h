@@ -64,6 +64,11 @@ struct Camara {
     // grabación en curso
     bool rec = false;
     double recEn = 0;               // cuánto después de la primera cámara
+    bool porTrigger = false;        // la ha arrancado ella: también la para
+    SignalData dato;                // lo que cuenta su señal ahora: REC, nombre del clip, EI…
+    SignalData datoRec;             // lo último que contó mientras grababa
+    bool pidio = false;             // ya se ha atendido este REC
+    double sinDato = 0;
     std::string tcIni;
     double posIni = 0;
     // para la interfaz, después de Cuadro: la imagen del directo (o de la referencia) con su look; nullptr sin señal
@@ -165,7 +170,17 @@ public:
     // en directo, grabando
     void Graba(bool si, char solo = 0);              // todas las cámaras, o solo una
     bool grabando = false;                           // alguna
-    bool armado = false;             // el trigger: si está armado, la cámara arranca y para la grabación. Aún no se lee el REC por SDI
+    bool armado = false;                             // el trigger: si está armado, la cámara arranca y para la grabación
+    std::string NoCuadra(const Camara& c) const;     // lo que dice la señal y no es lo que hay puesto; vacío si todo cuadra
+    void UsaLosDeLaSenal(Camara& c);
+    // registro de los datos de la señal, para descubrir los de cámaras sin documentar
+    bool Registra(char id, const std::string& nota);  // empieza a guardar en un archivo
+    void ParaRegistro();
+    char registra = 0;                               // la cámara que se está guardando
+    std::string archivoRegistro;
+    double tRegistro = 0;
+    double Reloj() const { return Ahora(); }
+    size_t bytesRegistro = 0;
     double Grabado() const;                          // segundos que lleva
     void InicioAqui();                               // el in será el último que se marque; los de antes quedan de marcas
     void MarcaGrabando();
@@ -269,6 +284,9 @@ private:
     void AbreClip(Camara& c, const Clip& k);
     Clip HazClip(const Camara& c, bool& corto) const;
     void CierraToma(bool buena);
+    void OyeSenal();                                 // el REC y los metadatos de cada entrada
+    void VuelcaRegistro();
+    FILE* fRegistro_ = nullptr;
 
     Compositor* comp_ = nullptr;
     ColorGpu* color_ = nullptr;

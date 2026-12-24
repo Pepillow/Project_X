@@ -144,6 +144,7 @@ void Interfaz::Entradas(float w, float h) {
             if (c.vivo.cap) s = c.vivo.cap->GetStatus();
             const bool pl = !c.play.empty();
             if (c.rec) chapa("● REC", true, 0xff6b5c, false);
+            else if (c.dato.rec == 1) chapa("Cámara en REC", true, 0xffb0a8, false);
             else if (c.tex) chapa(c.vivo.sdi ? s.modeName : c.vivo.cap ? "Archivo" : "Carta", true, 0xd5e8da, false);
             const unsigned estado = c.rec ? kRojo : pl ? 0x4fb872 : kAcento;  // rojo grabando, verde en playback, azul en directo
             d->AddRect(p, p + z, C(estado, cam == c.id || c.rec || pl ? 1.f : .5f), P(6), cam == c.id ? P(2.5f) : P(1.2f));
@@ -155,7 +156,9 @@ void Interfaz::Entradas(float w, float h) {
             TxtCorto(c.vivo.error.empty() ? de : c.vivo.error, tw, c.vivo.error.empty() ? kGris : kAmbar, 11);
             if (!c.vivo.error.empty()) Tip((de + ": " + c.vivo.error).c_str());
             ImGui::SetCursorScreenPos(p + ImVec2(P(8), ai + P(39)));
-            TxtCorto(!pl ? c.curva.substr(0, c.curva.find(" · ")) + " · EI " + c.ei : "Playback: " + c.play, tw, !pl ? kGris : kVerde, 11);
+            const std::string mal = pl ? "" : m.NoCuadra(c);
+            TxtCorto(pl ? "Playback: " + c.play : mal.empty() ? c.curva.substr(0, c.curva.find(" · ")) + " · EI " + c.ei : "La cámara dice " + mal, tw, pl ? kVerde : mal.empty() ? kGris : kAmbar, 11);
+            if (!mal.empty()) Tip(("La señal dice " + mal + ", y aquí está puesto " + c.modelo + " · EI " + c.ei + ". Se cambia en «•••»").c_str());
             ImGui::SetCursorScreenPos(p + ImVec2(an - P(36), ai + P(16)));
             Bot q;
             q.w = q.h = 28;
@@ -218,6 +221,123 @@ void Interfaz::Entradas(float w, float h) {
     ImGui::EndChild();
 }
 
+// ------------------------------------------------------------------ datos auxiliares de la señal
+namespace {
+std::string QueEs(const AncPacket& p) {
+    if (p.did == 0x52 && p.sdid == 0x4D) return "REC de ARRI";
+    if (p.did == 0x44 && p.sdid == 0x04) return "Metadatos de ARRI";
+    if (p.did == 0x60 && p.sdid == 0x60) return "Timecode";
+    if (p.did == 0x41 && p.sdid == 0x01) return "Formato de la señal";
+    if (p.did == 0x61) return "Subtítulos";
+    if (p.did == 0x41 && p.sdid == 0x05) return "Formato de imagen (AFD)";
+    if ((p.did & 0xF0) == 0xE0 || (p.did & 0xF0) == 0xA0) return "Audio";
+    return "Sin identificar";
+}
+}  // namespace
+void Interfaz::VentanaDatos() {
+    if (!AbreVentana("v_datos", 1000, 640)) return;
+    if (Cabecera("Datos de la señal SDI", "", "Cerrar", false)) { pantalla = Principal; ImGui::CloseCurrentPopup(); }
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(P(24), P(16)));
+    ImGui::BeginChild("cont", ImGui::GetContentRegionAvail(), ImGuiChildFlags_AlwaysUseWindowPadding);
+    ImGui::PopStyleVar();
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(10), P(10)));
+    std::vector<std::string> n;
+    std::vector<char> ids;
+    int act = -1;
+    for (const auto& c : m.cams) if (c.vivo.sdi) { if (c.id == datosDe) act = (int)ids.size(); ids.push_back(c.id); n.push_back("Cámara " + std::string(1, c.id) + " · " + c.modelo); }
+    if (act < 0 && !ids.empty()) { act = 0; datosDe = ids[0]; }
+    if (ids.empty()) Parrafo("Aquí se ve todo lo que manda la cámara escondido en la señal: si está grabando, el nombre del clip, el EI… Hace falta una cámara que entre por una toma SDI.", kGris, 13);
+    else {
+        Camara& c = m.Cam(datosDe);
+        AncReader* a = c.vivo.cap ? c.vivo.cap->Anc() : nullptr;
+        const bool guarda = m.registra != 0;
+        ImGui::BeginDisabled(guarda);
+        const int r = Desplegable("cual", n[act], n, 260);
+        if (r >= 0) datosDe = ids[r];
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        {
+            const SignalData& s = c.dato;
+            const float an = ImGui::GetContentRegionAvail().x;
+            TxtCorto(!a ? "Sin señal" : !s.hanc && !s.vanc ? "No llega ningún dato" : (s.brand.empty() ? "Marca sin identificar" : s.brand) + (s.rec < 0 ? " · no dice si graba" : s.rec ? " · en REC" : " · en espera") + (s.clip.empty() ? "" : " · " + s.clip) + (s.hanc ? "" : " · solo VANC: esta tarjeta no entrega el HANC"), an, s.rec == 1 ? 0xff6b5c : kTexto, 13, false, 30);
+        }
+        // ---- guardar
+        Bot b;
+        b.w = 190;
+        if (!guarda) {
+            b.fondo = kAzul;
+            b.texto = 0xffffff;
+            b.tip = "Escribe en un archivo de texto cada dato que cambie, con su momento. Sirve para descubrir lo que mandan las cámaras sin documentar";
+            ImGui::BeginDisabled(!a);
+            if (Boton("Guardar en un archivo", b)) m.Registra(datosDe, notaDatos);
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            Texto("nota", notaDatos, 300, 30, "Cámara y firmware");
+            Tip("Modelo de la cámara y versión de firmware. Se escribe al principio del archivo");
+            ImGui::SameLine();
+            b = Bot();
+            if (Boton("Abrir la carpeta", b)) { plat::MakeDir(plat::ConfigPath("Datos SDI")); plat::OpenFolder(plat::ConfigPath("Datos SDI")); }
+        } else {
+            b.fondo = 0x3a1f1c;
+            b.borde = 0xc0392b;
+            if (Boton("Dejar de guardar", b)) m.ParaRegistro();
+            else {
+                ImGui::SameLine();
+                b = Bot();
+                b.w = 130;
+                b.tip = "Púlsalo a la vez que el REC de la cámara";
+                AncReader* q = m.Cam(m.registra).vivo.cap ? m.Cam(m.registra).vivo.cap->Anc() : nullptr;
+                if (Boton("REC pulsado", b) && q) q->Marca("REC");
+                ImGui::SameLine();
+                b.tip = "Púlsalo a la vez que paras la cámara";
+                if (Boton("Paro pulsado", b) && q) q->Marca("PARO");
+                ImGui::SameLine();
+                Texto("marca", marcaDatos, 220, 30, "EI 1600");
+                Tip("Lo que acabas de cambiar en la cámara: «EI 1600», «ND 0.6»… Intro para anotarlo");
+                const bool intro = ImGui::IsItemDeactivatedAfterEdit() && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
+                ImGui::SameLine();
+                b.w = 80;
+                b.tip = nullptr;
+                if ((Boton("Anotar", b) || intro) && q && !marcaDatos.empty()) { q->Marca(marcaDatos); marcaDatos.clear(); }
+                ImGui::SameLine();
+                TxtFila(MinSeg(m.Reloj() - m.tRegistro) + " · " + std::to_string((m.bytesRegistro + 1023) / 1024) + " kB", kGris, 12, false, 30);
+            }
+        }
+        if (!m.archivoRegistro.empty()) { TxtCorto((guarda ? "Guardando en " : "Guardado en ") + m.archivoRegistro, ImGui::GetContentRegionAvail().x, kGris2, 11); Hueco(1, 2); }
+        // ---- lo que llega
+        const auto tipos = a ? a->Kinds() : std::vector<AncKind>();
+        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(P(8), P(5)));
+        if (ImGui::BeginTable("anc", 6, ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH, ImGui::GetContentRegionAvail())) {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            const std::pair<const char*, float> col[] = {{"Dato", 190}, {"DID · SDID", 80}, {"Sitio", 100}, {"Llegan", 80}, {"Cambian", 80}, {"Lo último", 0}};
+            for (const auto& x : col) ImGui::TableSetupColumn(x.first, x.second ? ImGuiTableColumnFlags_WidthFixed : ImGuiTableColumnFlags_WidthStretch, P(x.second));
+            ImGui::TableNextRow();
+            for (int i = 0; i < 6; ++i) { ImGui::TableSetColumnIndex(i); Txt(col[i].first, kGris, 11); }
+            for (const auto& k : tipos) {
+                const AncPacket& p = k.last;
+                ImGui::TableNextRow();
+                char t[64];
+                ImGui::TableSetColumnIndex(0); const std::string q = QueEs(p); Txt(q, q == "Sin identificar" ? kAmbar : kTexto, 12);
+                snprintf(t, sizeof(t), "%02X · %02X", p.did, p.sdid);
+                ImGui::TableSetColumnIndex(1); Txt(t, kTexto, 12);
+                snprintf(t, sizeof(t), "%s %s · %u", p.hanc ? "HANC" : "VANC", p.y ? "Y" : "C", p.line);
+                ImGui::TableSetColumnIndex(2); Txt(t, kGris, 12);
+                ImGui::TableSetColumnIndex(3); Txt(std::to_string(k.count), kGris, 12);
+                ImGui::TableSetColumnIndex(4); Txt(std::to_string(k.changes), k.changes ? kTexto : kGris2, 12);
+                ImGui::TableSetColumnIndex(5);
+                std::string h;
+                for (size_t i = 0; i < p.d.size() && i < 64; ++i) { snprintf(t, sizeof(t), "%02X ", p.d[i]); h += t; }
+                TxtCorto(h, ImGui::GetContentRegionAvail().x, kGris, 12);
+            }
+            ImGui::EndTable();
+        }
+        ImGui::PopStyleVar();
+    }
+    ImGui::PopStyleVar();
+    ImGui::EndChild();
+    CierraDialogo();
+}
+
 void Interfaz::DialogoEntrada() {
     Camara* c = m.Busca(entradaDe);
     if (!c || EsRef(entradaDe)) { entradaDe = 0; return; }
@@ -275,6 +395,21 @@ void Interfaz::DialogoEntrada() {
     if (r >= 0) c->ei = eis[r];
     ImGui::EndGroup();
     if (!c->vivo.error.empty()) Aviso(c->vivo.error, kAmbar, 0x33301f);
+    if (c->vivo.sdi) {
+        const SignalData& s = c->dato;
+        std::string t;
+        for (const char* k : {"ei", "wb", "obt", "fps", "nd", "lens"}) {
+            auto i = s.d.find(k);
+            if (i != s.d.end() && !i->second.empty()) t += " · " + std::string(!strcmp(k, "ei") ? "EI " : !strcmp(k, "nd") ? "ND " : "") + i->second + (!strcmp(k, "fps") ? " FPS" : "");
+        }
+        Rotulo("Lo que cuenta la señal", "Son datos que manda la cámara por el SDI. Se guardan con cada clip y mandan sobre lo puesto a mano");
+        const std::string mal = m.NoCuadra(*c);
+        const bool ei = s.d.count("ei") && s.d.at("ei") != c->ei;
+        const float an = ImGui::GetContentRegionAvail().x - (ei ? P(170) : 0);
+        TxtCorto(s.brand.empty() && t.empty() ? "Nada: esta cámara no manda datos, o la tarjeta no los entrega" : (s.brand.empty() ? std::string("Sin marca") : s.brand) + (s.rec < 0 ? "" : s.rec ? " · en REC" : " · en espera") + (s.clip.empty() ? "" : " · " + s.clip) + t, an, mal.empty() ? kTexto : kAmbar, 12, false, 28);
+        if (!t.empty()) Tip(t.substr(4).c_str());
+        if (ei) { ImGui::SameLine(); Derecha(P(160)); Bot b; b.w = 160; if (Boton(("Usar EI " + s.d.at("ei")).c_str(), b)) m.UsaLosDeLaSenal(*c); }
+    }
     if (c->vivo.rep && !c->vivo.rep->IsStill()) {
         const bool on = c->vivo.rep->Playing();
         Bot b;
@@ -1382,6 +1517,8 @@ void Interfaz::BarraMenus(float alto) {
                 if (Item("Más sitio para los layouts")) reparto = .24f;
                 if (Item("Mitad y mitad")) reparto = .44f;
             } else if (i == 3) {
+                if (Item("Datos de la señal SDI…")) { pantalla = Datos; if (!m.Busca(datosDe) || !m.Cam(datosDe).vivo.sdi) for (const auto& c2 : m.cams) if (c2.vivo.sdi) { datosDe = c2.id; break; } }
+                ImGui::Separator();
                 Item("LUT boxes…", false, "Aún no");
                 Item("Stream Deck…", false, "Aún no");
                 Item("Tangent…", false, "Aún no");
@@ -1432,16 +1569,22 @@ void Interfaz::BarraMenus(float alto) {
         b.r = 6;
         b.w = ImGui::CalcTextSize("Trigger desarmado").x / S + 38;  // siempre igual de ancho
         b.fondo = kCaja;
-        b.borde = m.armado ? 0x7a3a37 : 0x3a3e42;
-        b.texto = m.armado ? kTexto : kGris;
+        std::string tip = m.armado ? "Armado: cuando una cámara graba, se graba su clip. Clic para desarmarlo." : "Desarmado: aunque la cámara grabe, no se crea ningún clip. Clic para armarlo.";
+        bool llega = false;
+        for (const auto& c : m.cams) if (c.vivo.sdi) {
+            llega = llega || c.dato.rec >= 0;
+            tip += "\nCámara " + std::string(1, c.id) + ": " + (c.dato.rec < 0 ? "no llega el REC" : c.dato.brand + (c.dato.rec ? ", grabando" : ", en espera"));
+        }
+        if (!llega) tip += "\nPara que llegue, la cámara tiene que mandarlo y la tarjeta dejar leerlo: las AJA y las DeckLink 8K Pro. En las RED vale con cualquiera";
+        b.borde = m.armado ? (llega ? 0x7a3a37 : 0x7a6a37) : 0x3a3e42;
+        b.texto = m.armado ? (llega ? kTexto : kAmbar) : kGris;
         b.izquierda = true;
         b.margen = 28;
-        b.tip = m.armado ? "Armado: se graba cuando graba la cámara, si ella manda el REC por SDI y la tarjeta lo deja leer. Clic para desarmarlo. Aún no: el programa todavía no lo lee"
-                         : "Desarmado: aunque la cámara grabe, no se crea ningún clip. Clic para armarlo";
+        b.tip = tip.c_str();
         ImGui::SetCursorScreenPos(ImVec2(x - P(b.w + 8), o.y + P(7)));
         if (Boton((std::string(t) + "##trig").c_str(), b)) m.armado = !m.armado;
         const ImVec2 q = ImGui::GetItemRectMin() + ImVec2(P(16), P(14));
-        if (m.armado) d->AddCircleFilled(q, P(4.5f), C(0xe0564f), 16);
+        if (m.armado) d->AddCircleFilled(q, P(4.5f), C(llega ? 0xe0564f : kAmbar), 16);
         else d->AddCircle(q, P(4.f), C(0x7d848a), 16, P(1.5f));
         x = ImGui::GetItemRectMin().x;
     }

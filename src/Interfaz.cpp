@@ -45,6 +45,7 @@ void Interfaz::Dibuja() {
     PantallaPrincipal();
     if (pantalla == Proyectos) VentanaProyectos();
     if (pantalla == Ajustes) VentanaAjustes();
+    if (pantalla == Datos) VentanaDatos();
     if (exportando) DialogoExportar();
     if (editaGrupo) DialogoGrupo();
     if (entradaDe) DialogoEntrada();
@@ -1539,26 +1540,6 @@ void Interfaz::Suelta(const std::vector<std::string>& a, float, float) {
 }
 
 namespace {
-bool Cabecera(const char* titulo, const std::string& sub, const char* boton, bool azul) {
-    const ImVec2 o = ImGui::GetCursorScreenPos(), z(ImGui::GetWindowWidth(), P(52));
-    ImGui::GetWindowDrawList()->AddRectFilled(o + ImVec2(1, 1), o + z - ImVec2(1, 0), C(kBarra), P(9), ImDrawFlags_RoundCornersTop);
-    ImGui::GetWindowDrawList()->AddLine(o + ImVec2(0, z.y), o + z, C(kLinea));
-    ImGui::SetCursorScreenPos(o + ImVec2(P(16), P(17)));
-    Txt(titulo, kTexto, 15, true);
-    ImGui::SameLine(0, P(12));
-    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, o.y + P(18)));
-    Txt(sub, kGris);
-    Bot b;
-    b.h = 34;
-    b.r = 6;
-    b.fondo = azul ? kAzul : kCampo;
-    b.texto = azul ? 0xffffff : kTexto;
-    b.margen = 16;
-    ImGui::SetCursorScreenPos(ImVec2(o.x + z.x - P(48) - ImGui::CalcTextSize(boton).x, o.y + P(9)));
-    const bool r = Boton(boton, b) || (!ImGui::GetIO().WantTextInput && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape));
-    ImGui::SetCursorScreenPos(o + ImVec2(0, P(53)));
-    return r;
-}
 }  // namespace
 
 // ------------------------------------------------------------------ proyectos y ajustes

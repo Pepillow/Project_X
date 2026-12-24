@@ -8,14 +8,6 @@
 
 using namespace ui;
 
-namespace {
-std::string MinSeg(double s) {
-    char b[24];
-    snprintf(b, sizeof(b), "%02d:%02d", (int)s / 60, (int)s % 60);
-    return b;
-}
-}  // namespace
-
 // La que se maneja: la referencia elegida o, si no, el playback
 char Interfaz::Linea() { return EsRef(cam) && m.Tr(cam) ? cam : 0; }
 float Interfaz::AltoLinea() { return m.grabando || m.Tr(Linea()) ? P(84) : 0; }

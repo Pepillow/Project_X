@@ -36,6 +36,7 @@ std::string Uuid() {
              (unsigned long long)(b & 0xFFFFFFFFFFFFULL));
     return s;
 }
+std::string Rollo(const Clip& c) { std::string r; int n; return ParteClip(c.id, r, n) ? r : c.id.substr(0, 4); }
 std::string Limpia(const std::string& v, const std::string& sep) {
     std::string r;
     for (size_t i = 0; i < v.size(); ++i) {
@@ -226,7 +227,7 @@ std::vector<Archivo> PreparaExportar(const Proyecto& p, const std::vector<const 
     if (!todos.empty()) pon(base, ".ccc", TextoCdl(todos, 2));
     if (o.edl) {
         std::map<std::string, std::vector<const Clip*>> g;
-        for (const Clip* c : v) g[o.edlTipo ? base : c->D("reel").empty() ? c->id.substr(0, 4) : c->D("reel")].push_back(c);
+        for (const Clip* c : v) g[o.edlTipo ? base : c->D("reel").empty() ? Rollo(*c) : c->D("reel")].push_back(c);
         for (auto& x : g) {
             std::stable_sort(x.second.begin(), x.second.end(), [](const Clip* a, const Clip* b) { return a->D("tc") < b->D("tc"); });
             pon(x.first, ".edl", TextoEdl(x.first, x.second));

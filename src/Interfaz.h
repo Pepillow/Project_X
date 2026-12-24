@@ -19,7 +19,8 @@ public:
     void LeeSesion(const std::vector<Fila>& f);
     plat::Sitio sitio;               // de la ventana principal
 
-    enum Pantalla { Principal, Proyectos, Ajustes } pantalla = Principal;
+    enum Pantalla { Principal, Proyectos, Ajustes, Datos } pantalla = Principal;
+    char datosDe = 0;                // la cámara de la ventana de datos SDI
     // Estado, público para la autoprueba
     int izq = 0;
     char cam = 'A';
@@ -109,6 +110,8 @@ private:
     void VentanaProyectos();
     void Ficha();
     void VentanaAjustes();
+    void VentanaDatos();             // los datos auxiliares de la señal SDI, y guardarlos en un archivo
+    std::string notaDatos, marcaDatos;
     void EligeArchivo(Camara& c);
     void Imagen(void* t, int w, int h, ImVec2 a, ImVec2 b, float radio = 0);
     std::vector<std::string> ALos(const std::string& clip) const;

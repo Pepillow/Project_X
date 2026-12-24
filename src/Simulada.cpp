@@ -14,13 +14,55 @@ namespace {
 std::atomic<bool> hayCable{true};
 std::mutex mUlt;
 std::map<std::string, SalidaSimulada> ult;
+std::map<std::string, CamaraSimulada> camaras;
+
+// Un paquete como lo entrega el extractor de AJA
+void Gump(std::vector<uint8_t>& s, bool hanc, bool y, int linea, uint8_t did, uint8_t sdid, const std::vector<uint8_t>& d) {
+    s.push_back(0xFF);
+    s.push_back((uint8_t)(0x80 | (y ? 0x20 : 0) | (hanc ? 0x10 : 0) | (linea >> 7 & 15)));
+    s.push_back((uint8_t)(0x80 | (linea & 0x7F)));
+    unsigned suma = did + sdid + (unsigned)d.size();
+    s.push_back(did); s.push_back(sdid); s.push_back((uint8_t)d.size());
+    for (uint8_t x : d) { s.push_back(x); suma += x; }
+    s.push_back((uint8_t)suma);
+}
+void Datos(const CamaraSimulada& c, uint64_t n, std::vector<uint8_t>& s) {
+    const int ff = (int)(n % 25), ss = (int)(n / 25 % 60);
+    uint8_t g[8] = {}, t[16];
+    if (c.marca == 2) {  // letra, rollo, día y mes en un bloque; el clip y el comodín en el otro
+        const int mi = (int)(n & 1), rollo = atoi(c.clip.c_str() + 1), clip = atoi(c.clip.c_str() + 6), num = mi ? clip : rollo, w = 'Z' - 'A' + 10;
+        g[0] = c.rec ? 8 : 0;
+        g[1] = num % 10; g[2] = num / 10 % 10; g[3] = num / 100 % 10;
+        g[4] = (uint8_t)mi;
+        if (mi) { g[5] = (uint8_t)((10 >> 4) << 2 | w >> 4); g[7] = 10; g[6] = w & 15; } else { g[5] = 12; g[6] = 24 & 15; g[4] |= 4; g[7] = (uint8_t)(c.clip[0] - 'A'); }
+    }
+    const uint8_t dig[8] = {(uint8_t)(ff % 10), (uint8_t)(ff / 10), (uint8_t)(ss % 10), (uint8_t)(ss / 10), 0, 0, 1, 1};
+    for (int i = 0; i < 8; ++i) { t[i * 2] = (uint8_t)(dig[i] << 4); t[i * 2 + 1] = (uint8_t)(g[i] << 4); }
+    Gump(s, true, false, 10, 0x60, 0x60, std::vector<uint8_t>(t, t + 16));
+    if (c.marca != 1) return;
+    std::vector<uint8_t> r(11, 0);
+    if (c.rec) r[10] = 2;
+    Gump(s, true, true, 9, 0x52, 0x4D, r);
+    std::vector<uint8_t> b = {0x06, 0x0E, 0x2B, 0x34, 0x02, 0x05, 0x01, 0x0D, 0x0E, 0x17, 0, 0, 0, 0x11, 0x01, 0x01, 0x83, 0x00, 0x10, 0x00};
+    b.resize(20 + 4096 + 24);
+    auto u = [&](size_t o, uint32_t v) { for (int i = 0; i < 4; ++i) b[20 + o + i] = (uint8_t)(v >> (8 * i)); };
+    auto tx = [&](size_t o, const std::string& v) { for (size_t i = 0; i < v.size(); ++i) b[20 + o + i] = (uint8_t)v[i]; };
+    u(0x14, 1920); u(0x5C, 5600); u(0x60, 0); u(0x74, (uint32_t)c.ei); u(0xC4, 0x3F800000); u(0x170, 10001); u(0x190, 1728); u(0x1A0, 24000); u(0x1A4, 2);
+    u(0x374, 1); u(0x378, 2350); u(0x37C, 32000); u(0x384, 4000); b[20 + 0x388] = 2; b[20 + 0x38A] = 600 & 255; b[20 + 0x38B] = 600 >> 8;
+    tx(0xCC, "Default.ALF4"); tx(0x178, c.clip.substr(0, 1)); tx(0x2E0, "1.3.0"); tx(0x2F8, "Alexa 35"); tx(0x398, "Signature Prime 32"); tx(0x6B0, c.clip.substr(0, 6)); tx(0x6BB, c.clip);
+    for (int k = 0; k < 18; ++k) {
+        std::vector<uint8_t> q = {1, 0, (uint8_t)(k + 1)};
+        q.insert(q.end(), b.begin() + k * 230, b.begin() + (k + 1) * 230);
+        Gump(s, false, true, 9 + k / 7, 0x44, 0x04, q);
+    }
+}
 
 struct Modo { int w, h; double fps; };
 Modo DeClave(const std::string& k) { return {k.compare(0, 4, "2160") == 0 ? 3840 : 1920, k.compare(0, 4, "2160") == 0 ? 2160 : 1080, std::max(1.0, atof(k.c_str() + 5))}; }
 
 class Entrada final : public ICapture {
 public:
-    Entrada() {
+    explicit Entrada(std::string id) : id_(std::move(id)) {
         std::vector<uint16_t> y(1920), c(960, 512);
         img_.resize((size_t)5120 * 1080);
         for (int x = 0; x < 1920; ++x) y[x] = (uint16_t)(64 + x * 876 / 1919);
@@ -36,6 +78,20 @@ public:
         s.timecode = "10:00:00:00";
         s.callbacks = N();
         s.frames = s.callbacks;
+        CamaraSimulada c;
+        { std::lock_guard<std::mutex> l(mUlt); auto i = camaras.find(id_); if (i != camaras.end()) c = i->second; }
+        if (!hayCable) { anc_.Reset(); datos_ = s.frames; }
+        if (c.marca) {
+            for (datos_ = std::max(datos_, s.frames > 30 ? s.frames - 30 : 0); datos_ < s.frames; ++datos_) {  // los cuadros que hayan llegado desde la última vez
+                std::vector<uint8_t> b(3, 0);  // con algo de relleno delante
+                Datos(c, datos_, b);
+                b.resize(8192);
+                std::vector<AncPacket> v;
+                AncFromGump(b.data(), b.size(), v);
+                anc_.Frame(v, 25);
+            }
+            if (!anc_.Data().timecode.empty()) s.timecode = anc_.Data().timecode;
+        }
         return s;
     }
     uint64_t WithLatestFrame(uint64_t visto, const FrameFn& f) override {
@@ -45,10 +101,14 @@ public:
         return n;
     }
     bool TenBit() const override { return true; }
+    AncReader* Anc() override { return &anc_; }
     void Retain() override { ++r_; }
     void Drop() override { if (--r_ == 0) delete this; }
 
 private:
+    std::string id_;
+    AncReader anc_;
+    uint64_t datos_ = 0;
     uint64_t N() const { return 1 + (uint64_t)(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0_).count() * 25); }
     std::atomic<int> r_{1};
     std::vector<uint8_t> img_;
@@ -107,7 +167,7 @@ public:
         d.duplex = "half duplex";
         return d;
     }
-    ICapture* CreateCapture(int, const std::string&, bool) override { return new Entrada(); }
+    ICapture* CreateCapture(int, const std::string&, bool) override { return new Entrada(id_); }
     IPlayout* CreatePlayout() override { return new Sale(id_); }
     bool OutputMode(const std::string& k, VideoMode& m) override {
         const Modo x = DeClave(k);
@@ -123,4 +183,5 @@ private:
 
 std::unique_ptr<IConnector> TomaSimulada(const std::string& id, const std::string& n) { return std::make_unique<Toma>(id, n); }
 void SenalSimulada(bool hay) { hayCable = hay; }
+void SimulaCamara(const std::string& id, const CamaraSimulada& c) { std::lock_guard<std::mutex> l(mUlt); camaras[id] = c; }
 SalidaSimulada UltimoCuadro(const std::string& id) { std::lock_guard<std::mutex> l(mUlt); return ult[id]; }
