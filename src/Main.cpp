@@ -554,7 +554,8 @@ struct Escena {
     double segundos = 0;                                // lo que tiene que pasar, además de unos cuadros
     std::function<void(Interfaz&, Motor&)> mira;        // al acabar
     bool aguanta = false;                               // no suelta el botón: lo hace la siguiente
-    std::function<bool(Interfaz&, Motor&)> listo = {};  // si aún no, espera hasta 15 s más: en un ordenador lento, lo que va por cuadros tarda
+    std::function<bool(Interfaz&, Motor&)> listo = {};  // si aún no, espera un poco más: en un ordenador lento, lo que va por cuadros tarda
+    double espera = 15;                                 // como mucho, esto
 };
 int erroresUi = 0;
 void Pulsa(ImGuiKey k, ImGuiKey con = ImGuiKey_None) {  // como si se pulsara
@@ -767,7 +768,15 @@ int ProjectXMain(int argc, char** argv) {
              int w, h;
              pr.Di(!m.TamanoEntrada(2, w, h), "y la cámara sale sin señal");
          }},
-        {"16_entrada", [](V& v, M&) { SenalSimulada(true); v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, 1},
+        {"16_entrada", [](V& v, M&) { SenalSimulada(true); v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             const double min = m.MinutosDisco(), libre = m.libreDisco;
+             pr.Di(libre > 0 && min > 0, "se sabe lo que queda en el disco para las tomas SDI: " + std::to_string((int)min) + " min");
+             m.cadaDisco = 1e9;
+             m.libreDisco = libre / 2;
+             pr.Di(std::fabs(m.MinutosDisco() - min / 2) < 1 + min * .01, "con la mitad de sitio, la mitad");
+             m.libreDisco = 122e6 / 8 * 60 * 12;  // unos doce minutos de ProRes 422 en HD: sale el aviso arriba
+         }},
+        {"disco", [](V& v, M&) { v.entradaDe = 0; }, -1, -1, -1, -1, -1, .3, [&](V&, M& m) { m.cadaDisco = 5; m.libreDisco = -1; }},
         {"17_montaje_guardado", [](V& v, M& m) { v.entradaDe = 0; }, -1, -1, -1, -1, -1, 0, [&](V&, M& m) {
              m.mesas.bolas = 1.5; m.mesas.sop = true; m.mesas.a = "privado"; m.mesas.brillo = 40;
              m.mesas.paginas = PaginasDeFabrica();
@@ -1224,7 +1233,7 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(m.Exporta(v.expClips, v.op), "empieza a exportar en segundo plano");
              v.exportando = false;
          }},
-        {"exportado", [](V&, M&) {}, -1, -1, -1, -1, -1, 20, [&](V&, M& m) {
+        {"exportado", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
              const std::string d = prueba + "/exportado", oc = plat::ConfigPath("tarjetas") + "/01_OCF/A012R1AB/";
              std::map<std::string, int> n;
              std::string lista;
@@ -1257,7 +1266,7 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(LeeColor(oc + "A_0012C006_260101_101010_a1CNY.amf", v, e) && v.size() == 1 && v[0].Nombre() == "A_0012C006_260101_101010_a1CNY" && v[0].clf.size() == 1 && carpeta::Existe(oc + "A012C007.amf"), "los AMF quedan junto a sus originales, con su nombre dentro");
              m.QuitaAmf({"A012C006"});
              pr.Di(!carpeta::Existe(oc + "A_0012C006_260101_101010_a1CNY.amf") && !carpeta::Existe(oc + "A_0012C006_260101_101010_a1CNY.clf") && carpeta::Existe(oc + "A_0012C006_260101_101010_a1CNY.mxf") && carpeta::Existe(oc + "A012C007.amf"), "y se quitan sin tocar nada más");
-         }, false, [](V&, M& m) { return !m.Exportando(); }},
+         }, false, [](V&, M& m) { return !m.Exportando(); }, 240},
         {"61_ajustes_davinci", [](V& v, M& m) { v.pantalla = V::Ajustes; v.ajuste = "davinci"; m.BuscaOriginales(); }, -1, -1, -1, -1, -1, .5},
         // Stream Deck y Tangent Hub de mentira
         {"62_deck", [&](V& v, M& m) { v.pantalla = V::Principal; v.cam = 'A'; v.nodo = -1; m.VuelveADirecto(); v.pagina = 0; EnchufaDeck(0x0080); v.deck = std::make_unique<StreamDeck>(plat::BundledPath("Inter-SemiBold.ttf"), DeckSimulado()); }, -1, -1, -1, -1, -1, 2, [&](V& v, M&) {
@@ -1389,7 +1398,7 @@ int ProjectXMain(int argc, char** argv) {
                 if (cuadro == 7 && es.boton >= 0 && !es.aguanta) io.AddMouseButtonEvent(es.boton, false);
                 if (es.boton < 0) std::this_thread::sleep_for(std::chrono::milliseconds(80));
             }
-            if (++cuadro >= 14 && std::chrono::duration<double>(std::chrono::steady_clock::now() - tEsc).count() >= es.segundos + (es.listo && !es.listo(ventana, motor) ? 15 : 0)) { foto = prueba + "/" + es.nombre + ".ppm"; cuadro = 0; }
+            if (++cuadro >= 14 && std::chrono::duration<double>(std::chrono::steady_clock::now() - tEsc).count() >= es.segundos + (es.listo && !es.listo(ventana, motor) ? es.espera : 0)) { foto = prueba + "/" + es.nombre + ".ppm"; cuadro = 0; }
         }
         if (!cierre.empty()) {
             Trajina(motor, (int)++cuadros);

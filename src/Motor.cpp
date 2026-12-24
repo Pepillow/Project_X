@@ -507,6 +507,21 @@ double Motor::MbS(int codec, double fps) {  // los que da Apple para 1920 × 108
     static const double mb[] = {0, 38, 85, 122, 184};
     return mb[std::clamp(codec, 0, 4)] / 8 * fps / 25;
 }
+double Motor::MinutosDisco() {
+    double mb = 0;
+    for (auto& c : cams) {
+        if (!pr.codec || !c.vivo.sdi || !c.vivo.cap) continue;
+        const double fps = c.vivo.cap->GetStatus().fps;
+        int w = 0, h = 0;
+        if (!TamanoEntrada(c.N(), w, h) || w < 2) { w = 1920; h = 1080; }
+        mb += MbS(pr.codec, fps > 1 ? fps : 25) * w * h / (1920. * 1080);
+    }
+    if (mb <= 0) return -1;
+    if (mideDisco_.valid()) {  // en otro hilo: un disco de red puede tardar
+        if (mideDisco_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) { libreDisco = (double)mideDisco_.get(); tDisco_ = Ahora(); }
+    } else if (Ahora() - tDisco_ > cadaDisco) mideDisco_ = std::async(std::launch::async, [d = CarpetaClips()] { return carpeta::Queda(d); });
+    return libreDisco < 0 ? -1 : libreDisco / 1e6 / mb / 60;
+}
 void Motor::Graba(bool si, char solo, bool trigger) {
     std::vector<Camara*> v;
     for (auto& c : cams) if (c.rec != si && (!solo || c.id == solo)) v.push_back(&c);

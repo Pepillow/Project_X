@@ -191,6 +191,8 @@ public:
     std::string CarpetaDia() const;                  // dentro de ella, la del día
     std::string CarpetaClips() const;                // donde se graba la imagen de las tomas SDI
     static double MbS(int codec, double fps = 25);   // lo que ocupa en HD, en megabytes por segundo
+    double MinutosDisco();                           // para las tomas SDI que hay, todas a la vez; −1 si no se graba su imagen
+    double libreDisco = -1, cadaDisco = 5;           // bytes, y cada cuánto se mira
     bool grabando = false;                           // alguna
     bool armado = false;                             // el trigger: si está armado, la cámara arranca y para la grabación
     std::string NoCuadra(const Camara& c) const;     // lo que dice la señal y no es lo que hay puesto; vacío si todo cuadra
@@ -335,6 +337,8 @@ private:
     struct Encargo;
     std::unique_ptr<Encargo> encargo_;
     std::vector<std::future<void>> capturas_;
+    std::future<unsigned long long> mideDisco_;
+    double tDisco_ = -99;
     std::string ultimaCaptura_;
     void SigueExportando();
     bool Dispon(const std::vector<PasoColor>& ps, std::string& err);

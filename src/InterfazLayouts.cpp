@@ -1605,6 +1605,15 @@ void Interfaz::BarraMenus(float alto) {
         TxtFila(s, 0xff9b90, 12, true, 28);
         Tip(m.errorGuardado.c_str());
     }
+    const double min = m.MinutosDisco();
+    if (min >= 0 && min < 30) {
+        Fuente f(12, true);
+        const std::string s = "Disco: quedan " + std::to_string((int)min) + " min";
+        x -= ImGui::CalcTextSize(s.c_str()).x + P(14);
+        ImGui::SetCursorScreenPos(ImVec2(x, o.y + P(7)));
+        TxtFila(s, min < 5 ? 0xff9b90 : kAmbar, 12, true, 28);
+        Tip("Grabando a la vez todas las tomas SDI. La carpeta y la calidad se cambian en Ajustes › Grabación");
+    }
     if (m.preparando) { Fuente f(12); const char* s = "Preparando el color…"; x -= ImGui::CalcTextSize(s).x; d->AddText(ImVec2(x, o.y + P(13)), C(kAmbar), s); }
     ImGui::SetCursorScreenPos(o + ImVec2(0, alto));
 }

@@ -1639,7 +1639,7 @@ void Interfaz::Ficha() {
     ImGui::SetCursorScreenPos(p);
     if (ImGui::InvisibleButton("logo", z)) { const std::string f = plat::ChooseFile("Elegir el logo", "Imagen", "png;jpg;jpeg;tif;tiff"); if (!f.empty()) m.PonLogo(f); }
     const bool enc = ImGui::IsItemHovered();
-    Tip("Clic para elegirlo, o arrastra aquí una imagen. Los informes aún no salen en esta versión");
+    Tip("Clic para elegirlo, o arrastra aquí una imagen. Sale en la cabecera de los informes");
     ImDrawList* d = ImGui::GetWindowDrawList();
     d->AddRectFilled(p, p + z, C(enc ? 0x30343a : kCaja), P(6));
     int lw, lh;
