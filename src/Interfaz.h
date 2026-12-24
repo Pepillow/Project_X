@@ -52,6 +52,10 @@ private:
     void TipoCapa(LayoutConfig& l, int i, int tipo);
     void NuevaCapa(LayoutConfig& l, int entrada, int tipo, float cx, float cy);
     void MenuCapa(LayoutConfig& l, float x, float y);
+    void MenuClic(LayoutConfig& l);  // el del clic derecho en una capa, en el lienzo o en la lista
+    std::string ClipEncima(bool& suelta, bool dice);  // el clip que se trae arrastrando sobre el último control; dice: el sitio ya lo nombra, no hace falta junto al ratón
+    char RefPara(const LayoutConfig& l, int i, const std::string& clip) const;  // en qué referencia se carga al soltarlo en una capa
+    bool PonClip(LayoutConfig& l, int i, const std::string& clip);  // cambia la entrada de la capa y deja lo demás; sin capa, hace una de imagen
     void PegaCapa(LayoutConfig& l, const std::vector<LayerConfig>& v);
     std::vector<LayerConfig> CapaConHijas(const LayoutConfig& l, int i) const;
     void Divide(LayoutConfig& l, int modo);
@@ -67,6 +71,11 @@ private:
     void Looks();
     void Biblioteca();
     void Tabla(const std::vector<int>& lista);
+    void Recuadro(const std::vector<int>& lista, float y0, float alto);
+    int coge_ = 0;                   // al pulsar en la biblioteca: 1, se lleva el clip; 2, empieza un recuadro; 3, el recuadro
+    float recu_[2] = {0, 0};         // dónde empezó el recuadro, desde la primera fila
+    std::vector<std::string> recuBase_;  // lo que ya estaba elegido, con Ctrl o Mayúsculas
+    std::string reduce_;             // un clic en uno de varios elegidos lo deja solo al soltar, por si se iba a arrastrar
     void Claqueta();
     float AltoLinea();
     void LineaTiempo(float w, float h);

@@ -307,6 +307,7 @@ void Motor::DatosDePrueba() {
     guardaYa = true;
 }
 void Motor::PonSesion(Filas& f) const {
+    f.F({"trigger", armado ? "1" : "0"});
     for (const auto& c : cams) {
         f.F({"cam", std::string(1, c.id), std::to_string(c.vista), c.privado ? "1" : "0", c.unida ? "1" : "0"});
         f.F({"directo"}); ::PonLook(f, c.look);
@@ -327,7 +328,8 @@ std::string Motor::LeeSesion(const std::vector<Fila>& f) {
     std::vector<Clip> nuevos;
     for (size_t i = 1; i < f.size(); ++i) {
         const Fila& q = f[i];
-        if (q[0] == "cam") {
+        if (q[0] == "trigger") armado = ATexto(q, 1) == "1";
+        else if (q[0] == "cam") {
             c = q.size() > 3 && q[1].size() == 1 ? Busca(q[1][0]) : nullptr;
             if (c) { c->vista = std::clamp((int)ANum(q, 2), 0, 2); c->privado = q[3] == "1"; c->unida = ATexto(q, 4) == "1"; }
         } else if (q[0] == "ref" && q.size() > 3 && q[1].size() == 1 && EsRef(q[1][0]) && q[1][0] < '1' + kMaxRefs) {

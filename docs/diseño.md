@@ -101,7 +101,7 @@ Cada cámara que se añada necesita una grabación de su señal con metadatos pa
 Se graba la señal de la cámara sin etalonar, para poder rehacer el CDL después sobre la misma imagen.
 
 - **Formato:** ProRes con su timecode y los metadatos de la toma; la calidad (LT, 422, HQ) se elige en el proyecto. En Mac lo graba el sistema; en Windows, FFmpeg (falta confirmar que su codificador ProRes entra en la licencia de los DLL que ya usa Rotato).
-- **Arranque:** con el trigger de la cámara, o a mano si la cámara no lo envía.
+- **Arranque:** con el trigger de la cámara, si está armado, o a mano con «Grabar». Un clic en «Trigger» lo arma o lo desarma, y al volver a abrir sigue como se dejó.
 - **Reproducción:** el clip entra por la misma cadena de color que la señal en directo, y puede salir por las mismas salidas.
 - **Reetalonado:** el CDL nuevo se guarda con el clip, sin tocar el de la cámara en directo, y queda como versión para comparar.
 - **Disco:** una carpeta por día de rodaje, con aviso de espacio libre.
@@ -143,6 +143,8 @@ Los datos van en dos grupos, y cuantos más haya, mejor:
 
 **Columnas de la biblioteca:** se añaden, se quitan y se ordenan arrastrando, también el thumbnail, y cada combinación se guarda como una vista con nombre. El ancho se cambia arrastrando el borde, y un clic en la cabecera ordena los clips: el primero de mayor a menor y el siguiente al revés. La lista para añadir columnas va por orden alfabético y se acota escribiendo. Los mismos campos sirven para los grupos inteligentes, y son los que ya usan DaVinci y los programas de set. LUT y ODT van separadas; la LUT es la del look o, si no hay, la que lleva la cámara.
 
+**Elegir varios clips:** arrastrando desde el fondo de la biblioteca, o desde el negro de una fila, sale un recuadro que elige los clips que toca. Si se llega al borde, la lista se mueve sola. Con Ctrl o Mayúsculas se suman a los ya elegidos. Una miniatura o un texto se cogen para arrastrar el clip.
+
 **Eliminar clips:** con clic derecho o con la tecla Supr. Antes pregunta si solo de la biblioteca o también del disco. Del disco se borra solo lo que ha grabado el programa, y va a la papelera.
 
 **AMF para DaVinci:** la casilla «AMF · DaVinci workflow» de Exportar copia cada AMF y sus CLF junto a su original de cámara, con el nombre del clip, como hace [AMF\_RESOLVE](https://github.com/Pepillow/AMF_RESOLVE). Dice cuántos originales ha encontrado y cuáles faltan. En DaVinci se enlazan todos de una vez. Cuando ya no hacen falta, un clic derecho en el día o en los clips quita solo los AMF y CLF que copió el programa. En Ajustes se eligen la carpeta de originales, la subcarpeta y si se copia el AMF de SDR o el de HDR.
@@ -163,7 +165,7 @@ Cada salida es un destino con su propia vista (una cámara, el multiview o un cl
 
 **Salidas a los monitores del DIT:** hay una entrada por cámara, pero las salidas van aparte. Pueden ser una o varias, cada una por una toma SDI o en una ventana, con su layout (por defecto, A | B), su formato y su color, SDR o HDR. El hueco de cada cámara enseña su directo, su playback o sus pruebas en privado.
 
-**Layouts y capas:** el motor de Rotato. Cada capa es una imagen o un scope de cualquier cámara, y se mueve, gira, recorta y cambia de tamaño en el lienzo, con False Color, marcadores y cuentagotas. Cada una elige si enseña la imagen con look, sin CDL o limpia.
+**Layouts y capas:** el motor de Rotato. Cada capa es una imagen o un scope de cualquier cámara, y se mueve, gira, recorta y cambia de tamaño en el lienzo, con False Color, marcadores y cuentagotas. Cada una elige si enseña la imagen con look, sin CDL o limpia. Con clic derecho se cambia su entrada, y también soltando encima un clip de la biblioteca: sigue siendo el mismo tipo de capa, con sus ajustes.
 
 **Reescalado:** por capa. En automático no toca nada a 1:1 y añade nitidez según cuánto se amplía o se reduce; también hay presets y ajuste a mano de filtro, nitidez y anti-ringing.
 
@@ -171,7 +173,7 @@ Cada salida es un destino con su propia vista (una cámara, el multiview o un cl
 
 **Línea de tiempo:** sale entre la biblioteca y los layouts durante el playback. Tiene pausa, cuadro a cuadro, in y out y varias marcas, con botones y con el teclado, y un botón grande para volver al directo. El playback empieza siempre en el in. Mientras se graba, «Inicio aquí» pone el in en vivo: en los retakes sin cortar se pulsa en cada «acción» y se queda el último.
 
-**Referencias en los layouts:** clic derecho en un clip lo carga como Ref 1, Ref 2… y se pone en cualquier layout, como una cámara más, para igualar sin salir del directo.
+**Referencias en los layouts:** clic derecho en un clip lo carga como Ref 1, Ref 2…; también se arrastra a Entradas, o encima de una referencia para cambiarla. Se pone en cualquier layout, como una cámara más, para igualar sin salir del directo.
 
 **Monitor siempre en directo:** cada salida puede enseñar lo mismo que ve el DIT o seguir siempre la cámara con el último look enviado. Así el DOP no ve los playbacks ni las pruebas en privado.
 

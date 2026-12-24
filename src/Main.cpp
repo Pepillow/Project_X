@@ -358,6 +358,7 @@ struct Escena {
     float x2 = -1, y2 = -1;                             // si no son -1, arrastra hasta ahí
     double segundos = 0;                                // lo que tiene que pasar, además de unos cuadros
     std::function<void(Interfaz&, Motor&)> mira;        // al acabar
+    bool aguanta = false;                               // no suelta el botón: lo hace la siguiente
 };
 int erroresUi = 0;
 void Tecla(ImGuiKey k, ImGuiKey con = ImGuiKey_None) {  // como si se pulsara
@@ -488,6 +489,8 @@ int ProjectXMain(int argc, char** argv) {
     using V = Interfaz;
     using M = Motor;
     double tInicio = 0, dop = 0, mio = 0;
+    std::vector<std::string> arrastrados;
+    size_t conClips = 0;
     static const std::vector<Escena> esc = {
         {"01_principal", [](V&, M&) {}},
         {"02_ajustes_color", [](V& v, M& m) { Look l = m.cams[0].look; l.nodos[1].g.exp = .6; l.nodos[1].g.con = 1.15; l.nodos[1].g.temp = .3; m.PonLook(m.cams[0], l); v.sel = {"A012C007", "B008C007", "A012C006"}; v.capa = 0; v.escAbierto = true; }},
@@ -735,6 +738,33 @@ int ProjectXMain(int argc, char** argv) {
         {"cancela", [](V&, M&) { Tecla(ImGuiKey_Escape); }, -1, -1, -1, -1, -1, 0, [&](V& v, M& m) { pr.Di(v.borrando.empty() && m.pr.Busca("A012C006"), "y con Esc no se borra nada"); v.sel.clear(); }},
         {"40_estrecha", [](V& v, M& m) { plat::SetWindowSize(1280, 720); m.Reproduce("A012C007"); m.PonMarca(0); }, -1, -1, -1, -1, -1, .5},
         {"41_ancha", [](V& v, M& m) { plat::SetWindowSize(1920, 1080); m.VuelveADirecto(); }},
+        // ---- elegir con un recuadro y arrastrar clips
+        {"42_recuadro", [](V& v, M& m) { m.aviso.clear(); v.foco = "g1\x1f" "3\x1f" "42\x1f" "7"; v.sel.clear(); v.capa = -1; v.cam = 'A'; }, 900, 420, 0, 500, 190, 0, [&](V& v, M& m) {
+             size_t hay = 0;
+             for (const auto& c : m.pr.clips) hay += m.pr.Valor(c, "sc") == "42" && m.pr.Valor(c, "sh") == "7";
+             conClips = v.sel.size();
+             pr.Di(hay > 3 && conClips == hay - 1, "arrastrando desde el fondo hasta la segunda fila se eligen todos menos el primero: " + std::to_string(conClips) + " de " + std::to_string(hay));
+         }, true},
+        {"recuadro_suelta", [](V&, M&) {}, 500, 190, 0, -1, -1, 0, [&](V& v, M&) { pr.Di(v.sel.size() == conClips, "y al soltar siguen elegidos"); }},
+        {"recuadro_negro", [](V&, M&) {}, 570, 133, 0, 700, 217, 0, [&](V& v, M&) { pr.Di(v.sel.size() == 3, "también desde el negro de una fila: " + std::to_string(v.sel.size())); }},
+        {"fondo_clic", [](V&, M&) {}, 900, 420, 0, -1, -1, 0, [&](V& v, M&) { pr.Di(v.sel.empty(), "un clic en el fondo no deja ninguno elegido"); }},
+        {"recuadro_borde", [](V& v, M&) { v.foco = "g3"; }, 570, 133, 0, 800, 520, 2.5, [&](V& v, M& m) { pr.Di(v.sel.size() == m.pr.clips.size(), "al llegar al borde la lista se mueve sola: " + std::to_string(v.sel.size()) + " de " + std::to_string(m.pr.clips.size())); }, true},
+        {"recuadro_fin", [](V&, M&) {}, 800, 520, 0},
+        {"clic_deja_uno", [](V&, M&) {}, 385, 217, 0, -1, -1, 0, [&](V& v, M&) { pr.Di(v.sel.size() == 1, "un clic en uno de los elegidos lo deja solo a él"); }},
+        {"43_arrastra_a_ref", [&](V& v, M& m) { while (!m.refs.empty()) m.QuitaRef(m.refs[0].id); v.foco = "g1\x1f" "3\x1f" "42\x1f" "7"; v.sel.clear(); v.cam = 'A'; arrastrados.clear(); }, 312, 133, 0, 390, 900, .5, [&](V& v, M& m) { pr.Di(ImGui::GetDragDropPayload() && m.refs.empty() && v.sel.size() == 1, "la miniatura se coge y se arrastra"); arrastrados = v.sel; }, true},
+        {"suelta_en_ref", [](V&, M&) {}, 390, 900, 0, -1, -1, 1, [&](V&, M& m) { pr.Di(m.refs.size() == 1 && m.refs[0].play == arrastrados[0], "al soltarlo en Entradas queda de referencia: " + (m.refs.empty() ? std::string("nada") : m.refs[0].play)); }},
+        {"cambia_ref", [](V&, M&) {}, 385, 175, 0, 390, 920, 1, [&](V& v, M& m) { pr.Di(m.refs.size() == 1 && v.sel.size() == 1 && m.refs[0].play == v.sel[0] && v.sel != arrastrados, "soltado encima de una referencia, la cambia: " + m.refs[0].play); }},
+        {"44_arrastra_a_capa", [](V& v, M&) { v.layout = 3; v.capa = -1; v.cam = 'A'; }, 312, 217, 0, 950, 720, .5, [&](V& v, M&) { arrastrados = v.sel; }, true},
+        {"suelta_en_capa", [](V&, M&) {}, 950, 720, 0, -1, -1, 1, [&](V& v, M& m) {
+             const auto& l = m.cfg.layouts[3].layers;
+             const LayerConfig* k = v.capa >= 0 && v.capa < (int)l.size() ? &l[v.capa] : nullptr;
+             pr.Di(k && k->kind == 2 && k->input == NumDe('2') && m.refs.size() == 2 && m.refs[1].play == arrastrados[0], "soltado en un scope, sigue siendo un scope y mide ese clip");
+         }},
+        {"45_menu_capa", [](V&, M&) {}, 950, 640, 1},
+        {"46_menu_entrada", [](V&, M&) {}, 1000, 676, 0},
+        {"menu_entrada_b", [](V&, M&) {}, 1200, 698, 0, -1, -1, 0, [&](V& v, M& m) { const auto& k = m.cfg.layouts[3].layers[std::max(0, v.capa)]; pr.Di(k.kind == 2 && k.input == 1, "en el clic derecho, «Entrada» la cambia a la cámara B y sigue siendo un scope"); }},
+        {"suelta_en_lista", [](V&, M&) {}, 385, 259, 0, 1180, 542, 1, [&](V& v, M& m) { const auto& k = m.cfg.layouts[3].layers[std::max(0, v.capa)]; pr.Di(v.capa >= 0 && k.kind == 0 && EsRef(IdDe(k.input)) && m.Busca(IdDe(k.input))->play == v.sel[0], "en la lista de capas también: la imagen de la cámara A pasa a enseñar el clip"); }},
+        {"arrastra_fin", [](V& v, M& m) { while (!m.refs.empty()) m.QuitaRef(m.refs[0].id); v.sel.clear(); v.capa = -1; v.cam = 'A'; v.foco = "g1\x1f" "3\x1f" "42"; m.cfg.layouts[3] = LayoutsDeFabrica()[3]; }},
         {"18_menu_clip", [](V& v, M&) { v.layout = 0; v.cam = 'A'; v.nodo = -1; }, 640, 200, 1},
         {"19_menu_fuera", [](V&, M&) {}, 1400, 66, 0},
         {"20_ordenar", [](V& v, M&) { v.ordenCol = "clip"; }},
@@ -746,6 +776,19 @@ int ProjectXMain(int argc, char** argv) {
         {"28_ancha", [](V& v, M&) { plat::SetWindowSize(1920, 1080); v.capa = -1; }},
         {"25_menu_archivo", [](V&, M&) {}, 36, 21, 0},
         {"26_menu_archivo_fuera", [](V&, M&) {}, 700, 62, 0},
+        // ---- el trigger y grabar a mano
+        {"trigger_arma", [&](V&, M& m) { conClips = m.pr.clips.size(); }, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) {
+             pr.Di(m.armado && !m.grabando, "un clic en el trigger lo arma, sin grabar");
+             Filas f("sesion");
+             m.PonSesion(f);
+             m.armado = false;
+             m.LeeSesion(LeeFilas(f.Fin()));
+             pr.Di(m.armado, "y se recuerda al volver a abrir");
+         }},
+        {"47_trigger_armado", [](V&, M&) {}, 700, 62},
+        {"trigger_desarma", [](V&, M&) {}, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.armado && !m.grabando && m.pr.clips.size() == conClips, "otro clic lo desarma, y no se ha creado ningún clip"); }},
+        {"48_graba_a_mano", [](V&, M&) {}, 1860, 21, 0, -1, -1, 1, [&](V&, M& m) { pr.Di(m.grabando, "«Grabar» graba a mano"); }},
+        {"para_a_mano", [](V&, M&) {}, 1860, 21, 0, -1, -1, .5, [&](V&, M& m) { pr.Di(!m.grabando && m.pr.clips.size() == conClips + m.cams.size(), "y «Parar» deja un clip por cámara"); }},
     };
     const int nEsc = (int)esc.size();
     int escena = -1, cuadro = 0;
@@ -773,7 +816,7 @@ int ProjectXMain(int argc, char** argv) {
                 if (cuadro == 3 && es.boton >= 0) io.AddMouseButtonEvent(es.boton, true);
                 if (cuadro == 4 && es.x2 >= 0) io.AddMousePosEvent((es.x + es.x2) / 2 * ui::S, (es.y + es.y2) / 2 * ui::S);
                 if (cuadro == 5 && es.x2 >= 0) io.AddMousePosEvent(es.x2 * ui::S, es.y2 * ui::S);
-                if (cuadro == 7 && es.boton >= 0) io.AddMouseButtonEvent(es.boton, false);
+                if (cuadro == 7 && es.boton >= 0 && !es.aguanta) io.AddMouseButtonEvent(es.boton, false);
                 if (es.boton < 0) std::this_thread::sleep_for(std::chrono::milliseconds(80));
             }
             if (++cuadro >= 14 && std::chrono::duration<double>(std::chrono::steady_clock::now() - tEsc).count() >= es.segundos) { foto = prueba + "/" + es.nombre + ".ppm"; cuadro = 0; }
@@ -812,7 +855,7 @@ int ProjectXMain(int argc, char** argv) {
         pr.Di(repetidos.empty(), "no hay dos controles con el mismo identificador" + rep);
         pr.Di(erroresUi == 0, "la interfaz no da errores" + (erroresUi ? ": " + std::to_string(erroresUi) : std::string()));
         pr.Di(motor.hayImagen && motor.error.empty(), "la imagen pasa por la cadena de color" + (motor.error.empty() ? std::string() : ": " + motor.error));
-        pr.Di(motor.pr.clips.size() == 14, "la grabación simulada crea un clip por cámara");
+        pr.Di(motor.pr.clips.size() == 16, "las dos grabaciones, por el programa y a mano, han creado un clip por cámara cada una");
         pr.Di(motor.pr.clips[0].D("dir") == "Nombre Apellido" && motor.pr.clips[1].D("prod") == "Productora de prueba", "los clips nuevos heredan la ficha del rodaje");
         pr.Di(AjaRegistryTest(), "el registro de canales de AJA no toca los de otros programas");
         if (!video.empty()) {

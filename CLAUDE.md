@@ -18,7 +18,7 @@ Programa de etalonaje en directo en set, separado de Rotato. Lo usa un DIT de ci
 Mac Studio, un Mac Intel para pruebas y un PC (Ryzen 9 7950X3D, RTX 3070). AJA KONA 5, DeckLink Duo 2, Tangent Ripple, Stream Deck. Cámara habitual: ARRI Alexa 35 (LogC4, AWG4). LUT boxes solo en préstamo.
 
 ## Fuentes de verdad
-- `docs/diseño.md` es una copia del 23/12/2026. El original vivo: https://claude.ai/artifact/J7SmE7mAYNMEmcJguu1By7
+- `docs/diseño.md` es una copia del 24/12/2026. El original vivo: https://claude.ai/artifact/J7SmE7mAYNMEmcJguu1By7
 - Boceto de pantalla (copia en `diseño/`): https://claude.ai/artifact/UM9W1bQsvsTG1GLJkjbK7d
 
 ## Decisiones tomadas
@@ -40,6 +40,10 @@ Mac Studio, un Mac Intel para pruebas y un PC (Ryzen 9 7950X3D, RTX 3070). AJA K
 - Referencias: clic derecho en un clip, «Cargar en Ref 1, 2…» (hasta seis). Son como cámaras para los layouts, se quedan paradas en su in o en el cuadro que se estaba viendo, y no tocan el directo ni el playback. Se guardan entre sesiones.
 - Cada salida elige: «Enseña lo mismo que yo» o «Siempre en directo». La segunda, para el monitor del DOP: sigue la cámara con el último look enviado y no enseña playbacks, pruebas en privado ni el modo de vista del DIT.
 - Cámaras enlazadas: una cadena en cada botón de cámara de Color. Lo que se mueve en una se mueve lo mismo en las demás que la lleven, y cada una conserva su diferencia y su IDT; restablecer, pegar un look, una curva, un LUT o una ODT, igual en todas. Privado también va a la vez. Solo entre cámaras que estén igual, en directo o en playback.
+- Elegir varios clips con un recuadro (24/12/2026): se arrastra desde el fondo de la biblioteca o desde el negro de una fila; con Ctrl o Mayúsculas se suman. Lo que se coge decide: una miniatura, un texto o un clip ya elegido se arrastran. Debajo del último clip queda siempre algo de fondo.
+- Arrastrar un clip: a la columna de Entradas hace otra referencia (o varias, si hay varios elegidos), y encima de una referencia la cambia. A una capa, en el lienzo o en la lista, le cambia la entrada y deja el tipo, el recorte y lo demás. Si ese clip ya es una referencia, usa esa; si la capa enseña una referencia que nadie más usa, la cambia; si no, hace una nueva. En un lienzo vacío hace una capa de imagen.
+- Clic derecho en una capa, en el lienzo o en la lista: «Entrada», con las cámaras y las referencias.
+- Trigger y «Grabar» son dos botones (24/12/2026). Un clic en «Trigger» solo lo arma o lo desarma; la primera vez sale desarmado y después se queda como se dejó. «Grabar» graba a mano, esté el trigger como esté. **Aún no se lee el REC que llega por SDI**, ni con AJA ni con DeckLink: hay que verlo con cada cámara. Cuando se lea, tiene que mirar `Motor::armado`.
 - Eliminar clips: clic derecho, Supr, o Cmd + Retroceso. Pregunta: «Solo de la biblioteca» o «De la biblioteca y del disco». Del disco solo va a la papelera lo que haya grabado el programa (`Clip::propio`); los vídeos que hacen de cámara no se tocan nunca. Antes se guarda una copia del proyecto.
 - Proyectos y Ajustes se abren en una ventana centrada, encima de la pantalla principal.
 - «Ordenar capas», no «Repartir».
@@ -115,7 +119,7 @@ Son dos programas independientes. Rotato puede acabar simplificado o desaparecie
 - De una toma SDI, el trigger guarda los datos del clip, pero aún no la imagen: al reproducirlo se avisa.
 - Color: OpenColorIO no va dentro del programa. `herramientas/color/hacer.py` saca de él los shaders de cada IDT y ODT, para Direct3D y Metal, y los guarda en `recursos/color.pak` con valores de referencia calculados en la CPU. La autoprueba compara la GPU con esos valores (menos de 1 sobre 1023; parte es el redondeo de la imagen final a 16 bits en coma flotante, que habrá que mirar al sacar la señal por SDI). Al cambiar IDT u ODT, volver a ejecutarlo.
 - LogC3 está solo a EI 800, que es lo que trae OpenColorIO.
-- Señal simulada: un archivo de vídeo o la carta hacen de cámara, y el botón del trigger crea clips con el tramo que dure. Es solo para probar el flujo sin tarjeta ni LUT boxes; se quitará en la versión final.
+- Señal simulada: un archivo de vídeo o la carta hacen de cámara, y «Grabar» crea clips con el tramo que dure. Es solo para probar el flujo sin tarjeta ni LUT boxes; se quitará en la versión final.
 - En la versión final se podrán importar archivos de vídeo como clips y poner los metadatos a mano; el programa solo rellenará el nombre del clip.
 - Todo lo que aún no funciona se dice en pantalla («Aún no»), nunca se deja un botón que no haga nada sin avisar.
 - Compilar: un commit en `main` con `[compilar]` en el mensaje, o a mano desde Actions.

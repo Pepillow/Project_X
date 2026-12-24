@@ -163,6 +163,7 @@ public:
     // en directo, grabando
     void Graba(bool si);
     bool grabando = false;
+    bool armado = false;             // el trigger: si está armado, la cámara arranca y para la grabación. Aún no se lee el REC por SDI
     double Grabado() const;                          // segundos que lleva
     void InicioAqui();                               // el in será el último que se marque; los de antes quedan de marcas
     void MarcaGrabando();

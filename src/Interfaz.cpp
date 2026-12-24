@@ -458,6 +458,44 @@ const Interfaz::Pareja& Interfaz::ParejaDe(const std::string& id) {
     if (t - p.t > .5) { p.t = t; p.con = m.pr.Juntos(id, &p.como); }
     return p;
 }
+void Interfaz::Recuadro(const std::vector<int>& lista, float y0, float alto) {  // y0: dónde está la primera fila, a la vista o no
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    const ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 mo = io.MousePos;
+    const ImRect v(ImVec2(w->InnerClipRect.Min.x, w->Pos.y + P(28)), w->InnerClipRect.Max);  // sin la cabecera
+    const float x0 = w->Pos.x - w->Scroll.x;
+    const int n = (int)lista.size();
+    if (ImGui::IsMouseClicked(0) && ImGui::IsWindowHovered() && v.Contains(mo) && mo.y >= y0 + alto * n) {  // en el fondo, debajo de los clips
+        coge_ = 2;
+        recuBase_ = io.KeyCtrl || io.KeySuper || io.KeyShift ? sel : std::vector<std::string>();
+        sel = recuBase_;
+    }
+    if (coge_ == 2 && ImGui::IsMouseClicked(0)) { recu_[0] = mo.x - x0; recu_[1] = mo.y - y0; }
+    if (coge_ == 2 && ImGui::IsMouseDragging(0)) coge_ = 3;
+    if (coge_ == 3) {
+        const float a = std::min(recu_[1], mo.y - y0), b = std::max(recu_[1], mo.y - y0);
+        sel = recuBase_;
+        const std::set<std::string> ya(sel.begin(), sel.end());
+        for (int f = std::max(0, (int)std::floor(a / alto)); f < n && f * alto <= b; ++f) if (!ya.count(m.pr.clips[lista[f]].id)) sel.push_back(m.pr.clips[lista[f]].id);
+        const int q = (int)std::floor(recu_[1] / alto);
+        if (q >= 0 && q < n) ancla = m.pr.clips[lista[q]].id;
+        // cerca del borde, la lista se mueve; más deprisa cuanto más fuera
+        const float fuera = mo.y > v.Max.y - P(14) ? mo.y - v.Max.y + P(14) : mo.y < v.Min.y + P(14) ? mo.y - v.Min.y - P(14) : 0;
+        if (fuera != 0) ImGui::SetScrollY(std::clamp(w->Scroll.y + std::clamp(fuera / P(14), -4.f, 4.f) * P(260) * std::min(io.DeltaTime, .1f), 0.f, w->ScrollMax.y));
+        const ImVec2 p(x0 + recu_[0], y0 + recu_[1]);
+        ImDrawList* d = ImGui::GetForegroundDrawList(w->Viewport);
+        d->PushClipRect(v.Min, v.Max);
+        const ImVec2 r1(std::min(p.x, mo.x), std::min(p.y, mo.y)), r2(std::max(p.x, mo.x), std::max(p.y, mo.y));
+        d->AddRectFilled(r1, r2, C(kAcento, .14f));
+        d->AddRect(r1, r2, C(kAcento, .9f));
+        d->PopClipRect();
+    }
+    if (!ImGui::IsMouseDown(0)) {
+        if (!reduce_.empty() && ImGui::IsMouseReleased(0)) { sel = {reduce_}; ancla = reduce_; }
+        reduce_.clear();
+        coge_ = 0;
+    }
+}
 void Interfaz::Tabla(const std::vector<int>& lista) {
     const auto cols = Columnas();
     if (cols.empty()) return;
@@ -519,6 +557,10 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
             Tip("Clic: ordenar; otro clic, al revés. Arrastra para moverla, o su borde para el ancho. Doble clic en el borde: ancho justo");
             ImGui::PopID();
         }
+        const ImGuiIO& io = ImGui::GetIO();
+        const ImVec2 mo = io.MousePos;
+        int f1 = -1, f2 = -1;  // la primera y la última fila dibujadas, y su altura en la pantalla
+        float y1 = 0, y2 = 0;
         ImGuiListClipper cl;  // solo las filas a la vista: con miles de clips, si no, se nota
         cl.Begin((int)lista.size());
         while (cl.Step()) for (int fila = cl.DisplayStart; fila < cl.DisplayEnd; ++fila) {
@@ -527,34 +569,33 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
             ImGui::TableNextRow(0, P(42));
             const bool jug = std::any_of(m.cams.begin(), m.cams.end(), [&](const Camara& q) { return q.play == c.id; }), s = std::find(sel.begin(), sel.end(), c.id) != sel.end();
             if (jug || s) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, C(jug ? kSel : 0x33404d));
+            bool encima = false, texto = false, propio = false;  // el ratón: en la fila, en algo escrito o dibujado, en un control que hace otra cosa
+            auto lleva = [&] {  // justo después de cada control que cubre la fila
+                if (coge_ != 1 || !ImGui::BeginDragDropSource()) return;
+                reduce_.clear();
+                ImGui::SetDragDropPayload("clip", c.id.c_str(), c.id.size() + 1);
+                const ImVec2 q = ImGui::GetCursorScreenPos(), z(P(96), P(54));
+                ImGui::GetWindowDrawList()->AddRectFilled(q, q + z, C(0x101112), P(4));
+                Imagen(m.Miniatura(c), c.miniW, 90, q, q + z, P(3));
+                ImGui::Dummy(z);
+                Txt(c.id, kTexto, 12);
+                if (c.sinVideo) Txt("Sin imagen: solo están sus datos", kAmbar, 11);
+                else if (!ImGui::GetCurrentContext()->DragDropAcceptIdPrev) Txt("Suéltalo en una referencia o en una capa", kGris, 11);
+                ImGui::EndDragDropSource();
+            };
             for (int i = 0; i < (int)cols.size(); ++i) {
                 const std::string& k = cols[i];
                 const Campo* campo = BuscaCampo(k);
                 ImGui::TableSetColumnIndex(i);
                 const ImVec2 p = ImGui::GetCursorScreenPos();
+                auto en = [&](float ancho) { if (encima && mo.x >= p.x && mo.x < p.x + ancho) texto = true; };  // hasta dónde llega lo que hay en la celda
                 if (i == 0) {
+                    f2 = fila;
+                    y2 = ImGui::GetCurrentTable()->RowPosY1;
+                    if (f1 < 0) { f1 = f2; y1 = y2; }
                     ImGui::Selectable("##fila", false, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick, ImVec2(0, P(34)));
-                    if (ImGui::IsItemHovered()) {
-                        if (ImGui::IsMouseClicked(0)) {
-                            const ImGuiIO& io = ImGui::GetIO();
-                            auto pos = [&](const std::string& id) { for (int q = 0; q < (int)lista.size(); ++q) if (m.pr.clips[lista[q]].id == id) return q; return -1; };
-                            const int a = pos(ancla), z = pos(c.id);
-                            if (io.KeyShift && a >= 0) {
-                                sel.clear();
-                                for (int q = std::min(a, z); q <= std::max(a, z); ++q) sel.push_back(m.pr.clips[lista[q]].id);
-                            } else if (io.KeyCtrl || io.KeySuper) {
-                                auto it = std::find(sel.begin(), sel.end(), c.id);
-                                if (it != sel.end()) sel.erase(it); else sel.push_back(c.id);
-                                ancla = c.id;
-                            } else { sel = {c.id}; ancla = c.id; }
-                        }
-                        if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-                            if (!s) { sel = {c.id}; ancla = c.id; }
-                            menu = "clip";
-                            menuId = c.id;
-                            abreMenu = true;
-                        }
-                    }
+                    encima = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem);
+                    lleva();
                     ImGui::SetCursorScreenPos(p);
                 }
                 ImGui::PushID(i);
@@ -565,12 +606,15 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
                     Txt(t, col, 12);
                     if (!sub.empty()) { ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + P(18))); Txt(sub, kGris, 11); }
                     ImGui::PopStyleVar();
+                    if (encima) en(std::max(ImGui::CalcTextSize(t.c_str()).x, ImGui::CalcTextSize(sub.c_str()).x));
                 };
                 const std::string v = m.pr.Valor(c, k), clave = c.id + k;
                 if (k == "th") {
                     ImGui::SetNextItemAllowOverlap();
                     const ImVec2 z(P(60), P(34));
                     ImGui::InvisibleButton("th", z);
+                    en(z.x);
+                    lleva();
                     ImDrawList* d = ImGui::GetWindowDrawList();
                     d->AddRectFilled(p, p + z, C(0x101112), P(4));
                     Imagen(m.Miniatura(c), c.miniW, 90, p, p + z, P(3));
@@ -601,12 +645,14 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
                         const int q = std::clamp((int)((ImGui::GetIO().MousePos.x - p.x) / P(15)) + 1, 1, 5);
                         for (const auto& x : ALos(c.id)) m.pr.Busca(x)->d["val"] = q == n ? "" : std::to_string(q);
                     }
+                    propio = propio || ImGui::IsItemHovered();
                     if (ImGui::IsItemHovered()) sobre = std::clamp((int)((ImGui::GetIO().MousePos.x - p.x) / P(15)) + 1, 1, 5);
                     for (int q = 0; q < 5; ++q) Estrella(p + ImVec2(P(8 + q * 15.f), P(17)), P(6), C(q < n ? 0xf0c04a : q < sobre ? 0x8a7a48 : 0x43494f));
                     Tip("De 1 a 5 estrellas. Clic en la misma para quitarlas. Con varios clips elegidos, se aplica a todos");
                 } else if (k == "ban") {
                     ImGui::SetNextItemAllowOverlap();
                     if (ImGui::InvisibleButton("b", ImVec2(P(24), P(34)))) { const bool on = !c.bandera; for (const auto& x : ALos(c.id)) m.pr.Busca(x)->bandera = on; }
+                    propio = propio || ImGui::IsItemHovered();
                     Banderita(p + ImVec2(P(6), P(10)), C(c.bandera ? kTexto : 0x4a5056));
                     Tip("Clic para poner o quitar la bandera");
                 } else if (k == "et") {
@@ -619,6 +665,7 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
                         menuId = c.id;
                         abreMenu = true;
                     }
+                    propio = propio || ImGui::IsItemHovered();
                     Tip("Clic para elegir la etiqueta. Los nombres se cambian en Ajustes › Etiquetas");
                     if (hay) ImGui::GetWindowDrawList()->AddCircleFilled(p + ImVec2(P(6), P(17)), P(5.5f), C(m.pr.etiquetas[c.etiqueta].color), 20);
                     ImGui::GetWindowDrawList()->AddText(ImVec2(p.x + (hay ? P(17) : 0), medio), C(hay ? kTexto : 0x7d848a), t.c_str());
@@ -629,6 +676,7 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
                     for (const auto& n : c.look.nodos) enLook = enLook || n.t == Nodo::Lut;
                     linea(v, kTexto, v == "—" ? "" : enLook ? "En el look" : "En la cámara");
                 } else if (editando == clave) {
+                    propio = propio || (mo.x >= p.x && mo.x < p.x + P(std::max(60.f, anchos[k] - 4)));
                     ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + P(5)));
                     if (enfocaEd) { ImGui::SetKeyboardFocusHere(); enfocaEd = false; }
                     ImGui::SetNextItemAllowOverlap();
@@ -644,6 +692,7 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
                         ImGui::SetNextItemAllowOverlap();
                         ImGui::InvisibleButton("t", ImVec2(std::max(P(k == "com" ? 90.f : 26.f), ImGui::CalcTextSize(v.c_str()).x), P(34)));
                         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) { editando = clave; textoEd = v == "—" ? "" : v; enfocaEd = true; }
+                        lleva();
                         Tip("Doble clic para cambiarlo. Con varios clips elegidos, se aplica a todos");
                         ImGui::SetCursorScreenPos(p);
                     }
@@ -652,7 +701,36 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
                 ImGui::PopID();
             }
             ImGui::PopID();
+            if (encima && !propio && ImGui::IsMouseClicked(0)) {
+                // lo que se coge decide: una miniatura, un texto o un clip ya elegido se arrastran; desde el negro sale un recuadro
+                const bool mas = io.KeyCtrl || io.KeySuper;
+                auto pos = [&](const std::string& id) { for (int q = 0; q < (int)lista.size(); ++q) if (m.pr.clips[lista[q]].id == id) return q; return -1; };
+                const int a = pos(ancla);
+                coge_ = texto || (s && !mas && !io.KeyShift) ? 1 : 2;
+                recuBase_ = mas || io.KeyShift ? sel : std::vector<std::string>();
+                if (io.KeyShift && a >= 0) {
+                    sel.clear();
+                    for (int q = std::min(a, fila); q <= std::max(a, fila); ++q) sel.push_back(m.pr.clips[lista[q]].id);
+                } else if (mas) {
+                    auto it = std::find(sel.begin(), sel.end(), c.id);
+                    if (it != sel.end()) sel.erase(it); else sel.push_back(c.id);
+                    ancla = c.id;
+                } else if (s && sel.size() > 1) reduce_ = c.id;
+                else { sel = {c.id}; ancla = c.id; }
+            }
+            if (encima && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+                if (!s) { sel = {c.id}; ancla = c.id; }
+                menu = "clip";
+                menuId = c.id;
+                abreMenu = true;
+            }
         }
+        if (!lista.empty()) {  // siempre queda algo de fondo donde empezar un recuadro
+            ImGui::TableNextRow(0, P(26));
+            ImGui::TableEndRow(ImGui::GetCurrentTable());
+            ImGui::GetCurrentTable()->Flags &= ~ImGuiTableFlags_BordersInnerH;  // sin raya por debajo
+        }
+        Recuadro(lista, f1 < 0 ? ImGui::GetWindowPos().y + P(28) : f2 > f1 ? y1 - f1 * (y2 - y1) / (f2 - f1) : y1 - f1 * P(42), f2 > f1 ? (y2 - y1) / (f2 - f1) : P(42));
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput) {
             if (ImGui::IsKeyChordPressed(ImGuiMod_Shortcut | ImGuiKey_A)) { sel.clear(); for (int i : lista) sel.push_back(m.pr.clips[i].id); }
             if (ImGui::IsKeyPressed(ImGuiKey_Escape)) sel.clear();
