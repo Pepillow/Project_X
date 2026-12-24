@@ -428,6 +428,7 @@ void Motor::Graba(bool si, char solo) {
     }
     std::vector<Clip> nuevos;
     std::vector<std::string> bien, cortos;  // para el aviso
+    const size_t antes = buenos_.size();
     for (Camara* c : v) {
         bool corto;
         nuevos.push_back(HazClip(*c, corto));
@@ -466,7 +467,9 @@ void Motor::Graba(bool si, char solo) {
     // pasar a playback, si está puesto en Ajustes. Un clip corto no, y si mientras grababa se ha abierto otro clip, tampoco se le quita
     if (!pr.alParar || buenos_.empty() || EnPlayback()) return;
     const std::string* k = nullptr;
-    for (const auto& x : buenos_) if (const Clip* q = DeClip(x); q && !q->sinVideo) k = &x;
+    auto vale = [&](const std::string& x) { const Clip* q = DeClip(x); return q && !q->sinVideo; };
+    for (size_t i = antes; i < buenos_.size() && !k; ++i) if (vale(buenos_[i])) k = &buenos_[i];  // manda la primera cámara de las que acaban de parar
+    for (size_t i = antes; i-- > 0 && !k;) if (vale(buenos_[i])) k = &buenos_[i];
     if (k) Reproduce(*k);  // con las demás cámaras que grababan a la vez, desde el in
     else aviso += ". Sigue en directo: de la señal SDI todavía no se guarda la imagen";
 }

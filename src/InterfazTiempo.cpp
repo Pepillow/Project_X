@@ -92,7 +92,7 @@ void Interfaz::LineaTiempo(float w, float h) {
         std::string n, s;
         for (const auto& p : t->p) n += (n.empty() ? "" : "  +  ") + p.clip;
         if (g) { n = NombreDe(g) + " · " + n; s = "Referencia: no toca el directo ni el playback"; }
-        else s = t->como == Proyecto::Trigger ? "Grabados a la vez, con el mismo trigger" : t->como == Proyecto::Timecode ? "A la vez, por timecode" : t->como == Proyecto::AMano ? "Enlazados a mano: empiezan juntos en su in"
+        else s = t->como == Proyecto::Trigger ? "Grabados a la vez" : t->como == Proyecto::Timecode ? "A la vez, por timecode" : t->como == Proyecto::AMano ? "Enlazados a mano: empiezan juntos en su in"
                  : std::string("Solo cámara ") + t->p[0].cam + (m.cams.size() > 1 ? " · el resto sigue en directo" : "");
         ImGui::BeginGroup();
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));

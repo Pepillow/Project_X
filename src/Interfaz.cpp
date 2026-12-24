@@ -636,7 +636,7 @@ void Interfaz::Tabla(const std::vector<int>& lista) {
                     std::string otros;
                     for (size_t q = 1; q < con.size(); ++q) otros += (q > 1 ? " y " : "") + con[q];
                     Tip(c.sinVideo ? "Grabado de la tarjeta: de momento solo se guardan sus datos"
-                        : (con.size() > 1 ? "Doble clic: playback junto con " + otros + (como == Proyecto::AMano ? ", enlazados a mano" : como == Proyecto::Trigger ? ", del mismo trigger" : ", por timecode") : std::string("Doble clic: playback. Para que salga con otro, elige los dos y «Enlazar» en el clic derecho")).c_str());
+                        : (con.size() > 1 ? "Doble clic: playback junto con " + otros + (como == Proyecto::AMano ? ", enlazados a mano" : como == Proyecto::Trigger ? ", grabados a la vez" : ", por timecode") : std::string("Doble clic: playback. Para que salga con otro, elige los dos y «Enlazar» en el clic derecho")).c_str());
                 } else if (k == "val") {
                     const int n = atoi(c.D("val").c_str());
                     int sobre = 0;

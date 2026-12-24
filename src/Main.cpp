@@ -816,7 +816,7 @@ int ProjectXMain(int argc, char** argv) {
              for (size_t i = 0; i < m.cams.size(); ++i) todas = todas && m.cams[i].play == m.pr.clips[i].id;
              const Transporte* t = m.Tr(0);
              pr.Di(!m.grabando && todas && t && !t->pausa, "al dejar de grabar salen en playback los clips recién grabados, todas las cámaras: " + m.cams[0].play);
-             pr.Di(t && m.pr.clips[0].desde > 0 && t->t >= m.pr.clips[0].desde - .05, "y empiezan en el inicio marcado: " + (t ? N(t->t) : std::string("-")) + " de " + N(m.pr.clips[0].desde) + " s");
+             pr.Di(t && m.pr.clips[0].desde > 0 && t->p[0].clip == m.pr.clips[0].id && std::fabs(m.In(*t) - m.pr.clips[0].desde) < 1e-6 && t->t >= m.In(*t) - .05, "y empiezan en el inicio marcado: " + (t ? N(t->t) : std::string("-")) + " de " + N(m.pr.clips[0].desde) + " s");
          }},
         {"50_playback_al_parar", [](V&, M&) {}, 700, 62, -1, -1, -1, .5, [&](V&, M& m) {
              const std::string otro = m.pr.clips[0].id;
