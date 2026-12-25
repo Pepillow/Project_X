@@ -1,0 +1,20 @@
+name: Prueba del buscador
+on:
+  push:
+    branches: [prueba-dialogo]
+jobs:
+  d:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x64 }
+      - shell: pwsh
+        run: |
+          cl /nologo /EHsc /std:c++17 /utf-8 dialogo.cpp ole32.lib shell32.lib user32.lib uuid.lib
+          foreach ($m in 'mta','sta','hilo') { foreach ($c in 'C:\','D:\','C:\Windows') {
+            $p = Start-Process -FilePath .\dialogo.exe -ArgumentList $m,$c -PassThru -NoNewWindow -RedirectStandardOutput s.txt
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); 'MATADO' }
+            Get-Content s.txt -Encoding utf8; "  salida $($p.ExitCode)" } }
+          exit 0

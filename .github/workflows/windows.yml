@@ -1,0 +1,88 @@
+name: Compilar Windows
+
+# A mano, o al terminar un bloque con un mensaje que lleve [compilar]
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  windows:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compilar]')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Entorno de Visual Studio
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: FFmpeg (LGPL, compilación shared) para leer vídeo
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $u = gh api repos/BtbN/FFmpeg-Builds/releases/latest --jq '[.assets[] | select(.name | test("win64-lgpl-shared-[0-9.]+\\.zip$"))] | sort_by(.name) | last | .browser_download_url'
+          Write-Host "FFmpeg: $u"
+          Invoke-WebRequest $u -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg
+          $d = (Get-ChildItem ffmpeg -Directory | Select-Object -First 1).FullName
+          "FFMPEG_DIR=$d" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Configurar
+        run: cmake -B build -A x64 -DFFMPEG_DIR="$env:FFMPEG_DIR"
+      - name: Compilar
+        run: cmake --build build --config Release
+      - name: Autoprueba (renderizador por software)
+        shell: pwsh
+        timeout-minutes: 45
+        run: |
+          $v = "$PWD\pruebas\senal_logc4.mov"
+          $p = Start-Process -FilePath build/Release/ProjectX.exe -ArgumentList '--selftest','autoprueba','--video',$v,'--video2',$v,'--logo',"$PWD\pruebas\logo.png" -PassThru -Wait
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          if (Test-Path autoprueba/resultado.txt) { Get-Content autoprueba/resultado.txt -Encoding utf8 } else { Write-Host "sin resultado" }
+          python -m pip install --quiet pillow
+          python -c "import glob; from PIL import Image; [Image.open(f).save(f[:-4] + '.png') for f in glob.glob('autoprueba/*.ppm')]"
+          Remove-Item autoprueba/*.ppm -ErrorAction SilentlyContinue
+          python -c "import base64, io; from PIL import Image
+          for n in ('01_principal', '30_dos_a_la_vez', '32_referencias', '44_arrastra_a_capa', '47_trigger_armado', '49_ajuste_grabacion', '50_playback_al_parar', '51_graba_solo_a'):  # copias pequeñas en el registro
+              b = io.BytesIO(); Image.open('autoprueba/' + n + '.png').resize((1200, 656)).save(b, 'JPEG', quality=70)
+              print('BEGIN_IMG ' + n); print(base64.encodebytes(b.getvalue()).decode()); print('END_IMG')"
+          if ($p.ExitCode -ne 0) { Write-Host "La autoprueba ha fallado (código $($p.ExitCode))"; exit 1 }
+      - name: Autoguardado (matar el programa a mitad y volver a abrirlo)
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          New-Item -ItemType Directory -Force cierre | Out-Null
+          $mal = 0; $n = 0
+          foreach ($t in 5, 9, 14, 20, 28) {
+            $n++; $d = "$PWD\cierre\$n"
+            $p = Start-Process build/Release/ProjectX.exe -ArgumentList '--prueba-cierre',$d -PassThru
+            Start-Sleep -Seconds $t
+            Stop-Process -Id $p.Id -Force; $p.WaitForExit()
+            $q = Start-Process build/Release/ProjectX.exe -ArgumentList '--revisa',$d -PassThru -Wait
+            Write-Host "== matado a los $t s"
+            if (Test-Path "$d/revisa.txt") { Get-Content "$d/revisa.txt" -Encoding utf8 } else { Write-Host 'sin resultado' }
+            if ($q.ExitCode -ne 0) { $mal = 1 }
+          }
+          exit $mal
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: autoprueba-windows
+          path: autoprueba/
+          retention-days: 14
+      - name: Empaquetar
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "out/Project X" | Out-Null
+          $d = "out/Project X"
+          Copy-Item build/Release/ProjectX.exe, build/Release/color.pak, build/Release/*.ttf, build/Release/*.cube $d
+          Copy-Item -Recurse build/Release/ffmpeg "$d/ffmpeg"
+          if (Test-Path "$env:FFMPEG_DIR/LICENSE.txt") { Copy-Item "$env:FFMPEG_DIR/LICENSE.txt" "$d/ffmpeg/LICENCIA-FFmpeg.txt" }
+          Copy-Item recursos/Inter-LICENSE.txt $d
+          Copy-Item build/_deps/ajantv2-src/LICENSE "$d/LICENCIA-libajantv2.txt"
+          Copy-Item pruebas/senal_logc4.mov "$d/Vídeo de prueba LogC4.mov"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProjectX-windows
+          path: out/
