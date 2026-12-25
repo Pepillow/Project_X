@@ -374,12 +374,17 @@ bool ManejaBuscador(const std::string& ruta, double seg) {
         }
         if (!h) return;
         Sleep((DWORD)(seg * 1000));
-        HWND e = nullptr;
-        EnumChildWindows(h, [](HWND q, LPARAM l) -> BOOL { wchar_t c[32]; GetClassNameW(q, c, 32); if (!wcscmp(c, L"Edit") && IsWindowVisible(q)) *(HWND*)l = q; return TRUE; }, (LPARAM)&e);
-        DWORD_PTR r;
-        if (e && !w.empty()) SendMessageTimeoutW(e, WM_SETTEXT, 0, (LPARAM)w.c_str(), SMTO_NORMAL, 3000, &r);
-        Sleep(200);
-        for (int k = 0; k < 5 && IsWindow(h); ++k) { if (HWND b = GetDlgItem(h, w.empty() ? IDCANCEL : IDOK)) PostMessageW(b, BM_CLICK, 0, 0); Sleep(1500); }
+        for (int k = 0; k < 25 && IsWindow(h); ++k) {  // en un ordenador lento tarda en tener todos sus controles
+            HWND e = nullptr;
+            DWORD_PTR r;
+            EnumChildWindows(h, [](HWND q, LPARAM l) -> BOOL { wchar_t c[32]; GetClassNameW(q, c, 32); if (!wcscmp(c, L"Edit") && IsWindowVisible(q)) *(HWND*)l = q; return TRUE; }, (LPARAM)&e);
+            if (!w.empty()) {
+                if (!e || !SendMessageTimeoutW(e, WM_SETTEXT, 0, (LPARAM)w.c_str(), SMTO_NORMAL, 3000, &r)) { Sleep(1000); continue; }
+                Sleep(200);
+            }
+            if (HWND b = GetDlgItem(h, w.empty() ? IDCANCEL : IDOK)) PostMessageW(b, BM_CLICK, 0, 0);
+            Sleep(1500);
+        }
     }).detach();
     return true;
 }

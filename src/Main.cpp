@@ -1484,6 +1484,7 @@ int ProjectXMain(int argc, char** argv) {
              v.entradaDe = 0;
              SimulaCamara("sim:1", {0, false, "", 800, true});
          }},
+        {"ojo_espera", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, {}, false, [](V&, M& m) { return m.Cam('C').dato.rec == 0; }},
         {"ojo_arma", [](V&, M& m) { m.armado = true; }, -1, -1, -1, -1, -1, .6, [&](V&, M& m) {
              pr.Di(m.Cam('C').dato.rec == 0 && !m.Cam('C').rec, "en espera, no graba");
              SimulaCamara("sim:1", {0, true, "", 800, true});

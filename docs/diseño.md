@@ -77,6 +77,8 @@ Las transformaciones se toman de OpenColorIO: desde la 2.5 trae configuraciones 
 
 **Un solo CDL por clip:** todos los nodos CDL seguidos se unen en uno, y la imagen se calcula con ese CDL unido. Así lo que se ve es lo que se exporta.
 
+**Apagar un nodo e intensidad (de prueba, 25/12/2026):** el punto de cada nodo lo apaga sin perder lo que lleva; apagado, ni se ve ni se exporta. Las curvas y los LUT tienen «Intensidad», de 0 a 100 %, que también va en el CLF y en el LUT. No es lo mismo que «Sin CDL», que solo cambia el monitor del DIT. Si a Edu no le convence, se quita.
+
 AMF (el archivo de metadatos de ACES) y CLF (el formato común de LUT) son estándares de ACES: llevan a postproducción la cadena entera, no solo el CDL.
 
 **El pipeline va con el clip:** al grabar, el clip se queda con el modo activo, su CDL y su LUT, y al cargarlo vuelve con ellos. Se puede cambiar en un desplegable o pegando el look de otro clip, que trae las tres cosas. Si se pasa de ACES a log o al revés, el CDL se conserva y el programa avisa de que no se verá igual.
@@ -163,21 +165,23 @@ Los datos van en dos grupos, y cuantos más haya, mejor:
 
 Cada salida es un destino con su propia vista (una cámara, el multiview o un clip) y su transformación de pantalla; puede ser una salida de tarjeta, una caja LUT por red o la señal compartida con Rotato.
 
-**Montaje habitual:** la cámara entra en la tarjeta para capturarla y en la LUT box para verla con look. La salida de la LUT box va a un router (AJA Kumo o Videohub), que reparte a los monitores y al video assist. El programa todavía no maneja ese router (ver «Router de vídeo»).
+**Montaje habitual:** la cámara entra en la tarjeta para capturarla y en la LUT box para verla con look. La salida de la LUT box va a un router (AJA Kumo o Videohub), que reparte a los monitores y al video assist. El programa mueve ese router solo con «Privado» (ver «Router de vídeo»).
 
-**Varios aparatos por cámara (25/12/2026; dibujado, sin programar):** en el «•••» de cada entrada va una lista de aparatos, cada uno con su IP: LUT boxes, la propia cámara por red y monitores SmallHD. Todos reciben el look de esa cámara, y cada uno elige si el SDR o el HDR. Enlazar cámaras es otra cosa: cada una tiene su look y se mueve lo mismo en las dos. Un puente de red como BitBox, Spudnik o Set Link Nano hace de cable, así que no hay que configurarlo aquí.
+**Varios aparatos por cámara (25/12/2026; de momento solo se conecta la cámara):** en el «•••» de cada entrada va una lista de aparatos, cada uno con su IP: LUT boxes, la propia cámara por red y monitores SmallHD. Todos reciben el look de esa cámara, y cada uno elige si el SDR o el HDR. Enlazar cámaras es otra cosa: cada una tiene su look y se mueve lo mismo en las dos. Un puente de red como BitBox, Spudnik o Set Link Nano hace de cable, así que no hay que configurarlo aquí.
 
 **Look en la cámara:** queda dentro del clip, así que una vez grabado no se retoca: en playback sus mandos salen apagados y se dice por qué. En la ALEXA 35 hay dos formas. «CDL y LUT, en log»: el CDL viaja como CDL y el resto, en un LUT de LogC4 a LogC4; la conversión a pantalla la pone la cámara. «Todo en un LUT»: el look entero, con ACES, va como transformación de pantalla; el CDL del clip queda neutro y mientras graba no se puede cambiar. La cámara necesita un look editable, no el de fábrica. En RED solo se manda el CDL. Para ARRI hace falta la especificación de CAP, que da su programa de socios.
 
-**La cámara por red (dibujada, sin programar):** el Web Remote de las ARRI dice sin contraseña si está grabando, el timecode, el EI, la lente y los datos de la tarjeta. Da el trigger con cualquier tarjeta de vídeo. Está comprobado por terceros en una ALEXA Mini; en la 35 falta probarlo.
+**La cámara por red (25/12/2026; probada con cámaras simuladas):** con su IP, el programa sabe si está grabando, su nombre de clip, EI, ND, obturador, FPS y blanco, y eso arranca y para la grabación con cualquier tarjeta de vídeo. Como el aviso llega hasta un segundo tarde, se guardan siempre los últimos segundos de imagen y el clip empieza un poco antes. El orden de lo que manda es la señal SDI, luego la imagen y luego la red. ARRI, por la web que lleva dentro la cámara; RED KOMODO y V-RAPTOR, por RCP2; Sony VENICE, por su Web Remote, con usuario y contraseña y un solo programa conectado a la vez. FX3, FX6 y BURANO usan otro sistema de Sony, con sus condiciones de licencia, y no están.
 
-**Mandos de cámara (dibujados, sin programar):** en la columna de Color, abajo, con EI, ND, obturador, FPS, balance de blancos y tinte. Solo salen si la cámara está puesta por red, y hay que activarlos con un botón, porque cambian la cámara de verdad. Primero ARRI; Blackmagic, RED y Sony tienen cada una su protocolo.
+**REC leído en la imagen (25/12/2026; probado con señal simulada):** si la cámara saca sus datos en la imagen, se pone un recuadro sobre donde dice si está grabando y se le enseña cómo se ve en espera y grabando. Desde ahí compara cada cuadro, así que el clip lleva los mismos cuadros que la cámara. Sirve con cualquier tarjeta.
+
+**Mandos de cámara (25/12/2026; probados con cámaras simuladas):** abajo en la columna de Color, con EI, ND, obturador, FPS, blanco y tinte. Solo salen si la cámara está puesta por red, y hay que activarlos con un botón, porque cambian la cámara de verdad. Grabando no se tocan obturador ni FPS. En RED, el obturador y el ND solo se leen.
 
 **Nombre del clip leído en la imagen (dibujado, sin programar):** si la señal llega sin él, se pone un recuadro sobre el nombre que sobreimprime la cámara y el programa lo lee, en el propio ordenador y sin internet. Hace falta que la salida que se graba lleve esos datos encima, y entonces quedan también en el vídeo grabado.
 
 **Monitores SmallHD:** reciben el log de la cámara y ponen el look ellos mismos con un LUT 3D, por Ethernet. No se ha encontrado su protocolo: hay que pedírselo al fabricante.
 
-**Router de vídeo (dibujado, sin programar):** Videohub y Kumo, por red. Una ventana enseña qué recibe cada destino y guarda combinaciones con nombre, que se ponen con un clic o desde el Stream Deck. Solo hace falta cuando los monitores cuelgan de las LUT boxes; si cuelgan de la tarjeta, ya se elige en cada salida. Queda para después.
+**Router de vídeo (25/12/2026; probado con routers simulados):** Videohub y Kumo, por red. Para cada cámara se dice cuál es el monitor del DIT y por qué entradas del router llegan su LUT box y la tarjeta. En privado y en playback ese monitor pasa a la tarjeta; al salir, vuelve a la LUT box. Los demás destinos no se tocan, así que el del DOP sigue en directo. Al conectar no se mueve nada, y si se cambia algo a mano en el router se respeta. La ventana enseña además qué recibe cada destino y guarda combinaciones con nombre, también en el Stream Deck y en los atajos.
 
 **Salidas a los monitores del DIT:** hay una entrada por cámara, pero las salidas van aparte. Pueden ser una o varias, cada una por una toma SDI o en una ventana, con su layout (por defecto, A | B), su formato y su color, SDR o HDR. El hueco de cada cámara enseña su directo, su playback o sus pruebas en privado.
 
@@ -324,17 +328,20 @@ Después, como fase 7: **compartir proyectos entre unidades.** Un puesto por DIT
 - Cortinilla para comparar con una referencia u otra cámara.
 - Guías de encuadre, con importación de ARRI y del FDL de la ASC.
 - Compresión de gama de referencia en ACES 1.3, también en el AMF.
+- La cámara por red: ARRI, RED y Sony VENICE, con trigger, datos y mandos. Falta probarla con cámaras de verdad.
+- REC leído en la imagen, para las tarjetas que no lo dan.
+- Router de vídeo que sigue a «Privado», con combinaciones.
+- Apagar un nodo e intensidad, de prueba.
 
 ### Lo siguiente (dibujado en el boceto)
 
-- La cámara ARRI por red: trigger, datos y mandos de cámara.
 - Leer el nombre del clip en la imagen.
 - Varios aparatos por cámara, cuando haya LUT boxes para probar.
 - Que una sola cámara pueda arrancar la grabación de todas.
 
 ### Por decidir
 
-- Nodos: encender y apagar uno sin borrarlo, aplicarlo al 60 % en vez de entero, guardarlo suelto para otro look y enlazarlo él solo entre cámaras.
+- Nodos: guardar uno suelto para otro look y enlazarlo él solo entre cámaras.
 - Etalonar varios clips a la vez, moviendo lo mismo en todos.
 - Foto: una entrada en la biblioteca con la imagen en log y su look, sin grabar vídeo.
 - Elegir el cuadro de la miniatura, marcas con nombre y color, y exportar una imagen por marca.
@@ -349,7 +356,6 @@ Después, como fase 7: **compartir proyectos entre unidades.** Un puesto por DIT
 - Streaming.
 - Croma, con una captura, un JPG o un clip como fondo o como primer plano, para ver cómo quedaría.
 - Superponer una captura o un clip con opacidad sobre el directo, para casar un plano ya rodado, preparar una transición o un salto, o juntar dos planos en uno. La mezcla de la cortinilla es el primer paso.
-- Router de vídeo.
 
 ### No
 
