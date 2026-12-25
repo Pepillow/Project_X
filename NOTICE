@@ -1,0 +1,127 @@
+Project X
+
+Project X no es de Sony, ARRI, RED, Blackmagic Design, AJA, Elgato ni Tangent, y ninguna de ellas lo hace, lo respalda ni da soporte. Sus nombres
+solo se usan para decir con qué funciona.
+
+
+CÁMARAS SONY FX3, FX6 Y BURANO
+
+El control por red de estas cámaras (src/CamaraSony.cpp) está hecho a partir de Tiles, que se desarrolló con la licencia «Camera Remote Command» de
+Sony. Esa licencia obliga a explicar lo que sigue a quien vaya a usarlo, y a que lo acepte antes. Vale para quien copie, compile, use o distribuya
+Project X con una de estas cámaras:
+
+1. Una cámara Sony que se use o se controle con este programa queda fuera de la garantía del fabricante, según lo que Sony indique aparte para esa
+   cámara.
+2. Solo se puede usar con una cámara Sony para controlarla a distancia o usarla de forma normal.
+3. Ni el programa ni una cámara controlada con él se pueden usar para diseñar, desarrollar, fabricar, adaptar, usar, instalar, revisar ni guardar
+   armas de ningún tipo (también las de caza y tiro, sus miras, vehículos y aeronaves de combate, explosivos, armas biológicas o químicas, misiles,
+   drones armados y lo que sirva para guiarlos), para transportar explosivos, armas químicas o biológicas u otros materiales peligrosos, ni para
+   actividades militares, como inteligencia, vigilancia o reconocimiento. No se puede pasar a nadie que quiera usarlo para eso.
+4. Sony no hace, no licencia y no da soporte de este programa.
+
+Project X lo enseña y pide que se acepte antes de conectar la primera de estas cámaras. Quien compile o reparta otra versión tiene que hacer lo mismo.
+
+El texto en inglés, del archivo NOTICE de Tiles:
+
+    SONY CAMERAS
+
+    Tiles' Sony support was developed under Sony's Camera Remote Command license. That license requires Toldwell to explain
+    the following to everyone it licenses to copy or use Tiles, and to get their agreement before they do. They pass on to
+    anyone who copies, builds, uses or distributes Tiles or software made from it, and using it with a Sony camera is
+    agreeing to them:
+
+    1. Once a Sony camera is used or controlled through Tiles, it will be out of Sony's manufacturer warranty, as Sony
+       separately specifies for that camera.
+    2. Tiles may be used with a Sony camera only to remotely control or use the camera in normal use.
+    3. Neither Tiles nor a Sony camera controlled with it may be used to design, develop, manufacture, customise, use,
+       install, inspect or store weapons. These include guns of any kind (hunting and sport guns too) and their telescopic
+       sights, tanks, battleships, submarines, fighter aircraft and attack helicopters, explosives, biological or chemical
+       weapons, missiles, drones armed with offensive weapons, and anything made to guide or steer them. Nor may they be
+       used to transport explosives, chemical or biological weapons or other harmful items, or for military activities such
+       as intelligence, surveillance or reconnaissance. Don't give, sell or pass Tiles on to anyone who intends any of these
+       uses.
+    4. Sony doesn't make, own, license or support Tiles, and won't provide support for it.
+
+    Tiles shows these conditions in its Terms of Use, and asks for agreement, before it connects to any camera. A build of
+    this source given to others should do the same before it connects to a Sony camera.
+
+La VENICE y la FX9 no usan ese sistema: se conectan por la página web que llevan dentro.
+
+
+SOFTWARE DE OTROS
+
+Tiles (https://github.com/Pepillow/tiles): lo que se sabe del control por red de las cámaras Sony y ARRI.
+
+MIT License
+
+Copyright (c) 2026 Toldwell LLC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+
+libssh2 1.11.1 (https://libssh2.org), dentro del programa.
+
+Copyright (C) 2004-2007 Sara Golemon <sarag@libssh2.org>
+Copyright (C) 2005,2006 Mikhail Gusarov <dottedmag@dottedmag.net>
+Copyright (C) 2006-2007 The Written Word, Inc.
+Copyright (C) 2007 Eli Fant <elifantu@mail.ru>
+Copyright (C) 2009-2023 Daniel Stenberg
+Copyright (C) 2008, 2009 Simon Josefsson
+Copyright (C) 2000 Markus Friedl
+Copyright (C) 2015 Microsoft Corp.
+All rights reserved.
+
+Redistribution and use in source and binary forms,
+with or without modification, are permitted provided
+that the following conditions are met:
+
+  Redistributions of source code must retain the above
+  copyright notice, this list of conditions and the
+  following disclaimer.
+
+  Redistributions in binary form must reproduce the above
+  copyright notice, this list of conditions and the following
+  disclaimer in the documentation and/or other materials
+  provided with the distribution.
+
+  Neither the name of the copyright holder nor the names
+  of any other contributors may be used to endorse or
+  promote products derived from this software without
+  specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
+USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
+OF SUCH DAMAGE.
+
+------------------------------------------------------------------------------
+
+Mbed TLS 3.6.5 (https://github.com/Mbed-TLS/mbedtls), dentro del programa. Copyright The Mbed TLS Contributors. Licencia Apache 2.0:
+https://www.apache.org/licenses/LICENSE-2.0

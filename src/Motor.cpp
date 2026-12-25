@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 #include <cstring>
 #include <ctime>
 #include <sstream>
@@ -61,7 +62,7 @@ const std::vector<std::pair<std::string, std::vector<std::string>>>& Modelos() {
     return m;
 }
 int MarcaRed(const std::string& m) {
-    return m.find("ALEXA") == 0 ? CamaraRed::Arri : m.find("VENICE") == 0 ? CamaraRed::Venice : m == "V-RAPTOR" || m == "KOMODO" ? CamaraRed::Red : -1;
+    return m.find("ALEXA") == 0 ? CamaraRed::Arri : m.find("VENICE") == 0 ? CamaraRed::Venice : m == "V-RAPTOR" || m == "KOMODO" ? CamaraRed::Red : m == "FX9" ? CamaraRed::Fx9 : m == "FX3" || m == "FX6" || m == "BURANO" ? CamaraRed::Sony : -1;
 }
 const std::vector<TipoAparato>& Aparatos() {
     static const std::vector<TipoAparato> t = {{"cb", "AJA ColorBox"}, {"b1", "FSI BoxIO · canal 1"}, {"b2", "FSI BoxIO · canal 2"}, {"is", "TVLogic IS-mini"}, {"co", "Teradek COLR"}, {"cam", "La cámara, por red"}, {"hd", "Monitor SmallHD"}};
@@ -259,7 +260,7 @@ std::string Motor::TextoMontaje() const {
     for (const auto& c : cams) f.F({"camara", std::string(1, c.id), c.vivo.sdi ? "sdi" : "archivo", c.vivo.ruta, c.modelo, c.curva, c.ei, "no", "", "", c.entra, "", ""});
     for (const auto& c : cams) {
         const std::string id(1, c.id);
-        for (const auto& a : c.ap) f.F({"aparato", id, a.t, a.ip, a.usuario, a.clave, a.recibe, a.manda, a.sale, a.suelta ? "1" : "0"});
+        for (const auto& a : c.ap) f.F({"aparato", id, a.t, a.ip, a.usuario, a.clave, a.recibe, a.manda, a.sale, a.suelta ? "1" : "0", a.huella});
         if (c.cruce.monitor >= 0 || c.cruce.caja >= 0 || c.cruce.tarjeta >= 0) f.F({"cruce", id, std::to_string(c.cruce.monitor), std::to_string(c.cruce.caja), std::to_string(c.cruce.tarjeta)});
         if (c.ojo.on || !c.ojo.graba.empty()) f.F({"ojo", id, c.ojo.on ? "1" : "0", Num(c.ojo.x), Num(c.ojo.y), Num(c.ojo.w), Num(c.ojo.h), EnHex(c.ojo.espera), EnHex(c.ojo.graba)});
     }
@@ -272,6 +273,8 @@ std::string Motor::TextoMontaje() const {
     for (const auto& x : c.atajos) f.F({"atajo", x.first, x.second});
     for (const auto& o : ojos) f.F({"ojode", o.first, "1", Num(o.second.x), Num(o.second.y), Num(o.second.w), Num(o.second.h), EnHex(o.second.espera), EnHex(o.second.graba)});
     f.F({"camaras_red", sueltaCamaras ? "1" : "0"});
+    if (!idEquipo.empty()) f.F({"equipo", idEquipo});
+    if (!sonyAceptado.empty()) f.F({"sony", "1", sonyAceptado});  // 1: qué versión del texto
     if (!router.marca.empty() || !router.comb.empty()) f.F({"router", router.marca, router.ip, router.clave});
     if (!router.fuera.empty()) { Fila v = {"rfuera"}; for (int k : router.fuera) v.push_back(std::to_string(k)); f.F(v); }
     for (const auto& x : router.comb) { Fila v = {"comb", x.nombre}; for (int k : x.ruta) v.push_back(std::to_string(k)); f.F(v); }
@@ -281,12 +284,15 @@ void Motor::LeeMontaje(const std::string& t) {
     router = ConfigRouter();
     ojos.clear();
     sueltaCamaras = true;
+    sonyAceptado.clear();
     auto ojo = [](const Fila& a) { Ojo o; o.on = a[2] == "1"; o.x = ANum(a, 3, .8); o.y = ANum(a, 4); o.w = ANum(a, 5, .1); o.h = ANum(a, 6, .06); o.espera = DeHex(a[7]); o.graba = DeHex(a[8]); return o; };
     std::vector<Fila> cs, ss, as;
     for (const Fila& v : LeeFilas(t)) {
         if (v[0] == "camara" && v.size() >= 13 && v[1].size() == 1 && v[1][0] >= 'A' && v[1][0] < 'A' + kMaxCams) cs.push_back(v);
         if (v[0] == "salida" && v.size() >= 7) ss.push_back(v);
         if ((v[0] == "aparato" || v[0] == "ojo") && v.size() >= 9 && !v[1].empty()) as.push_back(v);
+        if (v[0] == "equipo") idEquipo = ATexto(v, 1);
+        if (v[0] == "sony" && ATexto(v, 1) == "1") sonyAceptado = ATexto(v, 2);
         if (v[0] == "camaras_red") sueltaCamaras = ATexto(v, 1, "1") == "1";
         if (v[0] == "ojode" && v.size() >= 9) ojos[v[1]] = ojo(v);
         if (v[0] == "cruce" && v.size() >= 5 && !v[1].empty()) as.push_back(v);
@@ -316,7 +322,7 @@ void Motor::LeeMontaje(const std::string& t) {
             for (const auto& a : as) {
                 if (a[1][0] != c.id) continue;
                 if (a[0] == "cruce") { c.cruce.monitor = (int)ANum(a, 2, -1); c.cruce.caja = (int)ANum(a, 3, -1); c.cruce.tarjeta = (int)ANum(a, 4, -1); }
-                else if (a[0] == "aparato") c.ap.push_back({a[2], a[3], a[4], a[5], a[6], a[7], a[8], ATexto(a, 9) == "1"});
+                else if (a[0] == "aparato") c.ap.push_back({a[2], a[3], a[4], a[5], a[6], a[7], a[8], ATexto(a, 9) == "1", ATexto(a, 10)});
                 else { c.ojo = ojo(a); if (!ojos.count(c.modelo)) RecuerdaOjo(c); }
             }
             c.look = pr.looks[0];
@@ -1259,26 +1265,40 @@ void Motor::TraeOjo(Camara& c) {
     c.ojo.on = true;
 }
 bool Motor::OjoDeModelo(const Camara& c) const { const auto i = ojos.find(c.modelo); Ojo o = c.ojo; o.on = true; return i != ojos.end() && i->second == o; }
+void Motor::AceptaSony() {
+    const std::time_t t = std::time(nullptr);
+    char b[24];
+    strftime(b, sizeof(b), "%d/%m/%Y", localtime(&t));
+    sonyAceptado = b;
+}
+bool Motor::FaltaSony(const Camara& c) const { return MarcaRed(c.modelo) == CamaraRed::Sony && sonyAceptado.empty(); }
 void Motor::CuidaRed() {
     const double t = Ahora();
+    if (idEquipo.size() != 32) {
+        std::random_device azar;
+        char b[9];
+        idEquipo.clear();
+        for (int i = 0; i < 4; ++i) { snprintf(b, sizeof(b), "%08x", (unsigned)azar()); idEquipo += b; }
+    }
     if (frente >= 0 ? frente == 1 : plat::AlFrente()) tFrente_ = t;
     for (auto& c : cams) {
-        const Aparato* a = PorRed(c);
+        Aparato* a = PorRed(c);
         const int marca = MarcaRed(c.modelo);
         // Al pasar a otro programa se sueltan todas, salvo que hagan falta para no perder una toma: grabando, o con el trigger armado y sin otro
         // sitio por el que llegue el REC. Se puede quitar en Ajustes › General, y también soltar una a mano
-        c.sola = a && marca == CamaraRed::Venice;
+        c.sola = a && (marca == CamaraRed::Venice || marca == CamaraRed::Fx9);
         const bool falta = c.rec || (armado && !(c.dato.rec >= 0 && c.recDe != Camara::Red_)), fuera = sueltaCamaras && !falta && t - tFrente_ > 1.5, suelta = a && (a->suelta || fuera);
-        const std::string va = !a || a->ip.empty() || marca < 0 || suelta ? "" : std::to_string(marca) + "|" + a->ip + "|" + a->usuario + "|" + a->clave;
+        const std::string va = !a || a->ip.empty() || marca < 0 || suelta || FaltaSony(c) ? "" : std::to_string(marca) + "|" + a->ip + "|" + a->usuario + "|" + a->clave;
         if (va != c.redVa) { c.redVa = va; c.tRed = t; }
         if (c.redDe != va && (va.empty() || (t - c.tRed > 1.2 && t - c.tSuelta > (c.sola ? 5 : 0)))) {  // no se llama a cada letra que se escribe; y una VENICE tarda unos segundos en dejar entrar a otro
             if (c.red) c.tSuelta = t;
             c.redDe = va;
-            c.red = va.empty() ? nullptr : std::make_shared<CamaraRed>((CamaraRed::Marca)marca, a->ip, a->usuario, a->clave);
+            c.red = va.empty() ? nullptr : std::make_shared<CamaraRed>((CamaraRed::Marca)marca, a->ip, a->usuario, a->clave, a->huella, idEquipo);
             c.mandos = false;
         }
         c.er = c.red ? c.red->Ver() : EstadoRed();
-        if (a && !c.red && !a->ip.empty()) c.er.nota = marca < 0 ? "Esta cámara aún no se puede conectar por red" : a->suelta ? "Soltada para otro programa" : fuera ? "Soltada mientras usas otro programa" : "Conectando…";
+        if (a && c.red && c.redDe == va && a->huella.empty()) a->huella = c.er.huella;  // la primera vez vale la que enseñe
+        if (a && !c.red && !a->ip.empty()) c.er.nota = marca < 0 ? "Esta cámara aún no se puede conectar por red" : FaltaSony(c) ? "Falta aceptar las condiciones de Sony" : a->suelta ? "Soltada para otro programa" : fuera ? "Soltada mientras usas otro programa" : "Conectando…";
         if (c.graba) c.graba->Guarda(c.red ? 3 : 0);  // por red el REC llega tarde: hay que poder empezar antes
     }
 }

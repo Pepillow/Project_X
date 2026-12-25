@@ -905,7 +905,7 @@ void Interfaz::MandosDeCamara(Camara& c) {
     TxtFila(std::string("Cámara ") + c.id, kTexto, 13, true, 26);
     ImGui::SameLine();
     const float bw = 116;
-    TxtCorto(!e.dentro ? e.nota : e.dato.rec == 1 ? "grabando" : "conectada", ImGui::GetContentRegionAvail().x - P(bw + 8), e.dentro ? e.dato.rec == 1 ? 0xff6b5c : 0x6fd38f : kAmbar, 11, false, 26);
+    TxtCorto(!e.dentro ? e.nota : e.dato.rec == 1 ? "grabando" : "conectada", ImGui::GetContentRegionAvail().x - P(e.dentro || (m.PorRed(c) && m.PorRed(c)->suelta) ? bw + 8 : 0), e.dentro ? e.dato.rec == 1 ? 0xff6b5c : 0x6fd38f : kAmbar, 11, false, 26);
     if (!e.dentro) { c.mandos = false; if (Aparato* a = m.PorRed(c); a && a->suelta) { Derecha(P(bw)); SueltaCamara(c, *a, bw, 26); } return; }
     Derecha(P(bw));
     Bot b;
@@ -920,7 +920,7 @@ void Interfaz::MandosDeCamara(Camara& c) {
     ImGui::BeginDisabled(!c.mandos);
     struct { EstadoRed::Que q; const char *n, *id, *tip; } campos[] = {{EstadoRed::Ei, "EI", "cei", "Se pone también en la entrada, para el False Color"}, {EstadoRed::Nd, "ND", "cnd", "Los filtros internos de la cámara"},
                                                                        {EstadoRed::Obt, "Obturador", "cob", "Grabando no se puede cambiar"}, {EstadoRed::Fps, "FPS", "cfp", "Los del sensor. Grabando no se pueden cambiar"}};
-    auto escribe = [&](EstadoRed::Que q, double v) { return q == EstadoRed::Nd ? v < .05 ? std::string("Clear") : Decimal(v, 1) : q == EstadoRed::Obt ? Decimal(v, 1) + "°" : Decimal(v, q == EstadoRed::Fps ? 3 : 0); };
+    auto escribe = [&](EstadoRed::Que q, double v) { return q == EstadoRed::Nd ? v < .05 ? std::string("Clear") : Decimal(v, 2) : q == EstadoRed::Obt ? Decimal(v, 1) + "°" : Decimal(v, q == EstadoRed::Fps ? 3 : 0); };
     const float an = std::floor((ImGui::GetContentRegionAvail().x / S - 18) / 4);
     bool alguno = false;
     for (const auto& f : campos) {
@@ -945,7 +945,8 @@ void Interfaz::MandosDeCamara(Camara& c) {
     }
     if (ti.hay && ti.max > ti.min) {
         double v = ti.v;
-        if (BarraFila("Tinte", v, ti.min, ti.max, 0, (v > 0 ? "+" : "") + Decimal(v, 0), "El tinte de la cámara, no el del look")) m.PonMando(c, EstadoRed::Tinte, std::round(v));
+        const bool fino = ti.max < 10;  // la FX3 va de −9 a 9, de cuarto en cuarto
+        if (BarraFila("Tinte", v, ti.min, ti.max, 0, (v > 0 ? "+" : "") + Decimal(v, fino ? 2 : 0), "El tinte de la cámara, no el del look")) m.PonMando(c, EstadoRed::Tinte, fino ? std::round(v * 4) / 4 : std::round(v));
     }
     ImGui::EndDisabled();
 }
@@ -2176,6 +2177,13 @@ void Interfaz::VentanaAjustes() {
         nombre("Cámaras por red");
         const int sc = Segmentos("suelta", {"Se sueltan al pasar a otro programa", "Siguen conectadas"}, m.sueltaCamaras ? 0 : 1, {"Al volver a este se conectan solas. No se sueltan mientras graban ni si el trigger armado depende de ellas", "Este programa tiene la prioridad. Para dejar una a otro, «Soltar» en el «•••» de su cámara"}, 30, true, 430);
         if (sc >= 0) m.sueltaCamaras = sc == 0;
+        nombre("Cámaras Sony");
+        Bot bs;
+        bs.h = 30;
+        if (Boton("Condiciones…", bs)) verSony = true;
+        ImGui::SameLine();
+        TxtFila(m.sonyAceptado.empty() ? "Sin aceptar: FX3, FX6 y BURANO no se conectan" : "Aceptadas el " + m.sonyAceptado, kGris, 12, false, 30);
+        if (verSony) DialogoSony();
         nombre("Gráficos");
         TxtFila(m.error.empty() ? "Funcionando" : m.error, kTexto, 13, false, 30);
         nombre("Carpeta del programa");

@@ -1,15 +1,16 @@
 #include "Red.h"
 
+#include <algorithm>
 #include <cstring>
 
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
-using Zocalo = SOCKET;
+using Zocalo_ = SOCKET;
 static int Fallo() { return WSAGetLastError(); }
-static bool Espera(int e) { return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS; }
-static void CierraZ(Zocalo s) { closesocket(s); }
-static void SinBloquear(Zocalo s) { u_long si = 1; ioctlsocket(s, FIONBIO, &si); }
+static bool Aun(int e) { return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS; }
+static void CierraZ(Zocalo_ s) { closesocket(s); }
+static void SinBloquear(Zocalo_ s) { u_long si = 1; ioctlsocket(s, FIONBIO, &si); }
 static void Prepara() { static const bool ya = [] { WSADATA d; return WSAStartup(MAKEWORD(2, 2), &d) == 0; }(); (void)ya; }
 #else
 #include <arpa/inet.h>
@@ -22,16 +23,16 @@ static void Prepara() { static const bool ya = [] { WSADATA d; return WSAStartup
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
-using Zocalo = int;
+using Zocalo_ = int;
 static int Fallo() { return errno; }
-static bool Espera(int e) { return e == EWOULDBLOCK || e == EAGAIN || e == EINPROGRESS; }
-static void CierraZ(Zocalo s) { close(s); }
-static void SinBloquear(Zocalo s) { fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK); }
+static bool Aun(int e) { return e == EWOULDBLOCK || e == EAGAIN || e == EINPROGRESS; }
+static void CierraZ(Zocalo_ s) { close(s); }
+static void SinBloquear(Zocalo_ s) { fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK); }
 static void Prepara() { static const bool ya = [] { std::signal(SIGPIPE, SIG_IGN); return true; }(); (void)ya; }  // si el otro cierra, que lo diga send
 #endif
 
 // Espera a poder leer o escribir. 1: listo; 0: se ha pasado el tiempo; −1: error
-static int Listo(Zocalo s, bool escribir, int ms) {
+static int Listo(Zocalo_ s, bool escribir, int ms) {
     fd_set f, e;
     FD_ZERO(&f);
     FD_ZERO(&e);
@@ -62,13 +63,13 @@ bool Tcp::Conecta(const std::string& ip, int puerto, int ms, std::string& err) {
         a.sin_addr = ((sockaddr_in*)r->ai_addr)->sin_addr;
         freeaddrinfo(r);
     }
-    const Zocalo s = socket(AF_INET, SOCK_STREAM, 0);
+    const Zocalo_ s = socket(AF_INET, SOCK_STREAM, 0);
     if ((intptr_t)s == -1) { err = "no se puede abrir la conexión"; return false; }
     SinBloquear(s);
     int si = 1;
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char*)&si, sizeof(si));  // cada orden sale al momento
     if (connect(s, (sockaddr*)&a, sizeof(a)) != 0) {
-        bool bien = Espera(Fallo()) && Listo(s, true, ms) == 1;
+        bool bien = Aun(Fallo()) && Listo(s, true, ms) == 1;
         if (bien) {
             int e = 0;
             socklen_t n = sizeof(e);
@@ -83,31 +84,43 @@ bool Tcp::Envia(const void* d, size_t n, int ms) {
     const char* p = (const char*)d;
     while (n) {
         if (s_ == -1) return false;
-        const int q = (int)send((Zocalo)s_, p, (int)(n > 65536 ? 65536 : n), 0);
+        const int q = (int)send((Zocalo_)s_, p, (int)(n > 65536 ? 65536 : n), 0);
         if (q > 0) { p += q; n -= (size_t)q; continue; }
-        if (!Espera(Fallo()) || Listo((Zocalo)s_, true, ms) != 1) { Cierra(); return false; }
+        if (!Aun(Fallo()) || Listo((Zocalo_)s_, true, ms) != 1) { Cierra(); return false; }
     }
     return true;
 }
 int Tcp::Recibe(void* d, size_t n, int ms) {
     if (s_ == -1) return -1;
-    const int l = Listo((Zocalo)s_, false, ms);
+    const int l = Listo((Zocalo_)s_, false, ms);
     if (l == 0) return 0;
     if (l < 0) { Cierra(); return -1; }
-    const int q = (int)recv((Zocalo)s_, (char*)d, (int)n, 0);
+    const int q = (int)recv((Zocalo_)s_, (char*)d, (int)n, 0);
     if (q > 0) return q;
-    if (q < 0 && Espera(Fallo())) return 0;
+    if (q < 0 && Aun(Fallo())) return 0;
     Cierra();
     return -1;
 }
+void Tcp::Espera(bool escribir, int ms) { if (s_ != -1) Listo((Zocalo_)s_, escribir, ms); }
+void Tcp::Espera(const Tcp& a, const Tcp& b, int ms) {
+    fd_set f;
+    FD_ZERO(&f);
+    int mayor = -1;
+    for (const Tcp* t : {&a, &b}) if (t->s_ != -1) { FD_SET((Zocalo_)t->s_, &f); mayor = std::max(mayor, (int)t->s_); }
+    if (mayor < 0) return;
+    timeval t;
+    t.tv_sec = ms / 1000;
+    t.tv_usec = (ms % 1000) * 1000;
+    select(mayor + 1, &f, nullptr, nullptr, &t);
+}
 void Tcp::Cierra() {
-    if (s_ != -1) CierraZ((Zocalo)s_);
+    if (s_ != -1) CierraZ((Zocalo_)s_);
     s_ = -1;
 }
 bool Tcp::Escucha(int& puerto) {
     Cierra();
     Prepara();
-    const Zocalo s = socket(AF_INET, SOCK_STREAM, 0);
+    const Zocalo_ s = socket(AF_INET, SOCK_STREAM, 0);
     if ((intptr_t)s == -1) return false;
 #ifndef _WIN32
     int si = 1;
@@ -126,8 +139,8 @@ bool Tcp::Escucha(int& puerto) {
     return true;
 }
 bool Tcp::Acepta(Tcp& c, int ms) {
-    if (s_ == -1 || Listo((Zocalo)s_, false, ms) != 1) return false;
-    const Zocalo q = accept((Zocalo)s_, nullptr, nullptr);
+    if (s_ == -1 || Listo((Zocalo_)s_, false, ms) != 1) return false;
+    const Zocalo_ q = accept((Zocalo_)s_, nullptr, nullptr);
     if ((intptr_t)q == -1) return false;
     SinBloquear(q);
     c.Cierra();

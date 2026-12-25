@@ -1,97 +1,18 @@
-#include "CamaraRed.h"
+#include "CamaraDentro.h"
 
-#include <algorithm>
-#include <chrono>
-#include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <map>
-#include <mutex>
-#include <thread>
 
 #include "Http.h"
 #include "Js.h"
 
-namespace {
-using E = EstadoRed;
-double Reloj() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-void Duerme(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
-std::string Num(double v, int dec = 3) {
-    char b[32];
-    snprintf(b, sizeof(b), "%.*f", dec, v);
-    std::string s = b;
-    if (s.find('.') != std::string::npos) { while (s.back() == '0') s.pop_back(); if (s.back() == '.') s.pop_back(); }
-    return s == "-0" ? "0" : s;
-}
-}  // namespace
-
-struct CamaraRed::Dentro {
-    std::mutex m;
-    bool fin = false;
-    Marca marca = Arri;
-    std::string sitio, usuario, clave;
-    EstadoRed e;
-    double tRec = 0;
-    std::map<int, double> pide;             // lo que falta por mandar: de cada mando, solo lo último
-    double pedido[E::N] = {}, hasta[E::N] = {};  // se enseña lo pedido hasta que la cámara lo confirma, o se cansa de esperar
-    int rec = -1;
-
-    bool Fin() { std::lock_guard<std::mutex> l(m); return fin; }
-    void Nota(const std::string& s) { std::lock_guard<std::mutex> l(m); e = EstadoRed(); e.nota = s; }
-    void Publica(EstadoRed n) {
-        std::lock_guard<std::mutex> l(m);
-        const double t = Reloj();
-        if (n.dato.rec != e.dato.rec) tRec = t;
-        n.dentro = true;
-        n.dato.d.clear();
-        auto pon = [&](const char* k, E::Que q, const char* detras, int dec) { if (n.m[q].hay) n.dato.d[k] = n.m[q].texto.empty() ? Num(n.m[q].v, dec) + detras : n.m[q].texto; };
-        pon("ei", E::Ei, "", 0);
-        pon("obt", E::Obt, "°", 1);
-        pon("fps", E::Fps, "", 3);
-        pon("wb", E::Wb, " K", 0);
-        pon("tint", E::Tinte, "", 1);
-        if (n.m[E::Nd].hay) n.dato.d["nd"] = !n.m[E::Nd].texto.empty() ? n.m[E::Nd].texto : n.m[E::Nd].v > 0 ? Num(n.m[E::Nd].v, 1) : "Clear";
-        for (auto& x : n.m) { std::sort(x.op.begin(), x.op.end()); if (x.hay && x.escribe && x.texto.empty() && !x.op.empty() && std::none_of(x.op.begin(), x.op.end(), [&](double v) { return std::fabs(v - x.v) < .01; })) { x.op.push_back(x.v); std::sort(x.op.begin(), x.op.end()); } }
-        for (int i = 0; i < E::N; ++i) if (hasta[i] && std::fabs(n.m[i].v - pedido[i]) < .06) hasta[i] = 0;
-        for (const auto& x : mas) if (!x.second.empty()) n.dato.d[x.first] = x.second;
-        e = std::move(n);
-    }
-    std::map<std::string, std::string> mas;  // lente, cámara… Solo lo toca el hilo
-
-    // Lo que haya que mandar; lo llama el hilo a menudo
-    template <class P, class R> void Atiende(P&& pon, R&& graba) {
-        std::map<int, double> q;
-        int r;
-        bool ahora;
-        { std::lock_guard<std::mutex> l(m); q.swap(pide); r = rec; rec = -1; ahora = e.dato.rec == 1; }
-        for (const auto& x : q) pon((E::Que)x.first, x.second);
-        if (r >= 0 && (r == 1) != ahora) graba(r == 1);
-    }
-    std::string Una_Arri();
-    std::string Una_Red();
-    std::string Una_Venice();
-    void Corre() {
-        int espera = 0;
-        Nota("Conectando…");
-        while (!Fin()) {
-            const double t = Reloj();
-            const std::string s = marca == Arri ? Una_Arri() : marca == Red ? Una_Red() : Una_Venice();
-            if (Fin()) return;
-            Nota(s);
-            // cada vez más despacio: una VENICE a la que se llama sin parar se puede quedar colgada
-            espera = Reloj() - t > 60 ? 0 : std::min(espera + 1, 4);
-            const double hasta_ = Reloj() + (marca == Venice ? 6 : 2) + espera * 2;
-            while (Reloj() < hasta_ && !Fin()) Duerme(50);
-        }
-    }
-};
-
-CamaraRed::CamaraRed(Marca m, const std::string& sitio, const std::string& usuario, const std::string& clave) : d_(std::make_shared<Dentro>()) {
+CamaraRed::CamaraRed(Marca m, const std::string& sitio, const std::string& usuario, const std::string& clave, const std::string& huella, const std::string& id) : d_(std::make_shared<Dentro>()) {
     d_->marca = m;
     d_->sitio = sitio;
     d_->usuario = usuario;
     d_->clave = clave;
+    d_->huella = huella;
+    d_->id = id;
     d_->e.nota = "Conectando…";
     std::thread([d = d_] { d->Corre(); }).detach();
 }
@@ -390,7 +311,7 @@ std::string CamaraRed::Dentro::Una_Red() {
     return "";
 }
 
-// ------------------------------------------------------------------ Sony VENICE
+// ------------------------------------------------------------------ Sony VENICE y FX9
 std::string CamaraRed::Dentro::Una_Venice() {
     if (clave.empty()) return "pide la contraseña de su Web Remote";
     Http h;
@@ -399,10 +320,10 @@ std::string CamaraRed::Dentro::Una_Venice() {
     Http::Respuesta r;
     std::string err, b, t;
     if (!h.Pide("GET", "/cgi-bin/getsavonacred.cgi", "", "", 10000, r, err, [&] { return !Fin(); })) return err;
-    if (r.codigo == 401 || r.codigo == 403) return "el usuario o la contraseña no valen";
+    if (marca == Venice && (r.codigo == 401 || r.codigo == 403)) return "el usuario o la contraseña no valen";
     while (!r.cuerpo.empty() && (unsigned char)r.cuerpo.back() <= ' ') r.cuerpo.pop_back();
     const size_t dos = r.cuerpo.find(':');
-    if (r.codigo != 200 || dos == std::string::npos) return "contesta, pero no como una VENICE con el firmware 4.00 o posterior";
+    const bool viejo = r.codigo != 200 || dos == std::string::npos;  // las que no dan esas credenciales piden una firma, más abajo
     h.Cierra();
     WebSocket w;
     if (!w.Conecta(h.Maquina(), h.Puerto(), "/linear", 8000, err)) return err;
@@ -452,7 +373,21 @@ std::string CamaraRed::Dentro::Una_Venice() {
         return false;
     };
     std::string mal;
-    if (!pregunta("Alternate.Authentication.Basic", Js::Lis({Js::Obj({{"username", r.cuerpo.substr(0, dos)}, {"password", r.cuerpo.substr(dos + 1)}})}), nullptr, &mal)) return cortada ? "ha cortado la conexión" : "no contesta";
+    if (viejo) {
+        Js res;
+        const Js* q = pregunta("Alternate.Authentication.GetNonce", Js::Lis({}), &res, &mal) ? res.que == Js::Lista ? res.En((size_t)0) : &res : nullptr;
+        const std::string nonce = q ? q->Texto("nonce") : "";
+        if (nonce.empty()) return cortada ? "ha cortado la conexión" : "contesta, pero su web no es de las que se conocen";
+        if (!h.Pide("GET", "/cgi-bin/getsavonadigest.cgi?nonce=" + nonce, "", "", 10000, r, err, [&] { return !Fin(); })) return err;
+        if (r.codigo == 401 || r.codigo == 403) return "el usuario o la contraseña no valen";
+        auto linea = [&](const std::string& k) {  // «cnonce=…» y «response=…», una por línea
+            const size_t p = r.cuerpo.find(k + "=");
+            return p == std::string::npos ? std::string() : r.cuerpo.substr(p + k.size() + 1, r.cuerpo.find_first_of("\r\n", p) - p - k.size() - 1);
+        };
+        h.Cierra();
+        mal.clear();
+        if (!pregunta("Alternate.Authentication.Digest", Js::Lis({Js::Obj({{"cnonce", linea("cnonce")}, {"response", linea("response")}})}), nullptr, &mal)) return cortada ? "ha cortado la conexión" : "no contesta";
+    } else if (!pregunta("Alternate.Authentication.Basic", Js::Lis({Js::Obj({{"username", r.cuerpo.substr(0, dos)}, {"password", r.cuerpo.substr(dos + 1)}})}), nullptr, &mal)) return cortada ? "ha cortado la conexión" : "no contesta";
     if (!mal.empty()) return "el usuario o la contraseña no valen";
     pregunta("Notify.Subscribe", Js::Lis({Js::Lis({"Notify.Properties", "Notify.Process", "Notify.Property", "Notify.Capability"})}), nullptr, nullptr);
     const char *kEi = "Camera.Gain.ExposureIndex.Value", *kNd = "Camera.NDFilter.Value", *kAng = "Camera.Shutter.Angle.DisplayValue", *kVel = "Camera.Shutter.Speed.DisplayValue", *kModo = "Camera.Shutter.Mode",
@@ -475,7 +410,7 @@ std::string CamaraRed::Dentro::Una_Venice() {
         EstadoRed n;
         n.margen = .3;
         n.dato.brand = "SONY";
-        n.modelo = "VENICE";
+        n.modelo = marca == Fx9 ? "FX9" : "VENICE";
         auto i = prop.find(kRec);
         if (i != prop.end()) { n.dato.rec = i->second.t == "Recording"; for (const auto& x : i->second.h) if (x.second.t == "Recording") n.dato.rec = 1; }
         auto nume = [&](const char* k, E::Que q, double mi, double ma) { const double v = plano(k).Valor(-1e9); if (v < -1e8) return; MandoRed& m = n.m[q]; m.hay = m.escribe = true; m.v = v; m.min = mi; m.max = ma; };
@@ -493,6 +428,7 @@ std::string CamaraRed::Dentro::Una_Venice() {
         n.m[E::Fps].escribe = n.m[E::Fps].hay && !grab;
         nume(kWb, E::Wb, 2000, 15000);
         nume(kTi, E::Tinte, -99, 99);
+        if (marca == Fx9) for (auto& x : n.m) x.escribe = false;  // sin probar en ninguna: de momento, solo mirar
         n.dato.clip = plano(kClip).t;
         mas["camletra"] = plano(kLetra).t.size() == 1 ? plano(kLetra).t : "";
         Publica(n);
@@ -521,7 +457,7 @@ std::string CamaraRed::Dentro::Una_Venice() {
                 if (q == E::Wb || q == E::Tinte) { o.Pon("Camera.WhiteBalance.ColorTemperature.Type", "User"); o.Pon(q == E::Wb ? kWb : kTi, Num(v, 0)); }
                 manda("Property.SetValue", Js::Lis({o}));
             },
-            [&](bool) { manda("Button.SendKeys", Js::Lis({Js::Lis({"Rec"})})); });  // esta tecla arranca y para: solo se pulsa si no está como se pide
+            [&](bool) { if (prop.count(kRec)) manda("Button.SendKeys", Js::Lis({Js::Lis({"Rec"})})); });  // esta tecla arranca y para: solo se pulsa si se sabe que no está como se pide
     }
     w.Cierra();
     return "";

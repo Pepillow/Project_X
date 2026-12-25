@@ -53,7 +53,10 @@ jobs:
         timeout-minutes: 60
         run: |
           $v = "$PWD\pruebas\senal_logc4.mov"
-          $p = Start-Process -FilePath build/Release/ProjectX.exe -ArgumentList '--selftest','autoprueba','--video',$v,'--video2',$v,'--logo',"$PWD\pruebas\logo.png" -PassThru -Wait
+          python -m pip install --quiet paramiko  # el SSH de una cámara Sony
+          $ssh = Start-Process python -ArgumentList 'pruebas/ssh.py','2222','dit','clave' -PassThru -RedirectStandardError ssh.txt
+          $p = Start-Process -FilePath build/Release/ProjectX.exe -ArgumentList '--selftest','autoprueba','--video',$v,'--video2',$v,'--logo',"$PWD\pruebas\logo.png",'--ssh','2222' -PassThru -Wait
+          Stop-Process -Id $ssh.Id -Force -ErrorAction SilentlyContinue
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           if (Test-Path autoprueba/resultado.txt) { Get-Content autoprueba/resultado.txt -Encoding utf8 } else { Write-Host "sin resultado" }
           python -m pip install --quiet pillow
@@ -97,6 +100,8 @@ jobs:
           Copy-Item -Recurse build/Release/ffmpeg "$d/ffmpeg"
           if (Test-Path "$env:FFMPEG_DIR/LICENSE.txt") { Copy-Item "$env:FFMPEG_DIR/LICENSE.txt" "$d/ffmpeg/LICENCIA-FFmpeg.txt" }
           Copy-Item recursos/Inter-LICENSE.txt $d
+          Copy-Item NOTICE "$d/NOTICE.txt"
+          Copy-Item build/_deps/mbedtls-src/LICENSE "$d/LICENCIA-MbedTLS.txt"
           Copy-Item build/_deps/ajantv2-src/LICENSE "$d/LICENCIA-libajantv2.txt"
           Copy-Item pruebas/senal_logc4.mov "$d/Vídeo de prueba LogC4.mov"
       - uses: actions/upload-artifact@v4

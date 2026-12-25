@@ -741,6 +741,7 @@ double MediaY(const std::string& toma) {  // luma media de lo que está saliendo
 
 int ProjectXMain(int argc, char** argv) {
     std::string prueba, video, video2, logo, solo, cierre, revisa;
+    std::string puertoSsh;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--selftest" && i + 1 < argc) prueba = argv[++i];
@@ -751,6 +752,7 @@ int ProjectXMain(int argc, char** argv) {
         else if (a == "--prueba-cierre" && i + 1 < argc) cierre = argv[++i];
         else if (a == "--revisa" && i + 1 < argc) revisa = argv[++i];
         else if (a == "--logo" && i + 1 < argc) logo = argv[++i];
+        else if (a == "--ssh" && i + 1 < argc) puertoSsh = argv[++i];  // dónde escucha pruebas/ssh.py, con usuario «dit» y contraseña «clave»
     }
     const bool test = !prueba.empty();
     Prueba pr;
@@ -855,6 +857,7 @@ int ProjectXMain(int argc, char** argv) {
     bool hayReal = false;
     PluginSimulado plugin;
     std::unique_ptr<CamaraWeb> web;
+    std::unique_ptr<SonySimulada> sony;
     std::vector<std::string> venA;
     std::unique_ptr<RouterSimulado> rou;
     Look lookA;
@@ -1496,6 +1499,96 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(fc("FX3") == "Sony FX3" && fc("VENICE") == "Sony VENICE / VENICE 2 6K" && fc("VENICE 2") == "Sony VENICE 2 8K" && fc("BURANO") == "Sony BURANO", "el False Color sabe qué cámara es cada modelo");
          }, false, [](V&, M& m) { return m.cams[0].er.dentro; }},
         {"venice_fin", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V&, M&) { web.reset(); }},
+        // ---- FX3, FX6 y BURANO: primero, aceptar las condiciones de Sony
+        {"94_sony_condiciones", [&](V& v, M& m) {
+             sony = std::make_unique<SonySimulada>(false);
+             Camara& c = m.cams[0];
+             venA = {c.modelo, c.curva, c.ei};
+             c.modelo = "FX6"; c.curva = "S-Log3 · S-Gamut3.Cine";
+             c.ap = {{"cam", "127.0.0.1:" + std::to_string(sony->Puerto())}};
+             m.frente = 1; m.armado = false; v.cam = 'A'; v.entradaDe = 'A';
+         }, -1, -1, -1, -1, -1, 2.5, [&](V&, M& m) {
+             pr.Di(!sony->dentro && !m.cams[0].red && m.cams[0].er.nota == "Falta aceptar las condiciones de Sony" && m.TextoMontaje().find("\nsony\t") == std::string::npos, "sin aceptar las condiciones de Sony no se conecta");
+         }},
+        {"sony_cancela", [](V&, M&) {}, 1043, 606, 0, -1, -1, 2, [&](V& v, M& m) {
+             pr.Di(m.sonyAceptado.empty() && !m.cams[0].red && v.entradaDe == 'A' && !v.verSony, "«Cancelar» las deja sin aceptar");
+         }},
+        {"sony_otra_vez", [](V&, M&) {}, 1181, 626, 0, -1, -1, .4, [&](V& v, M&) { pr.Di(v.verSony, "y con «Condiciones» se vuelven a ver"); }},
+        {"sony_acepta", [](V&, M&) {}, 1147, 606, 0, -1, -1, 1, [&](V& v, M& m) {
+             const Camara& c = m.cams[0];
+             pr.Di(c.er.dentro && c.er.modelo == "ILME-FX6V" && c.dato.rec == 0 && c.dato.clip == "A004C012" && c.dato.d.at("ei") == "800" && c.dato.d.at("obt") == "180°" && c.dato.d.at("nd") == "Clear", "al aceptarlas, una FX6 contesta por red: " + (c.er.dentro ? "EI " + c.dato.d.at("ei") + ", " + c.dato.clip : c.er.nota));
+             pr.Di(m.TextoMontaje().find("\nsony\t1\t" + m.sonyAceptado) != std::string::npos && m.sonyAceptado.size() == 10, "queda guardado cuándo: " + m.sonyAceptado);
+             m.cams[0].mandos = true;
+             for (const auto& x : std::vector<std::pair<EstadoRed::Que, double>>{{EstadoRed::Ei, 1600}, {EstadoRed::Nd, 1.2}, {EstadoRed::Obt, 90}, {EstadoRed::Fps, 50}, {EstadoRed::Wb, 4300}, {EstadoRed::Tinte, -7}}) m.PonMando(m.cams[0], x.first, x.second);
+             sony->Rec(true);
+         }, false, [](V&, M& m) { return m.cams[0].er.dentro; }},
+        {"95_sony_dentro", [](V&, M&) {}, -1, -1, -1, -1, -1, .8, [&](V& v, M& m) {
+             pr.Di(sony->Vale(0xD21E) == 1600 && sony->Vale(0xD018) == 2 && sony->Vale(0xD14F) == 120 && sony->Vale(0xD00E) == 90000 && sony->Vale(0xD051) == 2 && sony->Vale(0xD052) == 50 && sony->Vale(0xD20F) == 4300 && sony->Vale(0xD00D) == -7, "con sus mandos");
+             pr.Di(m.cams[0].dato.rec == 1 && m.cams[0].recDe == Camara::Red_, "y dice cuándo graba");
+             v.entradaDe = 0;
+             m.frente = 0;
+             sony->Rec(false);
+         }, false, [&](V&, M& m) { return sony->Vale(0xD00D) == -7 && m.cams[0].dato.rec == 1; }},
+        {"sony_fuera", [](V&, M&) {}, -1, -1, -1, -1, -1, 1.7, [&](V&, M& m) {
+             pr.Di(!sony->dentro && !m.cams[0].red, "al pasar a otro programa se suelta, y queda libre para él");
+             sony = std::make_unique<SonySimulada>(true);
+             sony->pregunta = true;
+             m.cams[0].modelo = "FX3";
+             m.cams[0].ap = {{"cam", "127.0.0.1:" + std::to_string(sony->Puerto())}};
+             m.frente = 1;
+         }, false, [&](V&, M&) { return !sony->dentro; }},
+        {"sony_empareja", [](V&, M&) {}, -1, -1, -1, -1, -1, 5, [&](V&, M& m) {
+             pr.Di(m.cams[0].er.nota.find("acepta «Project X»") != std::string::npos, "sin contraseña, pide que se acepte en la cámara: " + m.cams[0].er.nota);
+             sony->pregunta = false;
+         }, false, [](V&, M& m) { return m.cams[0].er.nota.find("acepta") != std::string::npos; }},
+        {"sony_fx3", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             const Camara& c = m.cams[0];
+             pr.Di(c.er.dentro && c.er.modelo == "ILME-FX3" && c.dato.d.at("ei") == "800" && !c.er.m[EstadoRed::Nd].hay && !c.er.m[EstadoRed::Fps].escribe && c.er.m[EstadoRed::Tinte].max == 9, "y una FX3, que no lleva filtros ND: " + (c.er.dentro ? c.er.modelo : c.er.nota));
+             m.cams[0].ap.clear();
+         }, false, [](V&, M& m) { return m.cams[0].er.dentro; }},
+        {"sony_ssh", [&](V&, M& m) {
+             sony.reset();
+             if (puertoSsh.empty()) return;
+             sony = std::make_unique<SonySimulada>(false, 15740);  // el puerto de verdad: es al que pide pasar
+             m.cams[0].modelo = "BURANO";
+             m.cams[0].ap = {{"cam", "127.0.0.1:" + puertoSsh, "dit", "clave"}};
+         }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             if (puertoSsh.empty()) return;
+             Camara& c = m.cams[0];
+             pr.Di(c.er.dentro && c.dato.rec == 0 && c.ap[0].huella.size() == 43 && m.TextoMontaje().find(c.ap[0].huella) != std::string::npos, "con usuario y contraseña entra por SSH, y recuerda qué cámara es: " + (c.er.dentro ? c.ap[0].huella : c.er.nota));
+             sony->Rec(true);
+         }, false, [&](V&, M& m) { return puertoSsh.empty() || m.cams[0].er.dentro; }},
+        {"sony_ssh_2", [](V&, M&) {}, -1, -1, -1, -1, -1, .8, [&](V&, M& m) {
+             if (puertoSsh.empty()) return;
+             pr.Di(m.cams[0].dato.rec == 1, "y también dice cuándo graba");
+             m.cams[0].ap[0].clave = "otra";
+             m.cams[0].redDe.clear();
+         }},
+        {"sony_ssh_3", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             if (puertoSsh.empty()) return;
+             pr.Di(m.cams[0].er.nota == "el usuario o la contraseña no valen", "con otra contraseña no entra, y lo dice: " + m.cams[0].er.nota);
+             m.cams[0].ap[0].clave = "clave";
+             m.cams[0].ap[0].huella = "no es la misma";
+             m.cams[0].redDe.clear();
+         }, false, [&](V&, M& m) { return puertoSsh.empty() || m.cams[0].er.nota.find("no valen") != std::string::npos; }},
+        {"sony_ssh_4", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             if (!puertoSsh.empty()) pr.Di(m.cams[0].er.nota.find("ya no es la misma cámara") == 0, "y si no es la misma cámara, no le da la contraseña: " + m.cams[0].er.nota);
+             m.cams[0].ap.clear();
+         }, false, [&](V&, M& m) { return puertoSsh.empty() || m.cams[0].er.nota.find("ya no es") == 0; }},
+        {"fx9", [&](V&, M& m) {
+             sony.reset();
+             web = std::make_unique<CamaraWeb>(CamaraRed::Venice);
+             m.cams[0].modelo = "FX9";
+             m.cams[0].ap = {{"cam", "127.0.0.1:" + std::to_string(web->Puerto()), "admin", "la que sea"}};
+             m.sonyAceptado.clear();
+         }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             const Camara& c = m.cams[0];
+             pr.Di(c.er.dentro && c.er.modelo == "FX9" && c.dato.d.at("ei") == "800" && !c.er.m[EstadoRed::Ei].escribe, "una FX9 entra como la VENICE, sin esas condiciones, y sus mandos solo se ven");
+             m.cams[0].ap.clear();
+             m.cams[0].modelo = venA[0]; m.cams[0].curva = venA[1]; m.cams[0].ei = venA[2];
+             m.frente = -1;
+         }, false, [](V&, M& m) { return m.cams[0].er.dentro; }},
+        {"96_sony_ajustes", [&](V& v, M&) { v.pantalla = V::Ajustes; v.ajuste = "general"; }, -1, -1, -1, -1, -1, .3, [&](V& v, M&) { v.pantalla = V::Principal; web.reset(); }},
         // ---- la cámara por red y el REC leído en la imagen, con una tarjeta que no lo deja leer
         {"camara_por_red", [&](V& v, M& m) {
              SimulaCamara("sim:1", {});

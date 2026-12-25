@@ -49,6 +49,7 @@ public:
     OpcionesExportar op;
     bool salir = false;
     char entradaDe = 0;              // cámara que se está configurando
+    bool verSony = false;            // las condiciones de Sony, a la vista
     int layout = 0, capa = -1, colDer = 0;
     bool escAbierto = false, panelCol = false;
     std::string ordenCol;            // "" = el orden del grupo
@@ -168,6 +169,8 @@ private:
     void VentanaEscalas();           // las de False Color (InterfazEscalas.cpp)
     void EligeEscala(const std::string& id);
     void VentanaRouter();            // InterfazRouter.cpp
+    void DialogoSony();              // InterfazLayouts.cpp
+    std::string sonyVisto;           // para qué IP se ha enseñado ya sola
     std::vector<int> RutaAhora() const;
     int rouEd = -1;                  // la combinación a la que se le cambia el nombre
     std::string rouNombre;

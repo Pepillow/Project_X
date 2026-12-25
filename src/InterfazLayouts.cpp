@@ -410,14 +410,21 @@ void Interfaz::AparatosDe(Camara& c) {
             Tarjeta tj("ap", 0x26292c, 8);
             std::string nom;
             for (const auto& x : Aparatos()) if (a.t == x.id) nom = x.nombre;
-            const bool cam_ = a.t == "cam", ven = MarcaRed(c.modelo) == CamaraRed::Venice;
+            const bool cam_ = a.t == "cam", son = MarcaRed(c.modelo) == CamaraRed::Sony, ven = son || MarcaRed(c.modelo) == CamaraRed::Venice || MarcaRed(c.modelo) == CamaraRed::Fx9, falta = cam_ && !a.ip.empty() && m.FaltaSony(c);
             TxtFila(nom, kTexto, 13, false, 22);
             ImGui::SameLine(0, P(10));
             const std::string e = a.ip.empty() ? "Falta la IP" : !cam_ ? "Se guarda, pero aún no se conecta" : c.er.dentro ? c.er.modelo.empty() ? "Conectada" : "Conectada · " + c.er.modelo : c.er.nota.empty() ? "Conectando…" : c.er.nota;
             const bool solt = cam_ && !a.ip.empty() && MarcaRed(c.modelo) >= 0;
             TxtCorto(e, ImGui::GetContentRegionAvail().x - P(solt ? 118 : 28), cam_ && c.er.dentro ? 0x6fd38f : kAmbar, 12, false, 22);
             Derecha(P(solt ? 112 : 22));
-            if (solt) { SueltaCamara(c, a, 82, 22); ImGui::SameLine(0, P(8)); }
+            if (falta) {
+                Bot b;
+                b.w = 82; b.h = 22; b.pt = 12; b.margen = 6;
+                b.borde = 0xd9a93a;
+                b.tip = "Hay que aceptarlas una vez, antes de conectar una FX3, una FX6 o una BURANO";
+                if (Boton("Condiciones", b) || (sonyVisto != a.ip && !ImGui::IsAnyItemActive())) { verSony = true; sonyVisto = a.ip; }  // la primera vez, sola
+                ImGui::SameLine(0, P(8));
+            } else if (solt) { SueltaCamara(c, a, 82, 22); ImGui::SameLine(0, P(8)); }
             if (Equis("x", "Quitar", 22, 22)) fuera = (int)i;
             const float wt = ImGui::GetContentRegionAvail().x / S;
             auto texto = [&](const char* id, const char* r, std::string& v, float an, const char* pista, const char* tip = nullptr, bool tapa = false) {
@@ -438,11 +445,14 @@ void Interfaz::AparatosDe(Camara& c) {
             if (cam_ && !ven) {
                 texto("ip", "IP", a.ip, (wt - 10) / 2, "172.16.10.20", "La de la cámara. También vale a través de un BitBox, un Spudnik o un Set Link Nano, si están en la misma red");
             } else if (cam_) {
-                texto("ip", "IP", a.ip, an * 2, "172.16.10.20", "La de la cámara. Solo deja entrar a uno a la vez: cierra su página web si la tienes abierta");
+                const std::string era = a.ip + "|" + a.usuario + "|" + a.clave;
+                const char* donde = son ? "En la cámara, en su menú de red: «Access Authen. Info». Si tiene apagado «Access Authentication», déjalos vacíos y acepta «Project X» en su pantalla" : "La de su Web Remote: en la cámara, Technical › Authentication. Se guarda en este ordenador";
+                texto("ip", "IP", a.ip, an * 2, "172.16.10.20", son ? "La de la cámara. Solo deja entrar a un programa a la vez" : "La de la cámara. Solo deja entrar a uno a la vez: cierra su página web si la tienes abierta");
                 ImGui::SameLine();
-                texto("us", "Usuario", a.usuario, an, "admin");
+                texto("us", "Usuario", a.usuario, an, son ? "" : "admin", son ? donde : nullptr);
                 ImGui::SameLine();
-                texto("cl", "Contraseña", a.clave, an, "", "La de su Web Remote: en la cámara, Technical › Authentication. Se guarda en este ordenador", true);
+                texto("cl", "Contraseña", a.clave, an, "", donde, true);
+                if (era != a.ip + "|" + a.usuario + "|" + a.clave) { a.huella.clear(); c.redDe.clear(); }  // al cambiar su contraseña, la cámara cambia también de huella
             } else {
                 texto("ip", "IP", a.ip, an, "172.16.10.2");
                 elige("rec", "Look que recibe", a.recibe, {"SDR", "HDR"}, an, "Si el look tiene las dos salidas, cuál se le manda. Siempre recibe el log de la cámara");
@@ -451,12 +461,42 @@ void Interfaz::AparatosDe(Camara& c) {
                     elige("sal", "Sale hacia el monitor", a.sale, {"Legal", "Full"}, an, "Los niveles de la salida de la caja");
                 }
             }
-            if (cam_) TxtFila("Da el REC, los datos del clip y sus mandos, abajo en Color. Mandarle el look, aún no", kGris, 11, false, 18);
+            if (cam_) TxtFila(MarcaRed(c.modelo) == CamaraRed::Fx9 ? "Da el REC y los datos del clip. Sus mandos solo se ven. Sin probar con ninguna FX9" : "Da el REC, los datos del clip y sus mandos, abajo en Color. Mandarle el look, aún no", kGris, 11, false, 18);
         }
         ImGui::PopID();
     }
     if (fuera >= 0) c.ap.erase(c.ap.begin() + fuera);
     Hueco(w / S, 0);
+}
+// Lo que pide la licencia con la que se hizo el control de estas cámaras: explicarlo y que se acepte antes de conectar ninguna (NOTICE)
+void Interfaz::DialogoSony() {
+    if (!AbreDialogo("Condiciones de Sony", 520)) return;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(8), P(10)));
+    TxtFila("Antes de conectar una cámara Sony", kTexto, 16, true);
+    Parrafo("Project X no es de Sony, y Sony no da soporte de este programa.", kTexto, 13);
+    Parrafo("Según la licencia de Sony, una cámara controlada con este programa queda fuera de la garantía del fabricante. Si es alquilada, consúltalo antes con la casa de alquiler.", kTexto, 13);
+    Parrafo("Solo se puede usar para el control normal de la cámara. No se puede usar para armas, para transportar explosivos u otros materiales peligrosos, ni para actividades militares.", kTexto, 13);
+    Parrafo("Vale para FX3, FX6 y BURANO. El texto completo está en el archivo NOTICE, junto al programa.", kGris, 12);
+    Hueco(1, 2);
+    const bool ya = !m.sonyAceptado.empty();
+    if (ya) TxtFila("Aceptadas el " + m.sonyAceptado, kGris, 12, false, 32);
+    else Hueco(1, 0);
+    if (ya) ImGui::SameLine();
+    Derecha(P(ya ? 96 : 200));
+    Bot b;
+    b.h = 32;
+    b.w = 96;
+    bool cierra = false;
+    if (Boton(ya ? "Cerrar" : "Cancelar", b) || ImGui::IsKeyPressed(ImGuiKey_Escape)) cierra = true;
+    if (!ya) {
+        ImGui::SameLine();
+        b.fondo = kAzul;
+        b.texto = 0xffffff;
+        if (Boton("Acepto", b)) { m.AceptaSony(); cierra = true; }
+    }
+    if (cierra) { verSony = false; ImGui::CloseCurrentPopup(); }
+    ImGui::PopStyleVar();
+    CierraDialogo();
 }
 void Interfaz::DialogoEntrada() {
     Camara* c = m.Busca(entradaDe);
@@ -565,6 +605,8 @@ void Interfaz::DialogoEntrada() {
     d->AddLine(ImGui::GetCursorScreenPos(), ImGui::GetCursorScreenPos() + ImVec2(w, 0), C(kLinea));
     Hueco(1, 1);
     AparatosDe(*c);
+    const bool enSony = verSony;
+    if (verSony) DialogoSony();
     Hueco(1, 2);
     Hueco(1, 0);
     Derecha(P(96));
@@ -573,7 +615,7 @@ void Interfaz::DialogoEntrada() {
     b.texto = 0xffffff;
     b.h = 32;
     b.w = 96;
-    if (Boton("Listo", b) || quita || ImGui::IsKeyPressed(ImGuiKey_Escape)) { entradaDe = 0; ImGui::CloseCurrentPopup(); }
+    if (Boton("Listo", b) || quita || (!enSony && ImGui::IsKeyPressed(ImGuiKey_Escape))) { entradaDe = 0; ImGui::CloseCurrentPopup(); }
     ImGui::PopStyleVar();
     CierraDialogo();
     if (quita) { m.QuitaCamara(c->id); cam = m.cams[0].id; nodo = -1; }

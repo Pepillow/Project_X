@@ -53,6 +53,33 @@ private:
     std::thread hilo_;
     std::vector<std::thread> otros_;
 };
+// Una Sony por Camera Remote: una FX6 o una FX3, con lo que dan las de verdad. Solo deja entrar a uno a la vez
+class SonySimulada {
+public:
+    explicit SonySimulada(bool fx3, int puerto = 0);
+    ~SonySimulada();
+    int Puerto() const { return puerto_; }
+    void Pon(int dato, double v);            // como si se tocara en la cámara
+    double Vale(int dato);
+    void Rec(bool si) { if (fx3_) Pon(0xD21D, si); else Pon(0xE010, si ? 4 : 3); }
+    std::atomic<bool> dentro{false}, pregunta{false};  // pregunta: hay que aceptarlo en su pantalla
+    std::atomic<int> pulsadas{0};
+
+private:
+    struct Valor { int tipo, en; bool cambia; double v; std::vector<double> op; std::string t; double min = 0, max = 0; };
+    void Corre();
+    void Una();
+    std::string Datos(long desde);
+    bool fx3_;
+    int puerto_;
+    std::mutex m_;
+    std::map<int, Valor> v_;
+    std::map<int, long> n_;
+    long va_ = 1, avisado_ = 1;
+    std::atomic<bool> fin_{false};
+    Tcp oye_;
+    std::thread hilo_;
+};
 // Un router de vídeo en la red: un Videohub o un Kumo de 8 × 8
 class RouterSimulado {
 public:

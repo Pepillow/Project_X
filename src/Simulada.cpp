@@ -399,6 +399,128 @@ void CamaraWeb::Corre() {
     }
 }
 
+// ------------------------------------------------------------------ Sony por Camera Remote
+SonySimulada::SonySimulada(bool fx3, int puerto) : fx3_(fx3), puerto_(puerto) {
+    const std::vector<double> angulos = {5600, 11200, 22500, 45000, 90000, 144000, 172800, 180000, 270000, 360000};
+    v_ = {{0xD00E, {6, 1, true, 180000, angulos, ""}}, {0xD010, {2, 1, true, 2, {1, 2}, ""}}, {0xD286, {2, 2, true, 8, {}, ""}}, {0xD20F, {4, 1, true, 5600, {}, "", 2000, 15000}},
+          {0xE00B, {0xFFFF, 2, false, 0, {}, "A004C012"}}, {0xD0A0, {0x4004, 1, true, 0, {}, ""}}};
+    if (fx3) {
+        v_[0xD21D] = {2, 2, false, 0, {}, ""};
+        v_[0xD022] = {4, 1, true, 800, {400, 800, 1600, 3200}, ""};
+        v_[0xD21E] = {6, 0, true, 0, {}, ""};
+        v_[0xD210] = {2, 1, true, 192, {}, "", 0x9C, 0xE4};
+    } else {
+        v_[0xE010] = {2, 2, false, 3, {}, ""};
+        v_[0xD022] = {4, 0, true, 0, {}, ""};
+        v_[0xD21E] = {6, 1, true, 800, {800, 1000, 1250, 1600, 2000}, ""};
+        v_[0xD00D] = {1, 1, true, 0, {}, "", -99, 99};
+        v_[0xD018] = {2, 1, true, 1, {1, 2}, ""};
+        v_[0xD14F] = {4, 1, true, 60, {60, 90, 120, 150, 180, 210}, ""};
+        v_[0xD011] = {2, 2, false, 3, {}, ""};
+        v_[0xD051] = {2, 1, true, 1, {1, 2}, ""};
+        v_[0xD052] = {4, 1, true, 60, {24, 25, 30, 48, 50, 60, 100, 120}, ""};
+    }
+    oye_.Escucha(puerto_);
+    hilo_ = std::thread([this] { Corre(); });
+}
+SonySimulada::~SonySimulada() { fin_ = true; hilo_.join(); }
+void SonySimulada::Pon(int d, double v) { std::lock_guard<std::mutex> l(m_); v_[d].v = v; n_[d] = ++va_; }
+double SonySimulada::Vale(int d) { std::lock_guard<std::mutex> l(m_); return v_[d].v; }
+namespace {
+void Mete(std::string& s, long long v, int n) { for (int i = 0; i < n; ++i) s += (char)(v >> (8 * i) & 255); }
+unsigned Saca(const std::string& s, size_t p, int n) { unsigned v = 0; for (int i = 0; i < n && p + i < s.size(); ++i) v |= (unsigned)(unsigned char)s[p + i] << (8 * i); return v; }
+}
+std::string SonySimulada::Datos(long desde) {  // con 'm_'
+    std::string s;
+    long cuantos = 0;
+    for (const auto& x : v_) {
+        const Valor& v = x.second;
+        if (desde && n_[x.first] <= desde) continue;
+        ++cuantos;
+        Mete(s, x.first, 2); Mete(s, v.tipo, 2); Mete(s, v.cambia, 1); Mete(s, v.en, 1);
+        if (v.tipo == 0xFFFF) { for (int k = 0; k < 2; ++k) { Mete(s, (long long)v.t.size() + 1, 1); for (char c : v.t) Mete(s, c, 2); Mete(s, 0, 2); } Mete(s, 0, 1); continue; }
+        if (v.tipo & 0x4000) { Mete(s, 0, 4); Mete(s, 2, 4); Mete(s, 7, 2); Mete(s, 9, 2); Mete(s, 0, 1); continue; }
+        const int n = v.tipo <= 2 ? 1 : v.tipo <= 4 ? 2 : v.tipo <= 6 ? 4 : 8;
+        Mete(s, 0, n); Mete(s, (long long)v.v, n);
+        Mete(s, v.max > v.min ? 1 : 2, 1);
+        if (v.max > v.min) { Mete(s, (long long)v.min, n); Mete(s, (long long)v.max, n); Mete(s, 1, n); }
+        else for (int k = 0; k < 2; ++k) { Mete(s, (long long)v.op.size(), 2); for (double o : v.op) Mete(s, (long long)o, n); }
+    }
+    std::string r;
+    Mete(r, cuantos, 8);
+    return r + s;
+}
+void SonySimulada::Una() {
+    Tcp c[2];
+    if (!oye_.Acepta(c[0], 50)) return;
+    std::string b[2], lleva;
+    auto manda = [&](int k, int tipo, const std::string& d) { std::string s; Mete(s, 8 + (long long)d.size(), 4); Mete(s, tipo, 4); s += d; c[k].Envia(s.data(), s.size()); };
+    auto saca = [&](int k, int& tipo, std::string& d) { char x[8192]; const int n = c[k].Recibe(x, sizeof(x), 10); if (n > 0) b[k].append(x, (size_t)n); if (n < 0) return -1; const size_t z = Saca(b[k], 0, 4); if (b[k].size() < 8 || b[k].size() < z) return 0; tipo = (int)Saca(b[k], 4, 4); d = b[k].substr(8, z - 8); b[k].erase(0, z); return 1; };
+    long visto = 0;
+    int fases = 0;
+    unsigned op = 0, orden = 0, p1 = 0;
+    bool sesion = false, prioridad = false;
+    while (!fin_) {
+        int t = 0;
+        std::string d;
+        for (int k = 0; k < 2; ++k) {
+            if (!c[k].Abierta()) continue;
+            const int r = saca(k, t, d);
+            if (r < 0) { dentro = false; return; }
+            if (r) break;
+            t = 0;
+        }
+        { Tcp otro; if (c[1].Abierta() && oye_.Acepta(otro, 0)) otro.Cierra(); }  // uno a la vez: al segundo se le cuelga
+        if (t == 1) {
+            while (pregunta && !fin_) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            std::string s;
+            Mete(s, 77, 4); s += std::string(16, 'x'); Mete(s, 0, 2); Mete(s, 0x10000, 4);
+            manda(0, 2, s);
+            for (int i = 0; i < 100 && !fin_ && !c[1].Abierta(); ++i) oye_.Acepta(c[1], 50);
+        }
+        if (t == 3) manda(1, 4, "");
+        if (t == 13) manda(0, 14, "");
+        bool toca = false;
+        if (t == 6) { op = Saca(d, 4, 2); orden = Saca(d, 6, 4); p1 = Saca(d, 10, 4); lleva.clear(); toca = Saca(d, 0, 4) == 1; }
+        if (t == 12) { lleva = d.substr(4); toca = true; }
+        if (toca) {
+            unsigned r = 0x2001;
+            std::string trae;
+            if (op == 0x1002) { if (sesion) r = 0x201E; sesion = true; }
+            if (op == 0x1003) sesion = false;
+            if (op == 0x9201) { ++fases; Mete(trae, 0, 8); }
+            if (op == 0x9202 && fases == 2) { Mete(trae, 300, 2); Mete(trae, 1, 4); Mete(trae, 0xD00E, 2); Mete(trae, fx3_ ? 1 : 2, 4); Mete(trae, 0xD2C8, 2); if (!fx3_) Mete(trae, 0xF001, 2); }
+            if (op == 0x1001) { Mete(trae, 100, 2); Mete(trae, 17, 4); Mete(trae, 100, 2); Mete(trae, 0, 1); Mete(trae, 0, 2); for (int i = 0; i < 5; ++i) { Mete(trae, i, 4); for (int k = 0; k < i; ++k) Mete(trae, 0x1001, 2); }
+                for (const std::string& x : {std::string("Sony Corporation"), std::string(fx3_ ? "ILME-FX3" : "ILME-FX6V"), std::string("6.00")}) { Mete(trae, (long long)x.size() + 1, 1); for (char q : x) Mete(trae, q, 2); Mete(trae, 0, 2); } }
+            if (op == 0x9209) { if (fases < 3) r = 0x2002; std::lock_guard<std::mutex> l(m_); trae = Datos(p1 ? visto : 0); visto = va_; dentro = true; }
+            if (op == 0x9205) {
+                bool bien = false;
+                { std::lock_guard<std::mutex> l(m_); const auto i = v_.find((int)p1); if (p1 == 0xD25A) prioridad = bien = true; else if (i != v_.end() && prioridad && i->second.cambia && i->second.en == 1) { const unsigned x = Saca(lleva, 0, 4); i->second.v = i->second.tipo == 1 ? (double)(int8_t)x : x; n_[i->first] = ++va_; bien = true; } }
+                if (!bien) r = 0x2009;
+            }
+            if (op == 0x9207) { ++pulsadas; if (p1 == 0xD2C8) Rec(Saca(lleva, 0, 2) == 2); }
+            if (!trae.empty()) {
+                std::string s;
+                Mete(s, orden, 4);
+                std::string a = s;
+                Mete(a, (long long)trae.size(), 8);
+                manda(0, 9, a);
+                for (size_t q = 0; q < trae.size(); q += 100) manda(0, 10, s + trae.substr(q, 100));  // en trozos, como la de verdad
+                manda(0, 12, s);
+            }
+            std::string s;
+            Mete(s, r, 2); Mete(s, orden, 4);
+            manda(0, 7, s);
+            if (op == 0x1003) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); dentro = false; return; }
+        }
+        bool nuevo;
+        { std::lock_guard<std::mutex> l(m_); nuevo = dentro && va_ > avisado_; avisado_ = va_; }
+        if (nuevo) { std::string s; Mete(s, 0xC203, 2); Mete(s, 0, 4); Mete(s, 0, 4); manda(1, 8, s); }
+    }
+    dentro = false;
+}
+void SonySimulada::Corre() { while (!fin_) Una(); }
+
 // ------------------------------------------------------------------ router de vídeo
 namespace {
 const char* kEntra[8] = {"LUT box A", "LUT box B", "Tarjeta 1", "Tarjeta 2", "Camara A", "Camara B", "Grafismo", "Barras"};

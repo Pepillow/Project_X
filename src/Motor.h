@@ -61,6 +61,7 @@ struct Aparato {  // lo que cuelga de una cámara y va por red
     std::string t = "cb";           // cb, b1, b2, is, co: LUT boxes; cam: la propia cámara; hd: un monitor SmallHD
     std::string ip, usuario, clave, recibe = "SDR", manda = "Programa", sale = "Legal";
     bool suelta = false;            // la cámara, soltada a mano para que entre otro programa
+    std::string huella;             // la de su SSH, para saber que es la misma
 };
 struct TipoAparato { const char *id, *nombre; };
 const std::vector<TipoAparato>& Aparatos();
@@ -246,6 +247,10 @@ public:
     void RecuerdaOjo(const Camara& c);               // ya enseñado: vale para las demás de ese modelo
     void TraeOjo(Camara& c);                         // el de su modelo, si no tiene el suyo
     bool OjoDeModelo(const Camara& c) const;         // es el guardado
+    std::string sonyAceptado;                        // cuándo se aceptaron las condiciones de Sony (NOTICE); vacío: FX3, FX6 y BURANO no se conectan
+    bool FaltaSony(const Camara& c) const;
+    void AceptaSony();                               // solo desde su ventana: lo acepta quien usa el programa
+    std::string idEquipo;                            // con el que se presenta a las que hay que emparejar: siempre el mismo
     bool sueltaCamaras = true;                       // las que van por red, al pasar a otro programa
     int frente = -1;                                 // para las pruebas: 1 o 0; −1, lo que diga el sistema
     char elegida = 'A';                              // la cámara elegida en Color: manda si dos comparten monitor
