@@ -1386,7 +1386,7 @@ int ProjectXMain(int argc, char** argv) {
         {"92_nodo_menu_cambia", [&](V& v, M& m) { m.cams[0].look.nodos[v.nodo].g.temp = .3; v.Haz("nodo_copia"); v.AbreMenu("clip", "A012C004"); }, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) {
              const std::string q = m.PegaNodoEn(v.sel, Motor::Quita);
              bool igual = true;
-             for (size_t i = 0; i < v.sel.size(); ++i) { igual = igual && IgualLook(m.LookDeClip(v.sel[i]), looksA[i]); if (Clip* k = m.pr.Busca(v.sel[i])) k->look = looksA[i]; }
+             for (size_t i = 0; i < v.sel.size(); ++i) { igual = igual && IgualLook(m.LookDeClip(v.sel[i]), looksA[i]); if (Clip* k = m.pr.Busca(v.sel[i])) { k->look = looksA[i]; k->modificado = false; } }
              pr.Di(igual, "y se quita de todos sin tocar lo demás: " + q);
              Pulsa(ImGuiKey_Escape);
              m.nodoCopiado = NodoCopiado();
