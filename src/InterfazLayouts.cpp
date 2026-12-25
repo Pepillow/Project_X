@@ -446,7 +446,7 @@ void Interfaz::AparatosDe(Camara& c) {
                 texto("ip", "IP", a.ip, (wt - 10) / 2, "172.16.10.20", "La de la cámara. También vale a través de un BitBox, un Spudnik o un Set Link Nano, si están en la misma red");
             } else if (cam_) {
                 const std::string era = a.ip + "|" + a.usuario + "|" + a.clave;
-                const char* donde = son ? "En la cámara, en su menú de red: «Access Authen. Info». Si tiene apagado «Access Authentication», déjalos vacíos y acepta «Project X» en su pantalla" : "La de su Web Remote: en la cámara, Technical › Authentication. Se guarda en este ordenador";
+                const char* donde = son ? "En la cámara, en su menú de red: «Access Authen. Info» en la FX3 y «Show Authentication» en la BURANO. Si tiene apagado «Access Authentication», déjalos vacíos y acepta «Project X» en su pantalla" : "La de su Web Remote: en la cámara, Technical › Authentication. Se guarda en este ordenador";
                 texto("ip", "IP", a.ip, an * 2, "172.16.10.20", son ? "La de la cámara. Solo deja entrar a un programa a la vez" : "La de la cámara. Solo deja entrar a uno a la vez: cierra su página web si la tienes abierta");
                 ImGui::SameLine();
                 texto("us", "Usuario", a.usuario, an, son ? "" : "admin", son ? donde : nullptr);

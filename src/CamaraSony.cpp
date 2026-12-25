@@ -210,7 +210,7 @@ std::string CamaraRed::Dentro::Una_Sony() {
         std::string otro;
         if (!puerto && x.Conecta(ip, ssh ? 15740 : 22, 1500, otro)) {
             pausa = 10;
-            return ssh ? "tiene apagado «Access Authentication»: borra aquí la contraseña para emparejarla" : "pide usuario y contraseña: están en su menú, en «Access Authen. Info»";
+            return ssh ? "tiene apagado «Access Authentication»: borra aquí la contraseña para emparejarla" : "pide usuario y contraseña: están en su menú de red";
         }
         return err;
     }
