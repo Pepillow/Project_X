@@ -1,0 +1,32 @@
+CARTAS PARA DAVINCI RESOLVE
+
+CONEXIÓN
+DaVinci (DeckLink, UltraStudio o KONA) > SDI > entrada de la LUT box > salida de la LUT box > monitor con waveform.
+Sin waveform en el monitor: lleva la salida de la caja a una entrada de otra tarjeta y mírala con los scopes de Rotato.
+
+AJUSTES DEL PROYECTO
+1. Master Settings: línea de tiempo de 1920 x 1080 a 25 fps.
+2. Master Settings > Video Monitoring: 1080p25, 10 bits, Data Levels en «Video».
+3. Color Management: DaVinci YRGB, sin gestión de color. Sin LUT de vídeo ni de proyecto.
+4. Importa los seis TIFF. Clic derecho > Clip Attributes > Data Levels: Full.
+5. Ponlos en la línea de tiempo sin tocar nada de color.
+
+COMPROBACIÓN, ANTES DE LA CAJA
+Conecta DaVinci directo al monitor con «01 Niveles»: el waveform debe marcar negro 64 y blanco 940.
+Con Data Levels en «Full», negro 0 y blanco 1023 (algunas tarjetas recortan a 4 y 1019).
+
+QUÉ ES CADA UNA
+01 Niveles: barras, degradado, once grises de 0 a 100 % y bloques de negro, medio y blanco. Para rango y niveles.
+02 Carta en LogC4: grises de -6 a +6 pasos, degradado, colores y tonos de piel, en LogC4, la curva de la Alexa 35. Es la «cámara».
+03 a 06 Esperado: cómo debe quedar la 02 con cada pipeline, calculado punto a punto con OpenColorIO, sin LUT.
+
+CÓMO COMPARAR
+1. Con la 02, manda el pipeline a la caja y haz una foto del monitor.
+2. Apaga el LUT de la caja y pon la carta «Esperado» de ese pipeline. Debe verse igual.
+Unos puntos de diferencia son normales: la caja usa un LUT de 33, 26 o 17 puntos y la carta es exacta.
+
+GRISES ESPERADOS (R G B, 10 bits, niveles de vídeo), fila de arriba, bloques 4, 7 y 10
+03 A: 164 149 138 | 477 395 352 | 848 749 710
+04 B: 165 150 141 | 496 400 347 | 892 828 778
+05 C: 146 136 122 | 408 378 352 | 778 734 711
+06 D: 102 151 178 | 388 400 427 | 825 750 736

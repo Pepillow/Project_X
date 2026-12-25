@@ -5,16 +5,28 @@ on:
 jobs:
   d:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
         with: { arch: x64 }
+      - name: FFmpeg
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $u = gh api repos/BtbN/FFmpeg-Builds/releases/latest --jq '[.assets[] | select(.name | test("win64-lgpl-shared-[0-9.]+\\.zip$"))] | sort_by(.name) | last | .browser_download_url'
+          Invoke-WebRequest $u -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg
+          $d = (Get-ChildItem ffmpeg -Directory | Select-Object -First 1).FullName
+          "FFMPEG_DIR=$d" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - run: cmake -B build -A x64 -DFFMPEG_DIR="$env:FFMPEG_DIR"
+      - run: cmake --build build --config Release
       - shell: pwsh
         run: |
-          cl /nologo /EHsc /std:c++17 /utf-8 dialogo.cpp ole32.lib shell32.lib user32.lib uuid.lib comdlg32.lib
-          foreach ($x in @(@('mta','D:\'),@('mta_archivo','C:\Windows\win.ini'),@('mta_varios','x'),@('hilo','C:\'),@('hilo','D:\'),@('hilo','C:\Windows'))) { $m = $x[0]; $c = $x[1]; if ($true) {
-            $p = Start-Process -FilePath .\dialogo.exe -ArgumentList $m,$c -PassThru -NoNewWindow -RedirectStandardOutput s.txt
-            if (-not $p.WaitForExit(60000)) { $p.Kill(); 'MATADO' }
-            Get-Content s.txt -Encoding utf8; "  salida $($p.ExitCode)" } }
+          $v = "$PWD\pruebas\senal_logc4.mov"
+          $p = Start-Process -FilePath build/Release/ProjectX.exe -ArgumentList '--selftest','autoprueba','--video',$v,'--solo','00_principal,elige_disco,elige_disco_cancela,70_buscador_real,71_buscador_davinci,72_buscador_cancela' -PassThru
+          if (-not $p.WaitForExit(420000)) { $p.Kill(); 'COLGADO' }
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          Get-Content autoprueba/resultado.txt -Encoding utf8
           exit 0

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ajustes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{scrollbar-width:thin;scrollbar-color:#2e3236 transparent}*:hover{scrollbar-color:#3a3f44 transparent}
+a{color:#9cc4ff;text-decoration:none}a:hover{color:#c7ddff}
+button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
+</style>
+</helmet>
+<div style="width:980px;height:680px;box-sizing:border-box;background:#1c1e20;color:#e3e3e3;font-family:Inter,system-ui,sans-serif;font-size:13px;display:flex;flex-direction:column;border:1px solid #2e3134;border-radius:10px;overflow:hidden">
+<div style="height:44px;flex-shrink:0;display:flex;align-items:center;padding:0 16px;background:#202224;border-bottom:1px solid #2e3134">
+<span style="font-weight:600">Ajustes</span><div style="flex:1"></div><a href="Main.dc.html" style="padding:5px 12px;border-radius:5px;background:#2a2d30;color:#e3e3e3">Cerrar</a>
+</div>
+<div style="flex:1;min-height:0;display:flex">
+<div style="width:200px;flex-shrink:0;border-right:1px solid #2e3134;padding:10px;display:flex;flex-direction:column;gap:2px">
+<div style="font-size:11px;color:#8d949a;padding:6px 8px">Programa</div>
+<sc-for list="{{appTabs}}" as="t" hint-placeholder-count="5"><button onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button></sc-for>
+<div style="font-size:11px;color:#8d949a;padding:12px 8px 6px">Este proyecto</div>
+<sc-for list="{{projTabs}}" as="t" hint-placeholder-count="3"><button onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button></sc-for>
+</div>
+<div style="flex:1;min-width:0;padding:20px 24px;overflow:auto;display:flex;flex-direction:column;gap:14px">
+<div style="font-size:16px;font-weight:600">{{title}}</div>
+<div style="color:#a7adb3;line-height:1.4">{{intro}}</div>
+<sc-for list="{{fields}}" as="f" hint-placeholder-count="6">
+<div style="display:flex;align-items:center;gap:16px">
+<span style="width:220px;flex-shrink:0;color:#a7adb3">{{f.k}}</span>
+<sc-if value="{{f.tx}}" hint-placeholder-val="{{ true }}"><div style="flex:1;min-height:30px;border-radius:4px;background:#2a2d30;display:flex;align-items:center;padding:0 10px">{{f.v}}</div></sc-if><sc-if value="{{f.el}}" hint-placeholder-val="{{ false }}"><select aria-label="{{f.k}}" value="{{f.v}}" onChange="{{f.set}}" style="flex:1;height:30px;border:0;border-radius:4px;background:#2a2d30;color:#e3e3e3;padding:0 8px;font:inherit"><sc-for list="{{f.o}}" as="x" hint-placeholder-count="3"><option value="{{x}}">{{x}}</option></sc-for></select></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{showEt}}" hint-placeholder-val="{{ false }}"><sc-for list="{{ets}}" as="e" hint-placeholder-count="7"><div style="display:flex;align-items:center;gap:10px"><button onClick="{{e.pick}}" aria-label="Cambiar el color" aria-pressed="{{e.on}}" title="{{e.d}}" style="width:34px;height:30px;border:2px solid {{e.b}};border-radius:6px;background:{{e.c}};padding:0"></button><input aria-label="Nombre" defaultValue="{{e.n}}" style="flex:1;height:30px;border:0;border-radius:4px;background:#2a2d30;color:#e3e3e3;padding:0 10px;font:inherit"></div></sc-for><div style="padding:10px;border-radius:8px;background:#26292c;display:flex;flex-direction:column;gap:8px"><span style="font-size:11px;color:#a7adb3">Color de «{{etAct}}»</span><div style="display:grid;grid-template-columns:repeat(9, minmax(0, 1fr));gap:6px"><sc-for list="{{paleta}}" as="x" hint-placeholder-count="17"><button onClick="{{x.go}}" aria-label="{{x.n}}" title="{{x.t}}" style="height:26px;border:2px solid {{x.b}};border-radius:5px;background:{{x.c}};padding:0"></button></sc-for></div></div></sc-if>
+<sc-if value="{{showDeck}}" hint-placeholder-val="{{ false }}">
+<div style="display:grid;grid-template-columns:repeat(5, minmax(0, 1fr));gap:8px;max-width:520px">
+<sc-for list="{{deck}}" as="d" hint-placeholder-count="15"><div style="height:72px;border-radius:8px;background:{{d.bg}};display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:12px;font-weight:600;line-height:1.25;padding:4px;box-sizing:border-box;color:{{d.color}}"><span>{{d.l}}</span><span style="font-size:10px;font-weight:400;opacity:.85">{{d.s}}</span></div></sc-for>
+</div>
+<div style="font-size:12px;color:#8d949a">Las teclas enseñan cómo está cada cosa. Con el programa de Elgato abierto no se usa, porque los dos escribirían a la vez.</div>
+</sc-if>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":980,"height":680}}'>
+class Component extends DCLogic {
+renderVals() {
+const cur = (this.state || {}).tab || 'grabacion';
+const mk = list => list.map(([id, label]) => ({ label, pick: () => this.setState({ tab: id }),
+  style: 'text-align:left;border:0;border-radius:5px;padding:7px 10px;' + (id === cur ? 'background:#3a5a80;color:#fff' : 'background:transparent;color:#c4c9ce') }));
+const DEJ = ['Poner «-»', 'Dejar vacío', 'Dejar como está'];
+const P = {
+general: ['General', 'Lo que vale para todos los proyectos.', [['Carpeta de proyectos', '~/Documents/Proyectos de color'], ['Al arrancar', 'Abrir el último proyecto'], ['Calidad por defecto de los proxies', 'ProRes 422 LT'], ['Disco por defecto para grabar', 'Elegir al crear el proyecto'], ['Copia de seguridad del proyecto', 'Cada 5 minutos, en la carpeta del proyecto']]],
+dispositivos: ['Dispositivos', 'Tarjetas, cajas LUT y la señal compartida con Rotato.', [['AJA KONA 5', '4 entradas · 4 salidas · VANC activo'], ['DeckLink Duo 2', '2 entradas · 2 salidas'], ['AJA ColorBox', '172.16.10.2 · puesto A'], ['FSI BoxIO', '172.16.10.3 · puesto B'], ['Rotato', 'Compartir señal en este ordenador']]],
+tangent: ['Mesas de color', 'Bolas y aros mueven las tres ruedas de la cámara elegida. En Tangent Mapper están todos los mandos y todas las acciones, para asignarlos a otra mesa.', [['Tangent', 'Conectada: Ripple'], ['Blackmagic Micro Color Panel', 'Aún no'], ['Sensibilidad de las bolas', '1,0 ×'], ['Sensibilidad de los aros', '1,0 ×'], ['Ruedas, bolas y aros', 'Lift · Gamma · Gain', ['Lift · Gamma · Gain', 'Offset · Power · Slope']], ['Botón A', 'Segunda función', ['Segunda función', 'Cámara siguiente', 'Privado', 'Grabar y parar', 'Captura de la imagen']], ['Botón B', 'Cámara siguiente', ['Cámara siguiente', 'Segunda función', 'Privado', 'Grabar y parar', 'Captura de la imagen']]]],
+deck: ['Stream Deck', 'Clic en una tecla para cambiar lo que hace. Hay cuatro páginas.', [['Stream Deck', 'Conectado: Stream Deck MK.2, 15 teclas'], ['Página', '1 · Rodaje', ['1 · Rodaje', '2 · Playback', '3', '4']], ['En playback, pasar a la página 2', 'Sí', ['Sí', 'No']], ['Brillo', '70 %']]],
+atajos: ['Atajos de teclado', 'Las mismas acciones están en el Stream Deck y en las mesas.', [['Privado: activar, y enviar al salir', 'P'], ['Captura de la cámara elegida', 'S'], ['Volver al directo', 'D'], ['Playback: reproducir y pausa', 'Espacio'], ['Playback: cuadro a cuadro', '← y →. Con Mayúsculas, de diez en diez'], ['Playback: in, out y marca', 'I, O y M'], ['Playback: marca anterior y siguiente', '↑ y ↓'], ['Grabando: el playback empieza aquí', 'I. Se queda el último']]],
+proyecto: ['Proyecto', 'El pipeline va en cada look y los FPS en la entrada de cada cámara.', [['Nombre', '[NOMBRE DEL RODAJE]'], ['Unidad', 'Principal']]],
+grabacion: ['Grabación', 'Dónde y cómo se graban los clips de este proyecto.', [['Imagen de las tomas SDI', 'ProRes 422', ['No grabarla, solo los datos', 'ProRes 422 Proxy', 'ProRes 422 LT', 'ProRes 422', 'ProRes 422 HQ']], ['Carpeta de los clips', 'Clips, dentro del proyecto'], ['Queda en ese disco', '2,1 TB · unas 38 horas de una cámara en HD a 25'], ['Trigger', 'Si la cámara manda el REC por SDI y la tarjeta lo lee'], ['Al dejar de grabar', 'Seguir en directo', ['Seguir en directo', 'Pasar a playback']], ['Al acabar la toma', 'Subir el número. Si es texto, como SRS, se queda igual'], ['Clip corto: dura menos de', '3 segundos', ['No usarlo', '1 segundo', '2 segundos', '3 segundos', '5 segundos']], ['Un clip corto es', 'Clip falso', ['Clip falso', 'Claqueta de una serie']], ['Clip falso · escena y plano', 'Poner «-»', DEJ], ['Clip falso · toma', 'Poner «-»', DEJ], ['Claqueta · escena y plano', 'Dejar como está', DEJ], ['Claqueta · toma', 'Dejar como está', DEJ], ['Con trigger, si graba durante el playback', 'Volver a directo']]],
+etiquetas: ['Etiquetas', 'Qué significa cada color en este proyecto. Sale el mismo color en DaVinci.', []],
+davinci: ['DaVinci', 'Dónde copia los AMF la opción «AMF · DaVinci workflow» de Exportar.', [['Carpeta de los originales', '/RAID/[RODAJE]'], ['Solo dentro de las carpetas que se llamen', '01_OCF'], ['Si un look tiene SDR y HDR, se copia el AMF de', 'SDR', ['SDR', 'HDR']]]],
+exportar: ['Exportar', 'Lo que sale marcado al abrir la ventana de Exportar.', [['CDL', '.cdl, uno por clip, con todos los nodos CDL unidos'], ['AMF', 'Uno por salida, con su CLF si hace falta'], ['AMF · DaVinci workflow', 'No. Copia cada AMF junto a su original'], ['EDL · ColorTrace', 'No (o uno por cámara y rollo)'], ['CSV de metadatos', 'No'], ['ALE', 'No. Para Avid'], ['LUT 3D', 'No (65, 33 o 17 puntos)'], ['Imagen de referencia', 'No (JPG: el cuadro central, el primero o uno al azar)'], ['Informe PDF', 'No. Con la ficha y el logo'], ['Nombre de los archivos', 'Clip']]]
+};
+const p = P[cur];
+const PAL = [['Red', '#d8433c'], ['Orange', '#e8752a'], ['Apricot', '#f2a65a'], ['Yellow', '#e0b93a'], ['Lime', '#9cc13c'], ['Olive', '#6f8a2e'], ['Green', '#4a9a4f'], ['Teal', '#2f9c95'], ['Navy', '#2f5f9c'], ['Blue', '#5b8fd0'], ['Purple', '#9b6fc0'], ['Violet', '#c065a8'], ['Pink', '#e58fb0'], ['Tan', '#c2b08a'], ['Beige', '#c4a27c'], ['Brown', '#93622f'], ['Chocolate', '#7a5a44']];
+const ET = [['Clip falso', 0], ['Revisar', 1], ['Referencia', 3], ['Toma buena', 6], ['Look base', 9], ['VFX', 10], ['Claqueta', 14]];
+const eSel = (this.state || {}).eSel || 0, eCol = (this.state || {}).eCol || ET.map(e => e[1]);
+const pag = (((this.state || {}).val || {})['Página'] || '1')[0];
+const deck = pag === '1' ? [
+{ l: '● Grabar', s: '', bg: '#2a2d30', color: '#ff6b5c' }, { l: 'Inicio aquí', s: '', bg: '#1c1e20', color: '#5d646a' }, { l: 'Marca', s: '', bg: '#1c1e20', color: '#5d646a' }, { l: '▶ Último clip', s: '', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Trigger', s: 'Armado', bg: '#5a2422', color: '#ffb3ab' },
+{ l: 'Cám. A', s: 'Directo', bg: '#3a5a80', color: '#ffffff' }, { l: 'Cám. B', s: 'Directo', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Privado', s: '', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Descartar', s: '', bg: '#1c1e20', color: '#5d646a' }, { l: 'Limpio', s: '', bg: '#2a2d30', color: '#e3e3e3' },
+{ l: 'Copiar look', s: '', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Pegar look', s: '', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Captura', s: '', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Toma +', s: '4', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Playback', s: '', bg: '#1c1e20', color: '#9cc4ff' }
+] : pag === '2' ? [
+{ l: 'Cuadro −', s: '', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Pausa', s: '', bg: '#2f6b46', color: '#ffffff' }, { l: 'Cuadro +', s: '', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'In', s: '', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Out', s: '', bg: '#2a2d30', color: '#e3e3e3' },
+{ l: 'Marca −', s: '', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Marca', s: '', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Marca +', s: '', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Guardar look', s: '', bg: '#3a5a80', color: '#ffffff' }, { l: 'Directo', s: '', bg: '#5b9be6', color: '#0b1420' },
+{ l: 'Expo −', s: '+0,3', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Expo +', s: '+0,3', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Sin CDL', s: '', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Enlazar', s: 'Cámara A', bg: '#2a2d30', color: '#e3e3e3' }, { l: 'Rodaje', s: '', bg: '#1c1e20', color: '#9cc4ff' }
+] : Array.from({ length: 15 }, () => ({ l: '', s: '', bg: '#111213', color: '#111213' }));
+return {
+appTabs: mk([['general', 'General'], ['dispositivos', 'Dispositivos'], ['tangent', 'Mesas de color'], ['deck', 'Stream Deck'], ['atajos', 'Atajos de teclado']]),
+projTabs: mk([['proyecto', 'Proyecto'], ['grabacion', 'Grabación'], ['etiquetas', 'Etiquetas'], ['exportar', 'Exportar'], ['davinci', 'DaVinci']]),
+title: p[0], intro: p[1], fields: p[2].map(([k, v, o]) => ({ k, v: ((this.state || {}).val || {})[k] || v, set: e => this.setState({ val: Object.assign({}, (this.state || {}).val, { [k]: e.target.value }) }), o: o || [], el: !!o, tx: !o })),
+showEt: cur === 'etiquetas', etAct: ET[eSel][0], ets: ET.map((e, i) => ({ n: e[0], c: PAL[eCol[i]][1], d: PAL[eCol[i]][0], b: i === eSel ? '#e3e3e3' : 'transparent', on: String(i === eSel), pick: () => this.setState({ eSel: i }) })), paleta: PAL.map((c, j) => ({ n: c[0], t: c[0] === 'Red' ? 'Red · DaVinci no lo tiene en su menú' : c[0], c: c[1], b: eCol[eSel] === j ? '#fff' : 'transparent', go: () => this.setState({ eCol: eCol.map((x, i) => i === eSel ? j : x) }) })),
+showDeck: cur === 'deck', deck
+};
+}
+}
+</script>
+</body>
+</html>

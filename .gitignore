@@ -1,0 +1,7 @@
+build/
+out/
+autoprueba/
+.DS_Store
+*.zip
+__pycache__/
+*.app/

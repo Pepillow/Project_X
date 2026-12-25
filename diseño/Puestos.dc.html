@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Montaje</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{scrollbar-width:thin;scrollbar-color:#2e3236 transparent}*:hover{scrollbar-color:#3a3f44 transparent}
+a{color:#9cc4ff;text-decoration:none}a:hover{color:#c7ddff}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;white-space:nowrap}
+</style>
+</helmet>
+<div style="width:100%;min-width:1240px;height:900px;box-sizing:border-box;background:#161718;color:#e3e3e3;font-family:Inter,system-ui,sans-serif;font-size:13px;display:flex;flex-direction:column">
+
+<div style="height:52px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 16px;background:#202224;border-bottom:1px solid #2e3134">
+<h1 style="margin:0;font-size:15px;font-weight:600">Montaje</h1>
+<span style="color:#a7adb3">[NOMBRE DEL RODAJE]</span>
+<div style="flex:1"></div>
+<label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#a7adb3">Configuración guardada
+<select title="Recupera de golpe cámaras, entradas, cajas y rangos" style="height:34px;padding:0 8px;border:1px solid #3a3e42;border-radius:6px;background:#26292c;font-size:13px;color:#e3e3e3"><option>Dos cámaras</option><option>Una cámara</option><option>Guardar la actual…</option></select></label>
+<a href="Main.dc.html" style="height:34px;box-sizing:border-box;padding:8px 16px;border-radius:6px;background:#3a5a80;color:#fff">Listo</a>
+</div>
+
+<div style="flex:1;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:14px">
+<div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:14px">
+<sc-for list="{{puestos}}" as="p" hint-placeholder-count="2">
+<section style="background:#1c1e20;border:1px solid #2e3134;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px">
+
+<div style="display:flex;align-items:center;gap:10px">
+<span style="width:28px;height:28px;border-radius:6px;background:{{p.color}};color:#101112;font-weight:700;display:flex;align-items:center;justify-content:center">{{p.id}}</span>
+<h2 style="margin:0;font-size:15px;font-weight:600">Cámara {{p.id}}</h2>
+<div style="flex:1"></div>
+<span style="font-size:12px;color:{{p.estadoColor}}">{{p.estado}}</span>
+</div>
+
+<div style="display:grid;grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr);gap:14px">
+<div style="aspect-ratio:16 / 9;border-radius:6px;background:{{p.img}};border:1px solid #3a3e42;box-sizing:border-box;display:flex;align-items:flex-end;padding:8px"><span style="padding:3px 7px;border-radius:4px;background:#101112;color:#e3e3e3;font-size:12px">{{p.pie}}</span></div>
+<div style="display:flex;flex-direction:column;gap:7px;justify-content:center">
+<label title="Lo pones tú; la señal solo confirma" style="font-size:11px;color:#a7adb3">Modelo
+<select value="{{p.modelo}}" onChange="{{p.setModelo}}" style="display:block;width:100%;height:30px;margin-top:3px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;font-size:13px;color:#e3e3e3"><sc-for list="{{p.modelos}}" as="o" hint-placeholder-count="3"><option value="{{o}}">{{o}}</option></sc-for></select></label>
+<label title="Las curvas que tiene ese modelo" style="font-size:11px;color:#a7adb3">Curva y gamut
+<select value="{{p.curva}}" onChange="{{p.setCurva}}" style="display:block;width:100%;height:30px;margin-top:3px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;font-size:13px;color:#e3e3e3"><sc-for list="{{p.curvas}}" as="o" hint-placeholder-count="3"><option value="{{o}}">{{o}}</option></sc-for></select></label>
+<div style="display:grid;grid-template-columns:minmax(0, 1fr) minmax(0, 1.5fr);gap:8px"><label title="Cambia la IDT solo en LogC3" style="font-size:11px;color:#a7adb3">EI
+<select value="{{p.ei}}" onChange="{{p.setEi}}" style="display:block;width:100%;height:30px;margin-top:3px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;font-size:13px;color:#e3e3e3"><sc-for list="{{p.eis}}" as="o" hint-placeholder-count="3"><option value="{{o}}">{{o}}</option></sc-for></select></label>
+<label title="Resolución y FPS de esta entrada. Los clips se graban a estos FPS" style="font-size:11px;color:#a7adb3">Formato y FPS
+<select style="display:block;width:100%;height:30px;margin-top:3px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;font-size:13px;color:#e3e3e3"><option>Auto · 23,98p</option><option>1080p 23,98</option><option>1080p 24</option><option>1080p 25</option><option>1080p 29,97</option><option>2160p 23,98</option><option>2160p 25</option></select></label></div>
+<div style="font-size:12px;line-height:1.4"><div><span style="color:#a7adb3">IDT en ACES: </span>{{p.idt}}</div><div style="color:{{p.metaColor}}">{{p.meta}}</div></div>
+</div>
+</div>
+
+<div>
+<div style="font-size:11px;color:#a7adb3;margin-bottom:6px">Por qué SDI entra</div>
+<div style="display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:8px">
+<sc-for list="{{p.tomas}}" as="t" hint-placeholder-count="8">
+<button onClick="{{t.pick}}" title="{{t.t}}" aria-pressed="{{t.on}}" style="padding:4px;border-radius:6px;background:#232629;text-align:left;display:flex;flex-direction:column;gap:4px;border:2px solid {{t.borde}}">
+<span style="display:flex;align-items:center;justify-content:center;width:100%;height:46px;border-radius:3px;background:{{t.img}};font-size:11px;color:#b4babf">{{t.nada}}</span>
+<span style="font-size:12px;display:flex;justify-content:space-between;width:100%"><span>{{t.n}}</span><span style="color:{{t.uc}};font-weight:600">{{t.u}}</span></span>
+</button>
+</sc-for>
+</div>
+</div>
+
+<div style="border-top:1px solid #2e3134;padding-top:14px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0;font-size:13px;font-weight:600">LUT box</h3><span style="font-size:12px;color:{{p.cajaColor}}">{{p.cajaEstado}}</span><div style="flex:1"></div><button title="Busca ColorBox, BoxIO, IS-mini y COLR en la red" style="height:28px;padding:0 10px;border:1px solid #3a3e42;border-radius:5px;background:#26292c">Buscar en la red</button></div>
+<div style="display:grid;grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr);gap:14px">
+<label style="font-size:11px;color:#a7adb3">Caja
+<select value="{{p.caja}}" onChange="{{p.setCaja}}" style="display:block;width:100%;height:32px;margin-top:4px;border:0;border-radius:4px;background:#2e3236;padding:0 8px;font-size:13px;color:#e3e3e3"><option value="cb">AJA ColorBox</option><option value="b1">FSI BoxIO · canal 1</option><option value="b2">FSI BoxIO · canal 2</option><option value="is">TVLogic IS-mini</option><option value="co">Teradek COLR</option><option value="no">Sin LUT box</option></select></label>
+<label style="font-size:11px;color:#a7adb3">IP
+<input key="{{p.ip}}" defaultValue="{{p.ip}}" title="La rellena la búsqueda; también se puede escribir" style="display:block;box-sizing:border-box;width:100%;height:32px;margin-top:4px;border:0;border-radius:4px;background:#2e3236;padding:0 8px;font-size:13px;color:#e3e3e3"></label>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);gap:14px">
+<sc-for list="{{p.rangos}}" as="r" hint-placeholder-count="3">
+<div><div style="font-size:11px;color:#a7adb3;margin-bottom:4px">{{r.k}}</div>
+<div title="{{r.t}}" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:#141516;opacity:{{r.op}}"><sc-for list="{{r.o}}" as="o" hint-placeholder-count="2"><button onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.l}}</button></sc-for></div></div>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:8px;min-height:30px"><sc-if value="{{p.dos}}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;color:#a7adb3" title="La caja recibe siempre el log de la cámara. Con dos cajas, una lleva el LUT de SDR y la otra el de HDR">LUT que se le manda</span><select aria-label="Salida del look que recibe" style="height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><option>SDR</option><option>HDR</option></select></sc-if>
+<sc-if value="{{p.dos}}" hint-placeholder-val="{{ false }}"><span style="width:1px;height:20px;background:#3a3e42"></span><select aria-label="Segunda caja" style="height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><option>TVLogic IS-mini</option><option>AJA ColorBox</option><option>FSI BoxIO · canal 2</option></select><input aria-label="IP de la segunda caja" defaultValue="172.16.10.5" style="width:96px;height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><select aria-label="Salida del look que recibe la segunda caja" style="height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><option>HDR</option><option>SDR</option></select></sc-if>
+<div style="flex:1"></div><button onClick="{{p.otra}}" title="Para sacar SDR y HDR a la vez de la misma cámara hace falta una caja, o un canal, para cada uno" style="height:28px;padding:0 10px;border:1px dashed #4a5056;border-radius:5px;background:transparent;color:#b4babf">{{p.otraL}}</button></div>
+<div style="font-size:12px;color:#a7adb3;min-height:16px">{{p.nota}}</div>
+</div>
+</section>
+</sc-for>
+</div>
+
+<section style="background:#1c1e20;border:1px solid #2e3134;border-radius:10px;padding:12px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+<h2 style="margin:0;font-size:14px;font-weight:600">Tus monitores</h2>
+<sc-for list="{{salidas}}" as="o" hint-placeholder-count="1"><div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:#232629"><span style="font-weight:600">{{o.n}}</span><select aria-label="Sale por" title="Por qué SDI sale" value="{{o.toma}}" onChange="{{o.setToma}}" style="height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><sc-for list="{{o.libres}}" as="x" hint-placeholder-count="3"><option value="{{x}}">{{x}}</option></sc-for></select><select aria-label="Layout" title="Qué enseña. Los layouts se crean en la pantalla principal" value="{{o.lay}}" onChange="{{o.setLay}}" style="height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><option>A | B</option><option>Solo A</option><option>Solo B</option></select><select value="{{o.dr}}" onChange="{{o.setDr}}" aria-label="Salida del look" title="SDR o HDR, si el look tiene las dos" style="height:30px;border:0;border-radius:4px;background:#2e3236;padding:0 6px;color:#e3e3e3"><option>SDR</option><option>HDR</option></select><sc-if value="{{o.quita}}" hint-placeholder-val="{{ false }}"><button onClick="{{o.quita}}" aria-label="Quitar monitor" style="width:28px;height:30px;border:0;border-radius:4px;background:transparent;color:#a7adb3">×</button></sc-if></div></sc-for>
+<button onClick="{{masSalida}}" style="height:32px;padding:0 14px;border:1px dashed #4a5056;border-radius:6px;background:transparent;color:#b4babf">+ Monitor</button>
+<div style="flex:1"></div>
+<button style="height:32px;padding:0 14px;border:1px dashed #4a5056;border-radius:6px;background:transparent;color:#b4babf">+ Cámara</button>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = Object.assign({ inA: 0, inB: 1, cajaA: 'cb', cajaB: 'b1', mandaA: 'Programa', mandaB: 'Programa', entraA: 'Legal', entraB: 'Legal', saleA: 'Legal', saleB: 'Legal', modA: 'ALEXA 35', modB: 'ALEXA 35', curA: 'LogC4 · AWG4', curB: 'LogC4 · AWG4', eiA: '800', eiB: '800', sal: [['KONA · 3', 'A | B', 'SDR'], ['KONA · 4', 'A | B', 'HDR']] }, this.state || {});
+const img = ['linear-gradient(180deg,#8d8f8c 0%,#7c7d78 44%,#5c5b55 45%,#6b6860 100%)', 'linear-gradient(100deg,#5a5c60 0%,#75767a 38%,#8b8781 39%,#6a6660 72%,#55565a 100%)'];
+const SDI = [1, 2, 3, 4].map(n => 'KONA · ' + n).concat([1, 2, 3, 4].map(n => 'Duo 2 · ' + n));
+const cams = [['ALEXA 35', 'A012C007', '32 mm · T2.8'], ['ALEXA 35', 'B008C007', '75 mm · T2.8']];
+const cajas = { cb: ['AJA ColorBox', '172.16.10.2'], b1: ['FSI BoxIO', '172.16.10.3'], b2: ['FSI BoxIO', '172.16.10.3'], is: ['IS-mini', '172.16.10.5'], co: ['COLR', '172.16.10.6'], no: ['', ''] };
+const seg = (id, key, ops, off) => ops.map(l => ({ l, on: st[key + id] === l ? 'true' : 'false', pick: () => { if (!off) this.setState({ [key + id]: l }); },
+  style: 'flex:1;height:28px;border:0;border-radius:4px;' + (st[key + id] === l && !off ? 'background:#3a5a80;color:#fff' : 'background:transparent;color:#b4babf') }));
+const ocup = x => st.sal.findIndex(o => o[0] === x), libre = SDI.filter((x, i) => i !== st.inA && i !== st.inB && ocup(x) < 0);
+const MOD = { 'ALEXA 35': ['LogC4 · AWG4'], 'ALEXA Mini LF': ['LogC3 · AWG3'], 'VENICE 2': ['S-Log3 · S-Gamut3.Cine', 'S-Log3 · S-Gamut3'], 'V-RAPTOR': ['Log3G10 · RWG'] };
+const puesto = (id, color) => {
+  const otro = id === 'A' ? 'B' : 'A', n = st['in' + id], c = cams[n], caja = st['caja' + id], sin = caja === 'no', suya = st['manda' + id] === 'Caja';
+  const mod = st['mod' + id], cur = st['cur' + id], ei = st['ei' + id], doble = caja[0] === 'b' && st['caja' + otro][0] === 'b';
+  return {
+    id, color, img: c ? img[n] : '#0c0d0e', pie: SDI[n], estado: c ? '● 1080p 23,98' : 'Sin señal', estadoColor: c ? '#6fd38f' : '#ff9b8a',
+    modelo: mod, modelos: Object.keys(MOD), setModelo: e => this.setState({ ['mod' + id]: e.target.value, ['cur' + id]: MOD[e.target.value][0], ['ei' + id]: '800' }),
+    curva: cur, curvas: MOD[mod], setCurva: e => this.setState({ ['cur' + id]: e.target.value }),
+    ei, eis: ['200', '400', '800', '1600', '3200'], setEi: e => this.setState({ ['ei' + id]: e.target.value }),
+    idt: cur.split(' · ')[0] === 'LogC3' ? 'ARRI LogC3, EI ' + ei : { LogC4: 'ARRI LogC4', 'S-Log3': 'Sony ' + cur, Log3G10: 'RED Log3G10' }[cur.split(' · ')[0]],
+    meta: !c ? '' : n === 0 ? (mod === 'ALEXA 35' ? '● La señal confirma el modelo' : 'La señal dice ALEXA 35. Revísalo') : 'La señal no trae metadatos', metaColor: n === 0 && c ? (mod === 'ALEXA 35' ? '#6fd38f' : '#ffb27a') : '#a7adb3',
+    tomas: SDI.map((s, i) => ({ n: s, img: cams[i] ? img[i] : '#0c0d0e', nada: cams[i] ? '' : ocup(SDI[i]) >= 0 ? 'Monitor ' + (ocup(SDI[i]) + 1) : 'Sin señal', on: i === n ? 'true' : 'false', borde: i === n ? '#5b9be6' : 'transparent',
+      u: i === st.inA && i === st.inB ? 'A B' : i === st.inA ? 'A' : i === st.inB ? 'B' : '', uc: i === n ? '#9cc4ff' : '#f0c27f', t: ocup(SDI[i]) >= 0 ? 'Ocupada: es una salida' : 'Usar esta entrada para la cámara ' + id, pick: () => { if (ocup(SDI[i]) < 0) this.setState({ ['in' + id]: i }); } })),
+    dos: !!st['dos' + id], otra: () => this.setState({ ['dos' + id]: !st['dos' + id] }), otraL: st['dos' + id] ? 'Quitar' : '+ LUT box',
+    caja, setCaja: e => this.setState({ ['caja' + id]: e.target.value }), ip: cajas[caja][1],
+    cajaEstado: sin ? 'El look solo se ve por el monitor de la tarjeta' : '● Conectada', cajaColor: sin ? '#f2d27a' : '#6fd38f',
+    rangos: [
+      { k: 'Quién manda en el rango', o: seg(id, 'manda', ['Programa', 'Caja'], sin), op: sin ? '0.45' : '1', t: 'Si manda el programa, se impone a lo que diga la app del fabricante y avisa si alguien lo cambia' },
+      { k: 'Entra · cámara', o: seg(id, 'entra', ['Legal', 'Full'], sin || suya), op: sin || suya ? '0.45' : '1', t: 'Cómo llega la señal de la cámara a la caja' },
+      { k: 'Sale · monitor', o: seg(id, 'sale', ['Legal', 'Full'], sin || suya), op: sin || suya ? '0.45' : '1', t: 'Cómo sale hacia el router y los monitores' }],
+    nota: sin ? '' : suya ? 'El rango es el que tenga puesto la caja. El programa lo lee, pero no lo cambia.' : doble ? 'Las dos cámaras en una BoxIO: el LUT baja de 33 a 17 puntos.' : ''
+  };
+};
+return { salidas: st.sal.map((o, i) => { const cambia = (k, v) => this.setState({ sal: st.sal.map((q, j) => j === i ? q.map((x, m) => m === k ? v : x) : q) }); return { n: 'Monitor ' + (i + 1), toma: o[0], lay: o[1], dr: o[2], setDr: e => cambia(2, e.target.value), libres: SDI.filter(x => x === o[0] || libre.indexOf(x) >= 0), setToma: e => cambia(0, e.target.value), setLay: e => cambia(1, e.target.value), quita: i ? () => this.setState({ sal: st.sal.filter((q, j) => j !== i) }) : false }; }), masSalida: () => { if (libre.length) this.setState({ sal: st.sal.concat([[libre[0], 'Solo B', 'SDR']]) }); }, puestos: [puesto('A', '#7fb3f0'), puesto('B', '#f0c27f')] };
+}
+}
+</script>
+</body>
+</html>
