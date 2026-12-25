@@ -12,8 +12,8 @@ jobs:
         with: { arch: x64 }
       - shell: pwsh
         run: |
-          cl /nologo /EHsc /std:c++17 /utf-8 dialogo.cpp ole32.lib shell32.lib user32.lib uuid.lib
-          foreach ($m in 'mta','sta','hilo') { foreach ($c in 'C:\','D:\','C:\Windows') {
+          cl /nologo /EHsc /std:c++17 /utf-8 dialogo.cpp ole32.lib shell32.lib user32.lib uuid.lib comdlg32.lib
+          foreach ($x in @(@('mta','D:\'),@('mta_archivo','C:\Windows\win.ini'),@('mta_varios','x'),@('hilo','C:\'),@('hilo','D:\'),@('hilo','C:\Windows'))) { $m = $x[0]; $c = $x[1]; if ($true) {
             $p = Start-Process -FilePath .\dialogo.exe -ArgumentList $m,$c -PassThru -NoNewWindow -RedirectStandardOutput s.txt
             if (-not $p.WaitForExit(60000)) { $p.Kill(); 'MATADO' }
             Get-Content s.txt -Encoding utf8; "  salida $($p.ExitCode)" } }
