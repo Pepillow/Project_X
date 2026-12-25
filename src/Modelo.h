@@ -24,7 +24,11 @@ struct NodoColor {
     Curvas c;                          // sus puntos (Curvas.h): hh hs hl ls ss, o m r g b
     std::string salida;                // en qué salida va ("" = en todas)
     bool principal = false;            // sin ACES: el LUT que hace de ODT
+    bool apagado = false;              // ni se ve ni se exporta, sin perder lo que lleva
+    double fuerza = 1;                 // curvas y LUT: cuánto de lo que hacen, de 0 a 1
     bool EsSalida() const { return t == Nodo::Odt || principal; }
+    bool Fijo() const { return t == Nodo::Idt || EsSalida(); }
+    bool Apagado() const { return apagado && !Fijo(); }
 };
 enum class Pipe { Aces2, Aces13, Log };
 struct Look {
@@ -222,6 +226,7 @@ template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::stri
     bool despues = false;
     for (int i : Secuencia(l, sal)) {
         const NodoColor& n = l.nodos[i];
+        if (n.Apagado()) continue;
         if (n.t == Nodo::Cdl) {
             if (vista == 1) continue;
             junto = Une(junto, MandosACdl(n.g, l.Aces() && !despues));
@@ -231,7 +236,7 @@ template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::stri
         suelta();
         PasoColor p;
         if (n.t == Nodo::Hue || n.t == Nodo::Curvas) {
-            if (vista == 0 && PasoDeCurvas(n.c, n.t == Nodo::Hue, despues, p)) r.push_back(p);
+            if (vista == 0 && PasoDeCurvas(n.c, n.t == Nodo::Hue, despues, p, n.fuerza)) r.push_back(p);
             continue;
         }
         if (n.t == Nodo::Lut) {
@@ -239,6 +244,7 @@ template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::stri
             if (k < 0) continue;
             p.tipo = PasoColor::Lut;
             p.lut = k;
+            p.escala = n.principal ? 1.f : (float)n.fuerza;
         } else {
             p.tipo = PasoColor::Transforma;
             p.id = (n.t == Nodo::Idt ? "idt/" : "odt/") + n.nombre;

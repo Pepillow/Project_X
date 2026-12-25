@@ -130,7 +130,7 @@ std::vector<Destino> Destinos(const Look& l, const std::string& sal) {
     bool cadena = true, antes = true;
     for (int i : Secuencia(l, sal)) {
         const NodoColor& n = l.nodos[i];
-        if (n.t == Nodo::Idt) continue;
+        if (n.t == Nodo::Idt || n.Apagado()) continue;
         if (n.EsSalida()) { antes = false; continue; }
         if (n.t != Nodo::Cdl) cadena = false;
         r[i] = n.t == Nodo::Cdl && cadena && antes ? Destino::Cdl : antes && l.Aces() ? Destino::Amf : Destino::SoloLut;
@@ -315,7 +315,7 @@ bool IgualLook(const Look& a, const Look& b) {
         const NodoColor &x = a.nodos[i], &y = b.nodos[i];
         const Mandos &g = x.g, &h = y.g;
         auto curvas = [](const NodoColor& n) { Curvas c; for (const auto& q : n.c) if (!CurvaNeutra(q.first, q.second)) c.insert(q); return c; };
-        if (x.t != y.t || x.salida != y.salida || curvas(x) != curvas(y) || (x.t != Nodo::Cdl && x.nombre != y.nombre)) return false;
+        if (x.t != y.t || x.salida != y.salida || curvas(x) != curvas(y) || (x.t != Nodo::Cdl && x.nombre != y.nombre) || x.Apagado() != y.Apagado() || (x.t != Nodo::Cdl && x.fuerza != y.fuerza)) return false;
         if (g.exp != h.exp || g.con != h.con || g.temp != h.temp || g.tinte != h.tinte || g.sat != h.sat) return false;
         for (int k = 0; k < 3; ++k) if (g.gain[k] != h.gain[k] || g.lift[k] != h.lift[k] || g.gamma[k] != h.gamma[k]) return false;
     }
@@ -332,7 +332,7 @@ void QuitaSalida(Look& l, const std::string& sal) {
 void ResetColor(Look& l) {
     for (auto& n : l.nodos) {
         if (n.t == Nodo::Cdl) n.g = Mandos();
-        if (n.t == Nodo::Hue || n.t == Nodo::Curvas) n.c.clear();
+        if (n.t == Nodo::Hue || n.t == Nodo::Curvas) { n.c.clear(); n.fuerza = 1; }
     }
 }
 
@@ -433,7 +433,7 @@ std::string Proyecto::Valor(const Clip& c, const std::string& k) const {
     if (k == "lut") {
         std::string r;
         for (int i : Secuencia(c.look, c.look.salidas[0]))
-            if (c.look.nodos[i].t == Nodo::Lut) r += (r.empty() ? "" : " + ") + (c.look.nodos[i].nombre.empty() ? std::string("Sin elegir") : c.look.nodos[i].nombre);
+            if (c.look.nodos[i].t == Nodo::Lut && !c.look.nodos[i].Apagado()) r += (r.empty() ? "" : " + ") + (c.look.nodos[i].nombre.empty() ? std::string("Sin elegir") : c.look.nodos[i].nombre);
         return r.empty() ? c.D("lutcam").empty() ? "—" : c.D("lutcam") : r;
     }
     if (k == "odt") {
@@ -627,20 +627,22 @@ Look Traslada(const Look& antes, const Look& ahora, const Look& otro, bool& ente
         if (!MismaForma(antes, otro)) { entero = false; return r; }
         r = ConSuIdt(ahora, otro);
         const auto q = Parejas(ahora.nodos, otro.nodos);
-        for (size_t i = 0; i < r.nodos.size(); ++i) if (q[i] >= 0 && r.nodos[i].t != Nodo::Idt && !r.nodos[i].EsSalida()) { r.nodos[i].g = otro.nodos[q[i]].g; r.nodos[i].c = otro.nodos[q[i]].c; if (r.nodos[i].t == Nodo::Lut) r.nodos[i].nombre = otro.nodos[q[i]].nombre; }
+        for (size_t i = 0; i < r.nodos.size(); ++i) if (q[i] >= 0 && r.nodos[i].t != Nodo::Idt && !r.nodos[i].EsSalida()) { r.nodos[i].g = otro.nodos[q[i]].g; r.nodos[i].c = otro.nodos[q[i]].c; r.nodos[i].apagado = otro.nodos[q[i]].apagado; r.nodos[i].fuerza = otro.nodos[q[i]].fuerza; if (r.nodos[i].t == Nodo::Lut) r.nodos[i].nombre = otro.nodos[q[i]].nombre; }
         return r;
     }
     const auto q = Parejas(ahora.nodos, r.nodos);
     for (size_t i = 0; i < ahora.nodos.size(); ++i) {
         const NodoColor &a = antes.nodos[i], &b = ahora.nodos[i];
         const Mandos &x = a.g, &y = b.g;
-        bool toca = a.nombre != b.nombre || a.c != b.c || x.exp != y.exp || x.con != y.con || x.temp != y.temp || x.tinte != y.tinte || x.sat != y.sat;
+        bool toca = a.nombre != b.nombre || a.c != b.c || a.apagado != b.apagado || a.fuerza != b.fuerza || x.exp != y.exp || x.con != y.con || x.temp != y.temp || x.tinte != y.tinte || x.sat != y.sat;
         for (int k = 0; k < 3; ++k) toca = toca || x.gain[k] != y.gain[k] || x.lift[k] != y.lift[k] || x.gamma[k] != y.gamma[k];
         if (!toca || b.t == Nodo::Idt) continue;
         if (q[i] < 0) { entero = false; continue; }
         NodoColor& n = r.nodos[q[i]];
         Mandos& g = n.g;
         if (a.nombre != b.nombre) n.nombre = b.nombre;
+        if (a.apagado != b.apagado) n.apagado = b.apagado;
+        if (a.fuerza != b.fuerza) n.fuerza = b.fuerza;
         for (const auto& c : b.c) { const auto j = a.c.find(c.first); if (j == a.c.end() || j->second != c.second) n.c[c.first] = c.second; }
         for (const auto& c : a.c) if (!b.c.count(c.first)) n.c.erase(c.first);
         Mueve(x.exp, y.exp, 0, false, -3, 3, g.exp);

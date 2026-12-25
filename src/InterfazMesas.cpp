@@ -48,6 +48,7 @@ const Accion kAcciones[] = {
     {"sat-", 53, "Color", "Saturación −0,02", "Satur -", true, ""},
     {"cortina", 54, "Cámaras", "Cortinilla con una referencia", "Comparar", false, "W"},
     {"guias", 55, "Cámaras", "Guías de encuadre", "Guias", false, "G"},
+    {"nodo", 56, "Color", "Apagar o encender el nodo elegido", "Nodo", false, "N"},
     {"cam_sig", 60, "Cámaras", "Cámara siguiente", "Camara +", false, "C"},
 };
 const Accion* Busca(const std::string& id) { for (const auto& a : kAcciones) if (id == a.id) return &a; return nullptr; }
@@ -170,6 +171,14 @@ bool Interfaz::Haz(const std::string& id) {
     else if (id == "con+" || id == "con-") { const double d = id == "con+" ? .02 : -.02; Mueve([&](Mandos& q) { MueveMando(q, MCon, d, false); if (std::fabs(q.con - 1) < 1e-9) q.con = 1; }); }
     else if (id == "sat+" || id == "sat-") { const double d = id == "sat+" ? .02 : -.02; Mueve([&](Mandos& q) { MueveMando(q, MSat, d, false); if (std::fabs(q.sat - 1) < 1e-9) q.sat = 1; }); }
     else if (id == "cortina") { if (Comparando(c)) c.cortina = false; else if (!PonCortina(c)) return false; }
+    else if (id == "nodo") {
+        const Look antes = m.LookDe(c);
+        Look l = antes;
+        if (nodo < 0 || nodo >= (int)l.nodos.size() || l.nodos[nodo].Fijo()) return false;
+        l.nodos[nodo].apagado = !l.nodos[nodo].apagado;
+        const std::string no = m.Reparte(c, antes, l);
+        if (!no.empty()) Avisa(no);
+    }
     else if (id == "guias") {
         LayoutConfig* l = LayoutAhora();
         int n = 0, con = 0;
@@ -190,7 +199,8 @@ bool Interfaz::Haz(const std::string& id) {
         const int s = atoi(x.c_str());
         if (p == std::string::npos || p + 2 != x.size() || s < 0 || s >= (int)m.salidas.size() || !(EsRef(x[p + 1]) ? m.Tr(x[p + 1]) != nullptr : m.Busca(x[p + 1]) != nullptr)) return false;
         m.salidas[s].layout = std::string("=") + x[p + 1];
-    } else if (Con(id, "layout+:", x) || Con(id, "vivo:", x) || Con(id, "hdr:", x)) {
+    } else if (Con(id, "ruta:", x)) { if (!m.Combina(x)) return false; }
+    else if (Con(id, "layout+:", x) || Con(id, "vivo:", x) || Con(id, "hdr:", x)) {
         const int n = atoi(x.c_str());
         if (n < 0 || n >= (int)m.salidas.size()) return false;
         Salida& s = m.salidas[n];
@@ -245,7 +255,7 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
     if (id == "grabar") { k.dibujo = Tecla::Rec; k.color = 0xff6b5c; k.a = "Grabar"; if (m.grabando) { enciende(0xb8322b); k.a = "Parar"; k.b = MinSeg(m.Grabado()); } }
     else if (id == "trigger") {
         bool llega = false;
-        for (const auto& q : m.cams) llega = llega || (q.vivo.sdi && q.dato.rec >= 0);
+        for (const auto& q : m.cams) llega = llega || q.dato.rec >= 0;
         k.a = "Trigger";
         k.b = m.armado ? (llega ? "Armado" : "No llega") : "Desarmado";
         if (m.armado) enciende(llega ? 0x5a2422 : 0x4a4018, llega ? 0xffb3ab : kAmbar);
@@ -273,6 +283,14 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
     else if (id == "reset") k.a = "Reset\ncolor";
     else if (id == "enlaza") { k.a = "Enlazar"; vale = !ref && m.cams.size() > 1; if (!ref) k.b = std::string("Cámara ") + c.id; if (vale && c.unida) enciende(0x5c4a15, kAmbar); }
     else if (id == "cortina") { const bool on = Comparando(c); k.a = "Cortinilla"; vale = on || !ParaComparar(c).empty(); if (on) { enciende(0x4a3a66); k.b = NombreDe(c.con); } }
+    else if (id == "nodo") {
+        const Look& l = m.LookDe(c);
+        const bool hay = nodo >= 0 && nodo < (int)l.nodos.size() && !l.nodos[nodo].Fijo();
+        const char* tipos[] = {"IDT", "CDL", "Hue", "Curvas", "LUT", "ODT"};
+        if (hay) k.a = std::string("Nodo ") + tipos[(int)l.nodos[nodo].t];
+        k.b = !hay ? "—" : l.nodos[nodo].apagado ? "Apagado" : "Encendido";
+        if (hay && l.nodos[nodo].apagado) enciende(0x4a4018, kAmbar);
+    }
     else if (id == "guias") {
         k.a = "Guías";
         vale = false;
@@ -331,6 +349,12 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
             if (vale && SoloDe(q->layout) == q2) enciende(kAzul);
         }
     }
+    else if (Con(id, "ruta:", x)) {
+        k.a = x;
+        k.b = "Router";
+        vale = false;
+        for (const auto& q : m.router.comb) if (q.nombre == x) { vale = m.rou.dentro; if (vale && m.EsComb(q)) enciende(kAzul); }
+    }
     else if (Con(id, "layout:", x)) {
         const size_t p = x.find('|');
         const int s = atoi(x.c_str());
@@ -363,6 +387,8 @@ std::vector<std::pair<std::string, std::string>> Interfaz::Acciones() const {  /
         v.push_back({"vivo:" + n, "Siempre en directo, sí o no"});
         v.push_back({"hdr:" + n, "SDR o HDR"});
     }
+    if (!m.router.comb.empty()) v.push_back({"", "#Router de vídeo"});
+    for (const auto& c : m.router.comb) v.push_back({"ruta:" + c.nombre, c.nombre});
     return v;
 }
 
@@ -556,7 +582,7 @@ void Interfaz::AjustesTangent() {
     std::vector<std::string> op = {"Segunda función"}, id = {"alt"};
     for (const auto& a : Acciones()) {
         std::string x;
-        if (a.first.empty() ? a.second[0] != '#' || !a.second.compare(0, 8, "#Salida ") : a.first.find(':') != std::string::npos && !Con(a.first, "cam:", x) && !Con(a.first, "rec:", x) && !Con(a.first, "trae:", x)) continue;
+        if (a.first.empty() ? a.second[0] != '#' || !a.second.compare(0, 8, "#Salida ") || !a.second.compare(0, 7, "#Router") : a.first.find(':') != std::string::npos && !Con(a.first, "cam:", x) && !Con(a.first, "rec:", x) && !Con(a.first, "trae:", x)) continue;
         op.push_back(a.second);
         id.push_back(a.first);
     }

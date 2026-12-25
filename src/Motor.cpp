@@ -58,6 +58,10 @@ const std::vector<std::pair<std::string, std::vector<std::string>>>& Modelos() {
         {"ALEXA 35", {"LogC4 · AWG4"}}, {"ALEXA Mini LF", {"LogC3 · AWG3"}}, {"VENICE 2", {"S-Log3 · S-Gamut3.Cine", "S-Log3 · S-Gamut3"}}, {"V-RAPTOR", {"Log3G10 · RWG"}}};
     return m;
 }
+const std::vector<TipoAparato>& Aparatos() {
+    static const std::vector<TipoAparato> t = {{"cb", "AJA ColorBox"}, {"b1", "FSI BoxIO · canal 1"}, {"b2", "FSI BoxIO · canal 2"}, {"is", "TVLogic IS-mini"}, {"co", "Teradek COLR"}, {"cam", "La cámara, por red"}, {"hd", "Monitor SmallHD"}};
+    return t;
+}
 std::string IdtDe(const Camara& c) {
     if (c.curva.find("LogC4") == 0) return "ARRI LogC4";
     if (c.curva.find("LogC3") == 0) return "ARRI LogC3 (EI 800)";
@@ -163,7 +167,6 @@ bool Motor::Init(Compositor& comp, ColorGpu& color, std::string& err) {
     pr = ProyectoDePrueba();
     cams.resize(2);
     cams[1].id = 'B';
-    cams[1].ip = "172.16.10.3";
     for (auto& c : cams) c.look = c.enviado = pr.looks[0];
     cfg.layouts = LayoutsDeFabrica();
     EnsureScalePresets(cfg);
@@ -237,9 +240,17 @@ void* Motor::Logo(int& w, int& h) const {
 }
 
 // ------------------------------------------------------------------ cámaras, salidas y layouts entre sesiones
+static std::string EnHex(const std::vector<uint8_t>& v) { std::string s; char b[3]; for (uint8_t x : v) { snprintf(b, sizeof(b), "%02x", x); s += b; } return s; }
+static std::vector<uint8_t> DeHex(const std::string& s) { std::vector<uint8_t> v; for (size_t i = 0; i + 1 < s.size(); i += 2) v.push_back((uint8_t)std::strtoul(s.substr(i, 2).c_str(), nullptr, 16)); return v; }
 std::string Motor::TextoMontaje() const {
     Filas f;
-    for (const auto& c : cams) f.F({"camara", std::string(1, c.id), c.vivo.sdi ? "sdi" : "archivo", c.vivo.ruta, c.modelo, c.curva, c.ei, c.caja, c.ip, c.manda, c.entra, c.sale, c.recibe});
+    for (const auto& c : cams) f.F({"camara", std::string(1, c.id), c.vivo.sdi ? "sdi" : "archivo", c.vivo.ruta, c.modelo, c.curva, c.ei, "no", "", "", c.entra, "", ""});
+    for (const auto& c : cams) {
+        const std::string id(1, c.id);
+        for (const auto& a : c.ap) f.F({"aparato", id, a.t, a.ip, a.usuario, a.clave, a.recibe, a.manda, a.sale});
+        if (c.cruce.monitor >= 0 || c.cruce.caja >= 0 || c.cruce.tarjeta >= 0) f.F({"cruce", id, std::to_string(c.cruce.monitor), std::to_string(c.cruce.caja), std::to_string(c.cruce.tarjeta)});
+        if (c.ojo.on || !c.ojo.graba.empty()) f.F({"ojo", id, c.ojo.on ? "1" : "0", Num(c.ojo.x), Num(c.ojo.y), Num(c.ojo.w), Num(c.ojo.h), EnHex(c.ojo.espera), EnHex(c.ojo.graba)});
+    }
     for (const auto& x : salidas) {
         const auto& p = x.sitio;
         f.F({"salida", x.nombre, x.toma, x.layout, x.rango, x.formato, x.abierta ? "1" : "0", std::to_string(p.x), std::to_string(p.y), std::to_string(p.w), std::to_string(p.h), p.entera ? "1" : "0", x.directo ? "1" : "0"});
@@ -247,13 +258,22 @@ std::string Motor::TextoMontaje() const {
     const ConfigMesas& c = mesas;
     f.F({"mesas", Num(c.bolas), Num(c.aros), c.sop ? "1" : "0", "-", c.a, c.b});
     for (const auto& x : c.atajos) f.F({"atajo", x.first, x.second});
+    if (!router.marca.empty() || !router.comb.empty()) f.F({"router", router.marca, router.ip, router.clave});
+    if (!router.fuera.empty()) { Fila v = {"rfuera"}; for (int k : router.fuera) v.push_back(std::to_string(k)); f.F(v); }
+    for (const auto& x : router.comb) { Fila v = {"comb", x.nombre}; for (int k : x.ruta) v.push_back(std::to_string(k)); f.F(v); }
     return f.s;
 }
 void Motor::LeeMontaje(const std::string& t) {
-    std::vector<Fila> cs, ss;
+    router = ConfigRouter();
+    std::vector<Fila> cs, ss, as;
     for (const Fila& v : LeeFilas(t)) {
         if (v[0] == "camara" && v.size() >= 13 && v[1].size() == 1 && v[1][0] >= 'A' && v[1][0] < 'A' + kMaxCams) cs.push_back(v);
         if (v[0] == "salida" && v.size() >= 7) ss.push_back(v);
+        if ((v[0] == "aparato" || v[0] == "ojo") && v.size() >= 9 && !v[1].empty()) as.push_back(v);
+        if (v[0] == "cruce" && v.size() >= 5 && !v[1].empty()) as.push_back(v);
+        if (v[0] == "router" && v.size() >= 4) { router.marca = v[1]; router.ip = v[2]; router.clave = v[3]; }
+        if (v[0] == "rfuera") for (size_t i = 1; i < v.size(); ++i) router.fuera.insert((int)ANum(v, i, -1));
+        if (v[0] == "comb" && v.size() >= 2) { ConfigRouter::Comb q; q.nombre = v[1]; for (size_t i = 2; i < v.size(); ++i) q.ruta.push_back((int)ANum(v, i, -1)); router.comb.push_back(q); }
         if (v[0] == "mesas") {
             mesas = ConfigMesas();
             mesas.bolas = std::clamp(ANum(v, 1, 1), .2, 4.);
@@ -272,7 +292,14 @@ void Motor::LeeMontaje(const std::string& t) {
             Camara c;
             c.id = v[1][0];
             for (const auto& mo : Modelos()) if (mo.first == v[4]) { c.modelo = v[4]; c.curva = mo.second[0]; for (const auto& q : mo.second) if (q == v[5]) c.curva = q; }
-            c.ei = v[6]; c.caja = v[7]; c.ip = v[8]; c.manda = v[9]; c.entra = v[10]; c.sale = v[11]; c.recibe = v[12];
+            c.ei = v[6]; c.entra = v[10];
+            if (v[7] != "no") c.ap.push_back({v[7], v[8], "", "", v[12], v[9], v[11]});  // de cuando solo había una LUT box por cámara
+            for (const auto& a : as) {
+                if (a[1][0] != c.id) continue;
+                if (a[0] == "cruce") { c.cruce.monitor = (int)ANum(a, 2, -1); c.cruce.caja = (int)ANum(a, 3, -1); c.cruce.tarjeta = (int)ANum(a, 4, -1); }
+                else if (a[0] == "aparato") c.ap.push_back({a[2], a[3], a[4], a[5], a[6], a[7], a[8]});
+                else c.ojo = {a[2] == "1", ANum(a, 3, .8), ANum(a, 4), ANum(a, 5, .1), ANum(a, 6, .06), DeHex(a[7]), DeHex(a[8])};
+            }
             c.look = pr.looks[0];
             for (auto& n : c.look.nodos) if (n.t == Nodo::Idt) n.nombre = IdtDe(c);
             c.enviado = c.look;
@@ -420,7 +447,6 @@ Camara* Motor::AnadeCamara() {
     Camara c;
     while (Busca(c.id)) ++c.id;
     c.look = c.enviado = pr.looks[0];
-    c.ip = "172.16.10." + std::to_string(2 + c.N());
     const auto l = Libres(false, "");
     size_t i = 0;
     while (i < cams.size() && cams[i].id < c.id) ++i;
@@ -550,7 +576,8 @@ void Motor::Graba(bool si, char solo, bool trigger) {
             if (!c->vivo.sdi || !c->graba || !pr.codec) continue;
             const std::string dir = CarpetaDia();
             if (libreDisco >= 0 && libreDisco < 5e9) error = "Quedan menos de 5 GB en el disco donde se graba";
-            c->video = c->graba->Empieza(dir, std::string(1, c->id), pr.codec - 1, trigger);  // al acabar, el archivo toma el nombre del clip
+            const bool red = trigger && c->recDe == Camara::Red_;
+            c->video = c->graba->Empieza(dir, std::string(1, c->id), pr.codec - 1, trigger && !red, red ? std::min(3., c->er.hace + c->er.margen) : 0);  // al acabar, el archivo toma el nombre del clip
             if (!grabando) t0_ = std::min(t0_, ya - std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(Ver(*c->video).hace)));  // cuenta desde su primer cuadro
         }
         for (Camara* c : v) {
@@ -560,6 +587,8 @@ void Motor::Graba(bool si, char solo, bool trigger) {
             c->recEn = std::max(0.0, std::chrono::duration<double>(ya - t0_).count() - (c->video ? Ver(*c->video).hace : 0));
             c->rec = true;
             c->porTrigger = trigger;
+            c->porRed = trigger && c->recDe == Camara::Red_;
+            c->avisoRed = false;
             c->datoRec = SignalData();
             c->sinDato = Ahora();
         }
@@ -571,12 +600,12 @@ void Motor::Graba(bool si, char solo, bool trigger) {
     const size_t antes = buenos_.size();
     for (Camara* c : v) {
         bool corto;
-        if (c->video && c->graba) c->graba->Para(c->porTrigger);
+        if (c->video && c->graba) c->graba->Para(c->porTrigger && !c->porRed);
         nuevos.push_back(HazClip(*c, corto));
         (corto ? cortos : bien).push_back(nuevos.back().id);
         if (!corto) buenos_.push_back(nuevos.back().id);
         if (c->video) { cerrando_.push_back({nuevos.back().id, c->video}); c->video.reset(); }
-        c->rec = c->porTrigger = false;
+        c->rec = c->porTrigger = c->porRed = false;
     }
     grabando = std::any_of(cams.begin(), cams.end(), [](const Camara& c) { return c.rec; });
     guardaYa = true;
@@ -659,7 +688,9 @@ void Motor::CierraToma(bool buena) {
 Clip Motor::HazClip(const Camara& c, bool& corto) const {
     const Grabadora::Estado ve = c.video ? Ver(*c.video) : Grabadora::Estado();
     const double seg = ve.dura > 0 ? ve.dura : Grabado() - c.recEn;  // tiempo real, no timecode
-    const SignalData& dato = ve.datos.clip.empty() && ve.datos.d.empty() ? c.datoRec : ve.datos;
+    SignalData dato = ve.datos;
+    if (dato.clip.empty()) dato.clip = c.datoRec.clip;
+    dato.d.insert(c.datoRec.d.begin(), c.datoRec.d.end());  // y lo que la señal no diga y la cámara haya contado por red
     corto = pr.cortoSeg > 0 && seg < pr.cortoSeg;
     auto clq = [&](const std::string& k) { auto i = pr.claqueta.find(k); return i == pr.claqueta.end() ? std::string() : i->second; };
     std::string rollo = std::string(1, c.id) + "001", r;
@@ -1155,11 +1186,93 @@ std::string Motor::NotaFc(const LayerConfig& l) {
 }
 
 // ------------------------------------------------------------------ lo que cuenta la señal
+Aparato* Motor::PorRed(Camara& c) const { for (auto& a : c.ap) if (a.t == "cam") return &a; return nullptr; }
+void Motor::CuidaRed() {
+    const double t = Ahora();
+    for (auto& c : cams) {
+        const Aparato* a = PorRed(c);
+        const int marca = c.modelo.find("ALEXA") == 0 ? CamaraRed::Arri : c.modelo.find("VENICE") == 0 ? CamaraRed::Venice : CamaraRed::Red;
+        const std::string va = !a || a->ip.empty() ? "" : std::to_string(marca) + "|" + a->ip + "|" + a->usuario + "|" + a->clave;
+        if (va != c.redVa) { c.redVa = va; c.tRed = t; }
+        if (c.redDe != va && (va.empty() || t - c.tRed > 1.2)) {  // no se llama a cada letra que se escribe
+            c.redDe = va;
+            c.red = va.empty() ? nullptr : std::make_shared<CamaraRed>((CamaraRed::Marca)marca, a->ip, a->usuario, a->clave);
+            c.mandos = false;
+        }
+        c.er = c.red ? c.red->Ver() : EstadoRed();
+        if (c.graba) c.graba->Guarda(c.red ? 3 : 0);  // por red el REC llega tarde: hay que poder empezar antes
+    }
+}
+void Motor::PonMando(Camara& c, EstadoRed::Que q, double v) {
+    if (!c.red || !c.mandos) return;
+    c.red->Pon(q, v);
+    if (q == EstadoRed::Ei) c.ei = std::to_string(std::lround(v));  // el False Color la necesita
+}
+void Motor::CuidaRouter() {
+    const double t = Ahora();
+    const std::string va = router.marca.empty() || router.ip.empty() ? "" : router.marca + "|" + router.ip + "|" + router.clave;
+    if (va != rouVa_) { rouVa_ = va; tRou_ = t; }
+    if (rouDe_ != va && (va.empty() || t - tRou_ > 1.2)) {
+        rouDe_ = va;
+        router_ = va.empty() ? nullptr : std::make_shared<RouterRed>(router.marca == "kumo" ? RouterRed::Kumo : RouterRed::Videohub, router.ip, router.clave);
+    }
+    rou = router_ ? router_->Ver() : EstadoRouter();
+    if (!rou.dentro) { cruzado_.clear(); return; }
+    // En directo, la LUT box; en privado o en playback, la tarjeta. Solo se mueve el monitor del DIT: el del DOP sigue con la LUT box
+    std::map<int, int> quiero;
+    for (const auto& c : cams) {
+        if (c.cruce.monitor < 0 || c.cruce.caja < 0 || c.cruce.tarjeta < 0) continue;
+        const bool fuera = c.privado || !c.play.empty(), ya = quiero.count(c.cruce.monitor) != 0;
+        if (fuera) quiero[c.cruce.monitor] = c.cruce.tarjeta;
+        else if (!ya) quiero[c.cruce.monitor] = c.cruce.caja;
+    }
+    for (const auto& c : cams)  // si varias comparten monitor y ninguna está fuera, la elegida
+        if (c.id == elegida && c.cruce.monitor >= 0 && c.cruce.caja >= 0 && c.cruce.tarjeta >= 0 && std::none_of(cams.begin(), cams.end(), [&](const Camara& q) { return q.cruce.monitor == c.cruce.monitor && q.cruce.tarjeta >= 0 && q.cruce.caja >= 0 && (q.privado || !q.play.empty()); })) quiero[c.cruce.monitor] = c.cruce.caja;
+    std::vector<std::pair<int, int>> v;
+    for (const auto& x : quiero) {
+        const auto i = cruzado_.find(x.first);
+        if (i != cruzado_.end() && i->second != x.second) v.push_back(x);  // solo al cambiar: si se ha tocado el router a mano, se respeta. Y al conectar no se mueve nada
+        cruzado_[x.first] = x.second;
+    }
+    Cruza(v);
+}
+void Motor::Cruza(const std::vector<std::pair<int, int>>& v) {
+    std::vector<std::pair<int, int>> q;
+    for (const auto& x : v) if (x.first >= 0 && x.second >= 0 && x.first < (int)rou.ruta.size() && x.second < (int)rou.entradas.size() && rou.ruta[x.first] != x.second && !rou.fija[x.first]) q.push_back(x);
+    if (router_ && !q.empty()) router_->Pon(q);
+}
+bool Motor::Combina(const std::string& nombre) {
+    for (const auto& c : router.comb) {
+        if (c.nombre != nombre) continue;
+        std::vector<std::pair<int, int>> v;
+        for (size_t i = 0; i < c.ruta.size(); ++i) v.push_back({(int)i, c.ruta[i]});
+        Cruza(v);
+        return rou.dentro;
+    }
+    return false;
+}
+bool Motor::EsComb(const ConfigRouter::Comb& c) const {
+    for (size_t i = 0; i < c.ruta.size() && i < rou.ruta.size(); ++i) if (c.ruta[i] >= 0 && c.ruta[i] != rou.ruta[i]) return false;
+    return rou.dentro;
+}
 void Motor::OyeSenal() {
+    CuidaRed();
+    CuidaRouter();
     const double t = Ahora();
     for (auto& c : cams) {
         AncReader* a = c.vivo.sdi && c.vivo.cap ? c.vivo.cap->Anc() : nullptr;
         c.dato = a ? a->Data() : SignalData();
+        c.recDe = Camara::Senal_;
+        // por orden de lo exactos que son: la señal, la imagen y la red
+        if (c.graba) { c.graba->Mira(c.ojo); if (c.dato.rec < 0 && c.graba->OjoDice() >= 0) { c.dato.rec = c.graba->OjoDice(); c.recDe = Camara::Imagen_; } }
+        if (c.er.dentro) {
+            const SignalData& q = c.er.dato;
+            if (c.dato.rec < 0 && q.rec >= 0) { c.dato.rec = q.rec; c.recDe = Camara::Red_; }
+            if (c.dato.brand.empty()) c.dato.brand = q.brand;
+            if (c.dato.clip.empty()) c.dato.clip = q.clip;
+            c.dato.d.insert(q.d.begin(), q.d.end());
+        }
+        const bool red = c.recDe == Camara::Red_;
         const int r = c.dato.rec;
         if (r >= 0) c.sinDato = t;
         if (r == 0) c.pidio = false;
@@ -1177,16 +1290,20 @@ void Motor::OyeSenal() {
         if (armado && r == 1 && !c.pidio) {
             c.pidio = true;  // si se para a mano, no vuelve a arrancar hasta el siguiente REC
             if (!c.rec) Graba(true, c.id, true);
-            else if (c.graba) c.graba->ParaConLaCamara();
+            else if (c.graba && !red) c.graba->ParaConLaCamara();
             c.porTrigger = true;
+            c.porRed = red;
         }
         // El nombre del clip vale mientras graba. Al parar puede cambiar un cuadro antes de que se note el paro, y al arrancar, uno después:
         // se queda lo que contaba hace medio segundo
-        if (c.rec && ((r == 1 && a->RecAhora() == 1) || (r < 0 && !c.dato.clip.empty()))) {
+        if (c.rec && ((r == 1 && (c.recDe != Camara::Senal_ || a->RecAhora() == 1)) || (r < 0 && !c.dato.clip.empty()))) {
             if (c.datoRec.clip.empty() && c.datoRec.d.empty()) { c.datoRec = c.datoVa = c.dato; c.tDato = t; }
             else if (t - c.tDato > .5) { c.datoRec = c.datoVa; c.datoVa = c.dato; c.tDato = t; }
         }
-        if (c.rec && c.porTrigger && (r == 0 || (r < 0 && t - c.sinDato > 10))) Graba(false, c.id);  // si se va la señal, se le dan diez segundos
+        const bool perdida = r < 0 && t - c.sinDato > 10;  // si se va la señal, se le dan diez segundos
+        // si lo que se ha ido es la red, la imagen sigue llegando: no se corta la toma
+        if (perdida && c.rec && c.porRed && c.vivo.Hay()) { if (!c.avisoRed) error = std::string("Cámara ") + c.id + ": se ha perdido la conexión por red y no se sabe si sigue grabando. El clip sigue; páralo a mano si hace falta"; c.avisoRed = true; }
+        else { if (r >= 0) c.avisoRed = false; if (c.rec && c.porTrigger && (r == 0 || perdida)) Graba(false, c.id); }
     }
     VuelcaRegistro();
 }
@@ -1200,7 +1317,7 @@ std::string Motor::NoCuadra(const Camara& c) const {
     mira("camletra", std::string(1, c.id), "Cámara");
     if (!c.dato.brand.empty()) {
         const bool red = c.modelo.find("RAPTOR") != std::string::npos, arri = c.modelo.find("ALEXA") == 0;
-        if ((c.dato.brand == "RED") != red || (c.dato.brand == "ARRI") != arri) s += (s.empty() ? "" : " · ") + c.dato.brand;
+        if ((c.dato.brand == "RED") != red || (c.dato.brand == "ARRI") != arri || (c.dato.brand == "SONY") != (c.modelo.find("VENICE") == 0)) s += (s.empty() ? "" : " · ") + c.dato.brand;
     }
     return s;
 }

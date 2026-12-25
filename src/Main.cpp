@@ -134,6 +134,9 @@ void PruebaColor(Prueba& p, ColorGpu& c, const ColorPaquete& q) {
         std::vector<float> ref(log.size());
         for (int i = 0; i < n; ++i) ApplyLut(l, &log[i * 3], &ref[i * 3]);
         if (pasa(900, {x}, "LUT 3D")) Compara(p, c, 902, ref, "LUT 3D de 65 puntos, tetraédrica", 0.6, 0.2);
+        x.escala = .4f;
+        for (size_t i = 0; i < ref.size(); ++i) ref[i] = std::clamp(log[i], 0.f, 1.f) * .6f + ref[i] * .4f;
+        if (pasa(900, {x}, "LUT 3D al 40 %")) Compara(p, c, 902, ref, "el mismo LUT al 40 %", 0.6, 0.2);
         c.BorraLut(x.lut);
     } else p.Di(false, "LUT de ARRI: " + err);
     for (int d : {900, 901, 902}) c.Libera(d);
@@ -163,6 +166,46 @@ void PruebaDatos(Prueba& p) {
     const int k = MueveNodo(l, "s1", j, (int)l.nodos.size() - 1);
     p.Di(l.nodos[k].t == Nodo::Curvas && Destinos(l, "s1")[k] == Destino::SoloLut, "arrastrada detrás de la ODT, solo va al LUT");
     p.Di(MueveNodo(l, "s1", 0, 2) == 0 && l.nodos[0].t == Nodo::Idt, "la IDT no se mueve");
+    {   // nodos apagados y con menos intensidad
+        Look q = pr.clips[0].look;
+        q.nodos[1].g = Mandos();
+        q.nodos[1].g.sat = 1.3;
+        const int cu = AnadeNodo(q, Nodo::Curvas), cd = AnadeNodo(q, Nodo::Cdl);
+        q.nodos[cd].g.exp = 1;
+        const int cv = MueveNodo(q, "s1", cu, cd);
+        for (auto& n : q.nodos) if (n.t == Nodo::Curvas) n.c["m"] = {0, 0, .5, .7, 1, 1};
+        auto lut = [](const std::string&) { return -1; };
+        const Look con = q;
+        auto donde = [&](Nodo t, int n) { for (int i : Secuencia(q, "s1")) if (q.nodos[i].t == t && !n--) return i; return -1; };
+        const int c1 = donde(Nodo::Cdl, 0), c2 = donde(Nodo::Cdl, 1), k1 = donde(Nodo::Curvas, 0);
+        q = Ordena(q, "s1");
+        (void)cv;
+        q.nodos[c1].apagado = true;
+        p.Di(!IgualLook(q, con) && std::fabs(CdlDelClip(q, "s1").sat - 1) < 1e-9, "un CDL apagado no se exporta");
+        q.nodos[c1].apagado = false;
+        q.nodos[k1].apagado = true;
+        const auto ps = PasosDe(q, "s1", 0, lut);
+        p.Di(Destinos(q, "s1")[c2] == Destino::Cdl && Destinos(q, "s1")[k1] == Destino::Nada && std::none_of(ps.begin(), ps.end(), [](const PasoColor& x) { return x.tipo == PasoColor::Rgb; }), "una curva apagada ni se ve ni corta el CDL");
+        q.nodos[k1].apagado = false;
+        q.nodos[k1].fuerza = .5;
+        PasoColor a, b;
+        PasoDeCurvas(q.nodos[k1].c, false, false, a);
+        PasoDeCurvas(q.nodos[k1].c, false, false, b, .5);
+        float x[3] = {.5f, .5f, .5f}, y[3] = {.5f, .5f, .5f};
+        AplicaCurvas(a, x);
+        AplicaCurvas(b, y);
+        p.Di(std::fabs(x[0] - .7f) < 1e-3 && std::fabs(y[0] - .6f) < 1e-3, "la curva a la mitad hace la mitad: de 0.5 a " + N(y[0]));
+        Filas f;
+        PonLook(f, q);
+        Look r;
+        size_t i0 = 0;
+        const auto v = LeeFilas(f.s);
+        p.Di(LeeLook(v, i0, r) && IgualLook(q, r) && r.nodos[k1].fuerza == .5, "y se guarda");
+        bool en;
+        Look t = q;
+        t.nodos[k1].apagado = true;
+        p.Di(Traslada(q, t, con, en).nodos[k1].apagado && en, "con las cámaras enlazadas se apaga en todas");
+    }
     const std::string h = AnadeSalida(l);
     p.Di(NumCdls(l) == 1, "con SDR y HDR el CDL es el mismo");
     const int x = AnadeNodo(l, Nodo::Cdl);
@@ -786,6 +829,11 @@ int ProjectXMain(int argc, char** argv) {
     int conBuscador = 0;  // cuadros dibujados con un buscador del sistema abierto
     bool hayReal = false;
     PluginSimulado plugin;
+    std::unique_ptr<CamaraWeb> web;
+    std::unique_ptr<RouterSimulado> rou;
+    Look lookA;
+    double tWeb = 0, duraWeb = 0;
+    auto Reloj = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
     int dosImagenes = 0;
     auto cdlDe = [](M& m, const char* id) { const Look& l = m.pr.Busca(id)->look; return CdlDelClip(l, l.salidas[0]); };
     std::string toma;
@@ -1270,7 +1318,195 @@ int ProjectXMain(int argc, char** argv) {
              while (m.pr.clips.size() > conClips) m.Elimina({m.pr.clips[0].id}, false);
          }},
         {"trigger_desarma", [](V&, M&) {}, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.armado && !m.grabando && m.pr.clips.size() == conClips, "otro clic lo desarma, y no se ha creado ningún clip"); m.QuitaCamara('C'); }},
-        {"48_graba_a_mano", [](V&, M&) {}, 1860, 21, 0, -1, -1, 1, [&](V&, M& m) { pr.Di(m.grabando, "«Grabar» graba a mano"); }},
+        // ---- apagar un nodo, con su punto y con la tecla
+        {"nodo_apaga", [&](V& v, M& m) { v.cam = 'A'; v.nodo = -1; lookA = m.cams[0].look; Look l = m.pr.looks[0]; l.nodos[1].g.exp = 1; m.cams[0].look = l; }, 1566, 335, 0, -1, -1, 0, [&](V& v, M& m) {
+             pr.Di(m.cams[0].look.nodos[1].apagado && PasosDe(m.cams[0].look, "s1", 0, [](const std::string&) { return -1; }).size() == 2, "el punto apaga el nodo, y la imagen sale sin él");
+             v.nodo = AnadeNodo(m.cams[0].look, Nodo::Curvas);
+             m.cams[0].look.nodos[v.nodo].c["m"] = {0, 0, .3, .2, .7, .85, 1, 1};
+             m.cams[0].look.nodos[v.nodo].fuerza = .6;
+         }},
+        {"88_nodo_apagado", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) {
+             v.Haz("nodo");
+             pr.Di(m.cams[0].look.nodos[v.nodo].apagado, "y la acción «nodo» apaga el elegido");
+             v.Haz("nodo");
+             pr.Di(!m.cams[0].look.nodos[v.nodo].apagado, "y lo vuelve a encender");
+             m.cams[0].look = lookA; v.nodo = -1;
+         }},
+        // ---- el router de vídeo
+        {"router", [&](V& v, M& m) {
+             rou = std::make_unique<RouterSimulado>(false);
+             m.router.marca = "vh";
+             m.router.ip = "127.0.0.1:" + std::to_string(rou->Puerto());
+             v.cam = 'A';
+             m.cams[0].privado = false;
+             m.cams[0].cruce.monitor = 0; m.cams[0].cruce.caja = 0; m.cams[0].cruce.tarjeta = 2;
+             m.cams[1].cruce.monitor = 0; m.cams[1].cruce.caja = 1; m.cams[1].cruce.tarjeta = 2;
+             rou->Pon(0, 6);
+         }, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             pr.Di(m.rou.dentro && m.rou.modelo == "Smart Videohub 8x8" && m.rou.entradas.size() == 8 && m.rou.salidas[1] == "Monitor DOP" && m.rou.ruta[0] == 6, "un Videohub dice qué recibe cada destino");
+             pr.Di(rou->ordenes == 0, "y al conectar no se mueve nada");
+             v.Haz("privado");
+         }, false, [](V&, M& m) { return m.rou.dentro; }},
+        {"router_privado", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             pr.Di(rou->Vale(0) == 2 && rou->Vale(1) == 1 && m.rou.ruta[0] == 2, "en privado, el monitor del DIT pasa a la tarjeta y el del DOP se queda como estaba");
+             v.Haz("privado");
+         }, false, [&](V&, M& m) { return m.rou.dentro && m.rou.ruta[0] == 2; }},
+        {"router_directo", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             pr.Di(rou->Vale(0) == 0, "al salir, vuelve a la LUT box");
+             m.Reproduce("A012C007");
+         }, false, [&](V&, M& m) { return m.rou.dentro && m.rou.ruta[0] == 0; }},
+        {"router_playback", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             pr.Di(rou->Vale(0) == 2, "y en playback, a la tarjeta");
+             m.VuelveADirecto();
+             v.cam = 'B';
+         }, false, [&](V&, M& m) { return m.rou.dentro && m.rou.ruta[0] == 2; }},
+        {"router_camara_b", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             pr.Di(rou->Vale(0) == 1, "si comparten monitor, sigue a la cámara elegida");
+             m.router.fuera = {0};
+             m.router.comb = {{"Todo a grafismo", {-1, 6, 6, 6, -1, -1, -1, 6}}};
+             v.Haz("ruta:Todo a grafismo");
+             v.pantalla = V::Router;
+         }, false, [&](V&, M& m) { return m.rou.dentro && m.rou.ruta[0] == 1; }},
+        {"89_router", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             pr.Di(rou->Vale(0) == 1 && rou->Vale(1) == 6 && rou->Vale(3) == 6 && rou->Vale(7) == 7 && !m.EsComb(m.router.comb[0]), "una combinación mueve lo suyo, y no toca un destino bloqueado");
+             m.router.comb[0].ruta[7] = -1;
+             pr.Di(m.EsComb(m.router.comb[0]), "y se ve cuál está puesta");
+             const std::string t = m.TextoMontaje();
+             pr.Di(t.find("router\tvh\t127.0.0.1") != std::string::npos && t.find("comb\tTodo a grafismo\t-1\t6\t6\t6") != std::string::npos && t.find("cruce\tA\t0\t0\t2") != std::string::npos && t.find("rfuera\t0") != std::string::npos, "y todo se guarda");
+             rou->Pon(2, 5);
+             rou = std::make_unique<RouterSimulado>(true);
+             m.router.marca = "kumo";
+             m.router.ip = "127.0.0.1:" + std::to_string(rou->Puerto());
+             v.pantalla = V::Principal;
+         }, false, [&](V&, M& m) { return m.rou.dentro && m.rou.ruta[3] == 6; }},
+        {"router_kumo", [](V&, M&) {}, -1, -1, -1, -1, -1, 1.5, [&](V& v, M& m) {
+             pr.Di(m.rou.dentro && m.rou.modelo == "KUMO" && m.rou.salidas.size() == 8 && m.rou.salidas[1] == "Monitor DOP" && m.rou.entradas[6] == "Grafismo", "también un Kumo: " + (m.rou.dentro ? m.rou.modelo : m.rou.nota));
+             v.Haz("ruta:Todo a grafismo");
+             rou->Pon(4, 3);
+         }, false, [](V&, M& m) { return m.rou.dentro && m.rou.modelo == "KUMO"; }},
+        {"router_fin", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             pr.Di(rou->Vale(1) == 6 && rou->Vale(2) == 6 && m.rou.ruta[4] == 3, "con sus cruces, y se entera de lo que se toca en él");
+             m.router = ConfigRouter();
+             for (auto& c : m.cams) c.cruce = Camara::Cruce();
+             v.cam = 'A';
+         }, false, [&](V&, M& m) { return m.rou.dentro && m.rou.ruta[4] == 3 && m.rou.ruta[3] == 6; }},
+        {"router_suelta", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V&, M& m) { pr.Di(!m.rou.dentro, "al quitarlo se suelta"); rou.reset(); }},
+        // ---- la cámara por red y el REC leído en la imagen, con una tarjeta que no lo deja leer
+        {"camara_por_red", [&](V& v, M& m) {
+             SimulaCamara("sim:1", {});
+             Camara* c = m.AnadeCamara();
+             m.PonEntrada(*c, "sim:1", true);
+             web = std::make_unique<CamaraWeb>(false);
+             c->ap.push_back({"co", "172.16.10.4"});
+             c->ap.push_back({"cam", "127.0.0.1:" + std::to_string(web->Puerto())});
+             v.cam = 'C'; v.nodo = -1; m.armado = false;
+             conClips = m.pr.clips.size();
+             const std::string t = m.TextoMontaje();
+             pr.Di(t.find("aparato\tC\tco\t172.16.10.4") != std::string::npos && t.find("aparato\tC\tcam\t127.0.0.1") != std::string::npos, "los aparatos de cada cámara se guardan");
+         }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             const Camara& c = m.Cam('C');
+             pr.Di(c.er.dentro && c.dato.rec == 0 && c.recDe == Camara::Red_ && c.dato.brand == "ARRI", "la cámara contesta por red: " + (c.er.dentro ? "en espera" : c.er.nota));
+             pr.Di(c.dato.d.count("ei") && c.dato.d.at("ei") == "800" && c.dato.d.at("obt") == "172.8°" && c.dato.d.at("nd") == "Clear" && c.dato.clip == "A004C012_261225_R1AB", "con sus datos");
+             m.PonMando(m.Cam('C'), EstadoRed::Ei, 1600);
+         }, false, [](V&, M& m) { return m.Cam('C').er.dentro; }},
+        {"80_camara_aparatos", [&](V& v, M& m) { pr.Di(web->Vale("ExposureIndex") == 7, "sin activar los mandos no se toca nada"); v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, .6},
+        {"81_camara_mandos", [&](V& v, M& m) {
+             v.entradaDe = 0;
+             Camara& c = m.Cam('C');
+             c.mandos = true;
+             m.PonMando(c, EstadoRed::Ei, 1280); m.PonMando(c, EstadoRed::Nd, 1.2); m.PonMando(c, EstadoRed::Obt, 90); m.PonMando(c, EstadoRed::Wb, 4300); m.PonMando(c, EstadoRed::Tinte, -3);
+         }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             const Camara& c = m.Cam('C');
+             pr.Di(web->Vale("ExposureIndex") == 9 && web->Vale("NDFilterPosition") == 2 && web->Vale("ShutterNominal") == 90 && web->Vale("WBCurrentKelvin") == 4300 && web->Vale("WBCurrentColorComp") == -3, "los mandos cambian la cámara");
+             pr.Di(c.er.m[EstadoRed::Ei].v == 1280 && c.ei == "1280" && std::fabs(c.er.m[EstadoRed::Nd].v - 1.2) < .01, "y el EI se pone también en la entrada");
+             m.pr.cortoSeg = 0; m.armado = true;
+             tWeb = Reloj();
+             web->Rec(true);
+         }, false, [&](V&, M&) { return web->Vale("WBCurrentColorComp") == -3; }},
+        {"82_camara_red_rec", [](V&, M&) {}, -1, -1, -1, -1, -1, 1.5, [&](V&, M& m) {
+             const Camara& c = m.Cam('C');
+             pr.Di(c.rec && c.porRed && !m.cams[0].rec && !c.er.m[EstadoRed::Obt].escribe && c.er.m[EstadoRed::Ei].escribe, "su REC por red la graba a ella sola, y mientras no deja tocar obturador ni FPS");
+             duraWeb = Reloj() - tWeb;
+             web->Rec(false);
+             web->Clip("A004C013_261225_R1AB");
+         }, false, [](V&, M& m) { return m.Cam('C').rec; }},
+        {"camara_red_para", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             acaba(m);
+             const Clip& c = m.pr.clips[0];
+             pr.Di(m.pr.clips.size() == conClips + 1 && c.id == "A004C012_261225_R1AB" && c.D("ei") == "1280" && c.D("nd") == "1.2", "al parar queda el clip con el nombre y los datos de la cámara: " + c.id + ", EI " + c.D("ei"));
+             pr.Di(!c.sinVideo && c.Dur() > duraWeb && c.Dur() < Reloj() - tWeb + 2, "y no se pierde el principio: la cámara ha grabado " + N(duraWeb) + " s, y el clip dura " + N(c.Dur()));
+             m.Cam('C').modelo = "V-RAPTOR"; m.Cam('C').curva = "Log3G10 · RWG";
+             web.reset();
+             web = std::make_unique<CamaraWeb>(true);
+             m.Cam('C').ap[1].ip = "127.0.0.1:" + std::to_string(web->Puerto());
+         }, false, [](V&, M& m) { return !m.grabando; }},
+        {"83_camara_red_raptor", [](V&, M&) {}, -1, -1, -1, -1, -1, 1.5, [&](V&, M& m) {
+             Camara& c = m.Cam('C');
+             pr.Di(c.er.dentro && c.dato.brand == "RED" && c.dato.rec == 0 && c.er.modelo == "V-RAPTOR", "también una RED: " + (c.er.dentro ? c.er.modelo : c.er.nota));
+             c.mandos = true;
+             m.PonMando(c, EstadoRed::Ei, 1600); m.PonMando(c, EstadoRed::Fps, 50);
+             web->Rec(true);
+         }, false, [](V&, M& m) { return m.Cam('C').er.dentro && m.Cam('C').dato.brand == "RED"; }},
+        {"camara_red_corta", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             pr.Di(web->Vale("ISO") == 1600 && web->Vale("SENSOR_FRAME_RATE") == 50000 && m.Cam('C').rec, "con sus mandos y su REC");
+             web.reset();
+         }, false, [](V&, M& m) { return m.Cam('C').rec; }},
+        {"84_camara_red_perdida", [](V&, M&) {}, -1, -1, -1, -1, -1, 11, [&](V&, M& m) {
+             pr.Di(m.Cam('C').rec && !m.Cam('C').er.dentro && m.error.find("por red") != std::string::npos, "si se pierde la red a mitad de la toma, no se corta y se avisa");
+             m.error.clear();
+             m.Graba(false, 'C');
+             acaba(m);
+             Camara& c = m.Cam('C');
+             c.ap.clear();
+             c.modelo = "ALEXA 35"; c.curva = "LogC4 · AWG4";
+             while (m.pr.clips.size() > conClips) m.Elimina({m.pr.clips[0].id}, false);
+             c.ojo.on = true;
+             c.ojo.x = 1700 / 1920.; c.ojo.y = 20 / 1080.; c.ojo.w = 104 / 1920.; c.ojo.h = 32 / 1080.;
+             SimulaCamara("sim:1", {0, false, "", 800, true});
+         }, false, [](V&, M& m) { return !m.error.empty(); }},
+        {"85_ojo", [](V& v, M&) { v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, .6, [&](V&, M& m) {
+             Camara& c = m.Cam('C');
+             pr.Di(!c.red && c.dato.rec < 0, "al quitar el aparato se suelta la conexión");
+             c.ojo.espera = c.graba->OjoAhora();
+             SimulaCamara("sim:1", {0, true, "", 800, true});
+         }},
+        {"86_ojo_graba", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             Camara& c = m.Cam('C');
+             c.ojo.graba = c.graba->OjoAhora();
+             m.armado = false;
+         }},
+        {"87_ojo_listo", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             const Camara& c = m.Cam('C');
+             pr.Di(c.dato.rec == 1 && c.recDe == Camara::Imagen_ && !c.rec, "el REC se lee en la imagen: las dos muestras se diferencian en " + N(Distancia(c.ojo.espera, c.ojo.graba)));
+             const std::string t = m.TextoMontaje();
+             const size_t p = t.find("ojo\tC\t1\t");
+             pr.Di(p != std::string::npos && t.find('\n', p) - p > 3400, "y el recuadro y las muestras se guardan");
+             v.entradaDe = 0;
+             SimulaCamara("sim:1", {0, false, "", 800, true});
+         }},
+        {"ojo_arma", [](V&, M& m) { m.armado = true; }, -1, -1, -1, -1, -1, .6, [&](V&, M& m) {
+             pr.Di(m.Cam('C').dato.rec == 0 && !m.Cam('C').rec, "en espera, no graba");
+             SimulaCamara("sim:1", {0, true, "", 800, true});
+         }},
+        {"ojo_rec", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(m.Cam('C').rec, "la cámara graba y se graba su clip"); SimulaCamara("sim:1", {0, false, "", 800, true}); }},
+        {"ojo_para", [](V&, M&) {}, -1, -1, -1, -1, -1, .6, [&](V&, M& m) {
+             pr.Di(!m.grabando && m.pr.clips.size() == conClips + 1, "y para con ella");
+             acaba(m);
+             RecSimulado("sim:1", recIni, recFin, recTc);
+             const Clip c = m.pr.clips[0];
+             std::string e;
+             auto d = c.sinVideo ? nullptr : OpenMediaFile(c.archivo, e);
+             DecodedFrame q;
+             int van = 0, pri = -1;
+             while (d && d->Next(q)) { if (!van) pri = NumeroDeCuadro(q.data.data()); ++van; }
+             pr.Di(pri == (int)(recIni % 100) && van == (int)(recFin - recIni), "con los mismos cuadros que la cámara: " + std::to_string(van) + " de " + std::to_string(recFin - recIni) + ", desde el " + std::to_string(pri));
+             d.reset();
+             SimulaCamara("sim:1", {});
+             m.armado = false; m.error.clear(); m.aviso.clear();
+             while (m.pr.clips.size() > conClips) m.Elimina({m.pr.clips[0].id}, false);
+             m.QuitaCamara('C');
+         }, false, [](V&, M& m) { return !m.grabando; }},
+        {"48_graba_a_mano", [](V& v, M&) { v.cam = 'A'; }, 1860, 21, 0, -1, -1, 1, [&](V&, M& m) { pr.Di(m.grabando, "«Grabar» graba a mano"); }},
         {"para_a_mano", [](V&, M&) {}, 1860, 21, 0, -1, -1, .5, [&](V&, M& m) { pr.Di(!m.grabando && m.pr.clips.size() == conClips + m.cams.size(), "y «Parar» deja un clip por cámara"); pr.Di(!m.EnPlayback(), "y se sigue en directo si no se ha pedido otra cosa"); }},
         // ---- al dejar de grabar, pasar a playback
         {"49_ajuste_grabacion", [](V& v, M& m) { v.pantalla = V::Ajustes; v.ajuste = "grabacion"; m.pr.alParar = 1; }},

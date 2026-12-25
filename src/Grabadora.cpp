@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstring>
 #include <ctime>
@@ -13,6 +14,7 @@
 
 namespace {
 constexpr size_t kGuarda = 12;                       // cuadros que se tienen siempre, y los últimos que no se escriben hasta saber si sobran
+constexpr size_t kMaxGuarda = (size_t)700 << 20;     // para empezar antes, si el REC llega por red
 constexpr size_t kMaxCola = (size_t)2 << 30;         // 2 GB: si el disco no da abasto, se pierden cuadros antes que quedarse sin memoria
 struct Cuadro {
     std::vector<uint8_t> d;
@@ -133,6 +135,35 @@ void Grabacion::Corre() {
     e.fin = true;
 }
 
+// El recuadro, en 24 × 12 casillas con su luz y su color medios
+static std::vector<uint8_t> Muestra(const CapturedFrame& f, const Ojo& o) {
+    constexpr int kX = 24, kY = 12;
+    const int x0 = std::clamp((int)(o.x * f.w), 0, f.w - 2), x1 = std::clamp((int)std::ceil((o.x + o.w) * f.w), x0 + 2, f.w), y0 = std::clamp((int)(o.y * f.h), 0, f.h - 1), y1 = std::clamp((int)std::ceil((o.y + o.h) * f.h), y0 + 1, f.h);
+    std::vector<uint8_t> r((size_t)kX * kY * 3);
+    std::vector<uint16_t> y(f.w + 6), b(f.w + 6), c(f.w + 6);
+    for (int j = 0; j < kY; ++j) {
+        const uint8_t* s = f.data + (size_t)(y0 + (y1 - y0) * (2 * j + 1) / (2 * kY)) * f.rowBytes;
+        const bool medio = f.fmt < 2;  // 4:2:2: el color, a la mitad
+        if (f.fmt == 1) PlanosV210(s, f.w, y.data(), b.data(), c.data());
+        else if (f.fmt == 0) PlanosUyvy(s, f.w, y.data(), b.data(), c.data());
+        else PlanosRgb(s, f.w, f.fmt == 3, y.data(), b.data(), c.data());
+        for (int i = 0; i < kX; ++i) {
+            const int a = x0 + (x1 - x0) * i / kX, z = std::max(a + 1, x0 + (x1 - x0) * (i + 1) / kX);
+            unsigned sy = 0, sb = 0, sc = 0;
+            for (int x = a; x < z; ++x) { sy += y[x]; sb += b[medio ? x / 2 : x]; sc += c[medio ? x / 2 : x]; }
+            uint8_t* q = &r[(size_t)(j * kX + i) * 3];
+            q[0] = (uint8_t)(sy / (z - a) >> 2); q[1] = (uint8_t)(sb / (z - a) >> 2); q[2] = (uint8_t)(sc / (z - a) >> 2);
+        }
+    }
+    return r;
+}
+double Distancia(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b) {
+    if (a.empty() || a.size() != b.size()) return -1;
+    double s = 0;
+    for (size_t i = 0; i < a.size(); ++i) s += std::abs(a[i] - b[i]) * (i % 3 ? 2 : 1);
+    return s / (a.size() / 3);
+}
+
 struct Grabadora::Oido {
     mutable std::mutex m;
     std::deque<Pc> anillo;                           // los últimos cuadros
@@ -142,8 +173,21 @@ struct Grabadora::Oido {
     bool armado = false;
     std::string dir, nombre;
     int perfil = 2, visto = -1, estable = -1;
+    double guarda = 0;
+    Ojo ojo;
+    std::vector<uint8_t> ojoVe;
+    int ojoDice = -1;
+    std::chrono::steady_clock::time_point tOjo;
 
-    std::shared_ptr<Grabacion> Nueva(const std::string& d, const std::string& nom, int per, bool trigger) {  // con 'm'
+    void Mira(const CapturedFrame& f) {  // con 'm'. Si no se parece a ninguna de las dos, vale lo último durante un rato: el REC puede parpadear
+        ojoVe = Muestra(f, ojo);
+        const double d = Distancia(ojo.espera, ojo.graba), e = Distancia(ojoVe, ojo.espera), g = Distancia(ojoVe, ojo.graba);
+        const auto t = std::chrono::steady_clock::now();
+        if (d > 3 && std::min(e, g) < .4 * d) { ojoDice = g < e; tOjo = t; }
+        else if (t - tOjo > std::chrono::seconds(3)) ojoDice = -1;
+    }
+
+    std::shared_ptr<Grabacion> Nueva(const std::string& d, const std::string& nom, int per, bool trigger, double antes = 0) {  // con 'm'
         auto x = std::make_shared<Grabacion>();
         x->perfil = per;
         x->trigger = trigger;
@@ -154,7 +198,8 @@ struct Grabadora::Oido {
         x->e.ruta = carpeta::Libre(d, nom + " " + h, ".mov");
         size_t i = anillo.empty() ? 0 : anillo.size() - 1;
         if (trigger) while (i > 0 && anillo[i - 1]->rec == 1) --i;  // desde el primero en REC
-        if (trigger && i == 0 && anillo.size() == kGuarda) i = anillo.size() - 1;  // ya estaba grabando cuando se armó: desde ahora
+        if (trigger && i == 0 && anillo.size() >= kGuarda) i = anillo.size() - 1;  // ya estaba grabando cuando se armó: desde ahora
+        if (antes > 0) { const auto q = std::chrono::steady_clock::now() - std::chrono::duration<double>(antes); while (i > 0 && anillo[i - 1]->t >= q) --i; }
         for (size_t k = i; k < anillo.size(); ++k) x->Mete(anillo[k]);
         x->hilo = std::thread([p = x.get()] { p->Corre(); });
         return x;
@@ -171,19 +216,21 @@ struct Grabadora::Oido {
         c->d.resize((size_t)f.rowBytes * f.h);
         memcpy(c->d.data(), f.data, c->d.size());
         std::lock_guard<std::mutex> l(m);
+        int rec = f.rec;
+        if (ojo.on) { Mira(f); if (rec < 0) c->rec = rec = ojoDice; }
         if (!anillo.empty() && (anillo.back()->w != c->w || anillo.back()->h != c->h || anillo.back()->fmt != c->fmt || c->n <= anillo.back()->n)) anillo.clear();
         anillo.push_back(c);
-        if (anillo.size() > kGuarda) anillo.pop_front();
+        while (anillo.size() > kGuarda && (c->t - anillo.front()->t > std::chrono::duration<double>(guarda) || anillo.size() * c->d.size() > kMaxGuarda)) anillo.pop_front();
         if (g) g->Mete(c);
-        if (f.rec == visto && f.rec != estable && f.rec >= 0) {  // dos cuadros seguidos diciendo lo mismo
-            const bool entra = f.rec == 1 && estable == 0;
-            estable = f.rec;
+        if (rec == visto && rec != estable && rec >= 0) {  // dos cuadros seguidos diciendo lo mismo
+            const bool entra = rec == 1 && estable == 0;
+            estable = rec;
             if (entra && armado && !g) { g = Nueva(dir, nombre, perfil, true); solas.push_back(g); }
-            else if (!f.rec && g && g->trigger) { g->Para(); g.reset(); }
+            else if (!rec && g && g->trigger) { g->Para(); g.reset(); }
         }
-        visto = f.rec;
-        if (g) g->Cuenta(f.anc, f.rec);
-        if (monton.size() > 3 * kGuarda && !g) monton.erase(std::remove_if(monton.begin(), monton.end(), [](const Pc& x) { return x.use_count() == 1; }), monton.end());
+        visto = rec;
+        if (g) g->Cuenta(f.anc, rec);
+        if (monton.size() > anillo.size() + 2 * kGuarda && !g) monton.erase(std::remove_if(monton.begin(), monton.end(), [](const Pc& x) { return x.use_count() == 1; }), monton.end());
     }
 };
 Grabadora::Grabadora() : o_(std::make_shared<Oido>()) {}
@@ -200,10 +247,14 @@ void Grabadora::Arma(bool si, const std::string& dir, const std::string& nombre,
     o_->perfil = perfil;
 }
 bool Grabadora::HayPendiente() const { std::lock_guard<std::mutex> l(o_->m); return !o_->solas.empty(); }
-std::shared_ptr<Grabacion> Grabadora::Empieza(const std::string& dir, const std::string& nombre, int perfil, bool trigger) {
+void Grabadora::Guarda(double seg) { std::lock_guard<std::mutex> l(o_->m); o_->guarda = seg; }
+void Grabadora::Mira(const Ojo& o) { std::lock_guard<std::mutex> l(o_->m); if (!(o_->ojo == o)) { o_->ojo = o; o_->ojoDice = -1; } }
+std::vector<uint8_t> Grabadora::OjoAhora() const { std::lock_guard<std::mutex> l(o_->m); return o_->ojoVe; }
+int Grabadora::OjoDice() const { std::lock_guard<std::mutex> l(o_->m); return o_->ojo.on ? o_->ojoDice : -1; }
+std::shared_ptr<Grabacion> Grabadora::Empieza(const std::string& dir, const std::string& nombre, int perfil, bool trigger, double antes) {
     std::lock_guard<std::mutex> l(o_->m);
     if (!o_->solas.empty()) { auto g = o_->solas.front(); o_->solas.pop_front(); return g; }
-    if (!o_->g) o_->g = o_->Nueva(dir, nombre, perfil, trigger);
+    if (!o_->g) o_->g = o_->Nueva(dir, nombre, perfil, trigger, antes);
     return o_->g;
 }
 void Grabadora::ParaConLaCamara() { std::lock_guard<std::mutex> l(o_->m); if (o_->g) { std::lock_guard<std::mutex> k(o_->g->m); o_->g->trigger = true; } }

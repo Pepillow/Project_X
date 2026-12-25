@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "Guardado.h"
+#include "Js.h"
 
 namespace {
 std::string May(std::string s) { for (char& c : s) if (c >= 'a' && c <= 'z') c -= 32; return s; }
@@ -568,65 +569,6 @@ void PonColor(Look& l, const ColorLeido& c, const std::vector<std::string>& luts
 
 // ------------------------------------------------------------------ guías de encuadre
 namespace {
-// JSON: lo justo para un FDL
-struct Js {
-    enum { Nada, Num, Txt, Lista, Objeto } que = Nada;
-    double n = 0;
-    std::string t;
-    std::vector<std::pair<std::string, Js>> h;  // en una lista, sin nombre
-    const Js* Hijo(const char* k) const { for (const auto& x : h) if (x.first == k) return &x.second; return nullptr; }
-    double Numero(const char* k, double no = 0) const { const Js* x = Hijo(k); return x && x->que == Num ? x->n : no; }
-    std::string Texto(const char* k) const { const Js* x = Hijo(k); return x && x->que == Txt ? x->t : ""; }
-};
-bool LeeJs(const std::string& s, size_t& i, Js& r, int nivel = 0) {
-    auto blanco = [&] { while (i < s.size() && (unsigned char)s[i] <= ' ') ++i; };
-    auto cadena = [&](std::string& o) {
-        if (i >= s.size() || s[i] != '"') return false;
-        for (++i; i < s.size() && s[i] != '"'; ++i) {
-            if (s[i] != '\\') { o += s[i]; continue; }
-            if (++i >= s.size()) return false;
-            if (s[i] == 'u') {
-                if (i + 4 >= s.size()) return false;
-                const unsigned u = (unsigned)std::strtoul(s.substr(i + 1, 4).c_str(), nullptr, 16);
-                i += 4;
-                if (u < 0x80) o += (char)u;
-                else if (u < 0x800) { o += (char)(0xC0 | u >> 6); o += (char)(0x80 | (u & 63)); }
-                else { o += (char)(0xE0 | u >> 12); o += (char)(0x80 | (u >> 6 & 63)); o += (char)(0x80 | (u & 63)); }
-            } else o += s[i] == 'n' ? '\n' : s[i] == 't' ? '\t' : s[i] == 'r' ? '\r' : s[i] == 'b' || s[i] == 'f' ? ' ' : s[i];
-        }
-        return i < s.size() && s[i++] == '"';
-    };
-    if (nivel > 32) return false;
-    blanco();
-    if (i >= s.size()) return false;
-    if (s[i] == '"') { r.que = Js::Txt; return cadena(r.t); }
-    if (s[i] == '{' || s[i] == '[') {
-        const bool ob = s[i] == '{';
-        const char fin = ob ? '}' : ']';
-        r.que = ob ? Js::Objeto : Js::Lista;
-        ++i;
-        blanco();
-        if (i < s.size() && s[i] == fin) { ++i; return true; }
-        for (;;) {
-            std::pair<std::string, Js> x;
-            blanco();
-            if (ob) { if (!cadena(x.first)) return false; blanco(); if (i >= s.size() || s[i++] != ':') return false; }
-            if (!LeeJs(s, i, x.second, nivel + 1)) return false;
-            r.h.push_back(std::move(x));
-            blanco();
-            if (i >= s.size()) return false;
-            if (s[i] == fin) { ++i; return true; }
-            if (s[i++] != ',') return false;
-        }
-    }
-    for (const char* p : {"true", "false", "null"}) if (!s.compare(i, strlen(p), p)) { i += strlen(p); r.n = p[0] == 't'; return true; }
-    char* f = nullptr;
-    r.n = std::strtod(s.c_str() + i, &f);
-    if (f == s.c_str() + i) return false;
-    r.que = Js::Num;
-    i = f - s.c_str();
-    return true;
-}
 void Recuadro(std::vector<double>& v, double x, double y, double w, double h) {
     for (double n : {x, y, x + w, y, x, y + h, x + w, y + h, x, y, x, y + h, x + w, y, x + w, y + h}) v.push_back(n);
 }
@@ -640,7 +582,7 @@ bool LeeGuias(const std::string& ruta, std::vector<Guia>& v, std::string& err) {
     if (i >= t.size()) { err = "no se puede leer"; return false; }
     if (t[i] == '{') {  // FDL de la ASC: cada encuadre, en píxeles desde la esquina de su lienzo
         Js j;
-        if (!LeeJs(t, i, j) || !j.Hijo("contexts")) { err = "está cortado o no es un FDL"; return false; }
+        if (!LeeJs(t, j) || !j.Hijo("contexts")) { err = "está cortado o no es un FDL"; return false; }
         std::map<std::string, std::string> intencion;
         if (const Js* q = j.Hijo("framing_intents")) for (const auto& x : q->h) intencion[x.second.Texto("id")] = x.second.Texto("label");
         size_t lienzos = 0;

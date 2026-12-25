@@ -49,6 +49,8 @@ void Interfaz::Dibuja() {
     if (pantalla == Datos) VentanaDatos();
     if (pantalla == Escalas) VentanaEscalas();
     if (pantalla == Encuadre) VentanaGuias();
+    if (pantalla == Router) VentanaRouter();
+    m.elegida = EsRef(cam) ? m.elegida : cam;
     if (exportando) DialogoExportar();
     if (editaGrupo) DialogoGrupo();
     if (entradaDe) DialogoEntrada();
@@ -885,8 +887,67 @@ void Interfaz::PanelColor() {
     PanelNodos(l, cambia);
     PanelNodoElegido(l, cambia);
     if (cambia) { const std::string no = m.Reparte(c, antes, l); if (!no.empty()) Avisa(no); }
+    if (c.red && c.play.empty()) MandosDeCamara(c);
     ImGui::PopStyleVar();
     ImGui::EndChild();
+}
+
+// Lo que se mueve aquí cambia la cámara de verdad: por eso hay que activarlo
+void Interfaz::MandosDeCamara(Camara& c) {
+    const EstadoRed& e = c.er;
+    struct Id { Id() { ImGui::PushID("camara"); } ~Id() { ImGui::PopID(); } } id;
+    auto Decimal = [](double v, int dec) { std::string s = ConComa(v, dec); if (dec) { while (s.back() == '0') s.pop_back(); if (s.back() == ',') s.pop_back(); } return s; };
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    Hueco(1, 2);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    d->AddLine(p, p + ImVec2(ImGui::GetContentRegionAvail().x, 0), C(kLinea));
+    Hueco(1, 1);
+    TxtFila(std::string("Cámara ") + c.id, kTexto, 13, true, 26);
+    ImGui::SameLine();
+    const float bw = 116;
+    TxtCorto(!e.dentro ? e.nota : e.dato.rec == 1 ? "grabando" : "conectada", ImGui::GetContentRegionAvail().x - P(bw + 8), e.dentro ? e.dato.rec == 1 ? 0xff6b5c : 0x6fd38f : kAmbar, 11, false, 26);
+    if (!e.dentro) { c.mandos = false; return; }
+    Derecha(P(bw));
+    Bot b;
+    b.h = 26;
+    b.w = bw;
+    b.pt = 12;
+    b.fondo = c.mandos ? 0x3d3214 : kCampo2;
+    b.borde = c.mandos ? 0xd9a93a : 0x3a3e42;
+    b.texto = c.mandos ? kAmbar : kTexto;
+    b.tip = "Lo que se mueva aquí cambia la cámara de verdad";
+    if (Boton(c.mandos ? "Mandos activos" : "Activar mandos", b)) c.mandos = !c.mandos;
+    ImGui::BeginDisabled(!c.mandos);
+    struct { EstadoRed::Que q; const char *n, *id, *tip; } campos[] = {{EstadoRed::Ei, "EI", "cei", "Se pone también en la entrada, para el False Color"}, {EstadoRed::Nd, "ND", "cnd", "Los filtros internos de la cámara"},
+                                                                       {EstadoRed::Obt, "Obturador", "cob", "Grabando no se puede cambiar"}, {EstadoRed::Fps, "FPS", "cfp", "Los del sensor. Grabando no se pueden cambiar"}};
+    auto escribe = [&](EstadoRed::Que q, double v) { return q == EstadoRed::Nd ? v < .05 ? std::string("Clear") : Decimal(v, 1) : q == EstadoRed::Obt ? Decimal(v, 1) + "°" : Decimal(v, q == EstadoRed::Fps ? 3 : 0); };
+    const float an = std::floor((ImGui::GetContentRegionAvail().x / S - 18) / 4);
+    bool alguno = false;
+    for (const auto& f : campos) {
+        const MandoRed& x = e.m[f.q];
+        if (!x.hay) continue;
+        if (alguno) ImGui::SameLine();
+        alguno = true;
+        std::vector<std::string> op;
+        for (double v : x.op) op.push_back(escribe(f.q, v));
+        ImGui::BeginGroup();
+        ImGui::BeginDisabled(!x.escribe);
+        Rotulo(f.n, f.tip);
+        const int r = Desplegable(f.id, x.texto.empty() ? escribe(f.q, x.v) : x.texto, op, an, 28, kCampo, nullptr, 12);
+        ImGui::EndDisabled();
+        ImGui::EndGroup();
+        if (r >= 0 && r < (int)x.op.size()) m.PonMando(c, f.q, x.op[r]);
+    }
+    const MandoRed &wb = e.m[EstadoRed::Wb], &ti = e.m[EstadoRed::Tinte];
+    if (wb.hay && wb.max > wb.min) {
+        double v = wb.v;
+        if (BarraFila("Blanco", v, wb.min, wb.max, 5600, std::to_string(std::lround(v)) + " K", "El balance de blancos de la cámara, no el del look")) m.PonMando(c, EstadoRed::Wb, std::round(v / 50) * 50);
+    }
+    if (ti.hay && ti.max > ti.min) {
+        double v = ti.v;
+        if (BarraFila("Tinte", v, ti.min, ti.max, 0, (v > 0 ? "+" : "") + Decimal(v, 0), "El tinte de la cámara, no el del look")) m.PonMando(c, EstadoRed::Tinte, std::round(v));
+    }
+    ImGui::EndDisabled();
 }
 
 void Interfaz::PanelNodos(Look& l, bool& cambia) {
@@ -937,7 +998,7 @@ void Interfaz::PanelNodos(Look& l, bool& cambia) {
         ImGui::PushID(i);
         const bool fija = n.t == Nodo::Idt || n.EsSalida() || i == pri;
         const bool apagado = vista_ == 2 || (vista_ == 1 && (n.t == Nodo::Cdl || n.t == Nodo::Hue || n.t == Nodo::Curvas));
-        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, apagado ? .35f : 1.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, apagado || n.Apagado() ? .35f : 1.f);
         const float al = ImGui::GetStyle().Alpha;
         const ImVec2 p = ImGui::GetCursorScreenPos(), z(ImGui::GetContentRegionAvail().x, P(28));
         ImGui::SetNextItemAllowOverlap();
@@ -979,16 +1040,29 @@ void Interfaz::PanelNodos(Look& l, bool& cambia) {
         }
         {
             Fuente f(10, true);
-            d->AddText(ImVec2(p.x + P(8), p.y + (z.y - ImGui::GetFontSize()) / 2), C(0xc4c9ce, al), tipos[(int)n.t]);
+            d->AddText(ImVec2(p.x + P(24), p.y + (z.y - ImGui::GetFontSize()) / 2), C(0xc4c9ce, al), tipos[(int)n.t]);
         }
         const ImVec2 t = ImGui::CalcTextSize(nom.c_str());
-        ImGui::RenderTextEllipsis(d, ImVec2(p.x + P(44), std::floor(p.y + (z.y - t.y) / 2)), ImVec2(x, p.y + z.y), x, nom.c_str(), nullptr, &t);
+        ImGui::RenderTextEllipsis(d, ImVec2(p.x + P(56), std::floor(p.y + (z.y - t.y) / 2)), ImVec2(x, p.y + z.y), x, nom.c_str(), nullptr, &t);
+        if (!n.Fijo()) {  // el punto apaga y enciende el nodo
+            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.f);
+            ImGui::SetCursorScreenPos(p);
+            ImGui::SetNextItemAllowOverlap();
+            if (ImGui::InvisibleButton("on", ImVec2(P(22), z.y))) { l.nodos[i].apagado = !l.nodos[i].apagado; cambia = true; }
+            const ImVec2 o = p + ImVec2(P(12), z.y / 2);
+            const unsigned co = ImGui::IsItemHovered() ? 0xffffff : 0x8d949a;
+            if (n.apagado) d->AddCircle(o, P(3.5f), C(co), 12, P(1.3f));
+            else d->AddCircleFilled(o, P(3.5f), C(ImGui::IsItemHovered() ? 0xffffff : 0x5b9be6), 12);
+            Tip(n.apagado ? "Encender este nodo" : ConAtajo("Apagar este nodo: ni se ve ni se exporta, y no se pierde lo que lleva", "nodo"));
+            ImGui::PopStyleVar();
+        }
         if (rest) {
             ImGui::SetCursorScreenPos(ImVec2(p.x + z.x - P(fija ? 26.f : 46.f), p.y));
             if (Restablece("r", n.t == Nodo::Lut ? "Quitar el LUT de este nodo" : "Restablecer este nodo", tocado, 22, 28)) {
                 NodoColor& q = l.nodos[i];
                 q.g = Mandos();
                 q.c.clear();
+                q.fuerza = 1;
                 if (q.t == Nodo::Lut) q.nombre.clear();
                 cambia = true;
             }
@@ -1005,6 +1079,10 @@ void Interfaz::PanelNodos(Look& l, bool& cambia) {
     if (quita >= 0) { l.nodos.erase(l.nodos.begin() + quita); nodo = -1; cambia = true; for (int i = 0; i < (int)l.nodos.size(); ++i) if (l.nodos[i].t == Nodo::Cdl) { nodo = i; break; } }
 }
 
+static void Intensidad(NodoColor& n, bool& cambia) {
+    double v = std::round(n.fuerza * 100);
+    if (BarraFila("Intensidad", v, 0, 100, 100, std::to_string(std::lround(v)) + " %", n.t == Nodo::Lut ? "Mezcla el LUT con la imagen sin él: para suavizar uno que se pasa. Con un LUT que lleva el log a pantalla no tiene sentido" : "Cuánto de lo que hacen las curvas de este nodo")) { n.fuerza = std::round(v) / 100; cambia = true; }
+}
 void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
     if (nodo < 0 || nodo >= (int)l.nodos.size()) return;
     if (l.salidas.size() > 1 && l.nodos[nodo].t != Nodo::Idt && !l.nodos[nodo].EsSalida()) {
@@ -1092,6 +1170,7 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         bool antes = false;
         for (int i : sq) { if (i == nodo) { antes = true; break; } if (l.nodos[i].EsSalida()) break; }
         if (!n.principal && l.Aces()) Parrafo(antes ? "Va antes de la ODT: el LUT tiene que estar hecho para ACEScct." : "Va después de la ODT: recibe la imagen ya convertida para la pantalla.");
+        if (!n.principal && !n.nombre.empty()) Intensidad(n, cambia);
     } else if (n.t == Nodo::Hue || n.t == Nodo::Curvas) {
         const bool hue = n.t == Nodo::Hue;
         const std::vector<std::string> ids = hue ? std::vector<std::string>{"hh", "hs", "hl", "ls", "ss"} : std::vector<std::string>{"m", "r", "g", "b"};
@@ -1108,6 +1187,7 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         const std::map<std::string, const char*> que = {{"hh", "Cambia un color por otro: arriba y abajo giran el tono, hasta 60°."}, {"hs", "Satura o desatura solo ese color."}, {"hl", "Sube o baja la luz de ese color. Los grises no se mueven."},
             {"ls", "Saturación según la luz: a la izquierda, las sombras."}, {"ss", "Saturación según lo saturado que ya esté."}, {"m", "Los tres canales a la vez."}, {"r", "Solo el rojo."}, {"g", "Solo el verde."}, {"b", "Solo el azul."}};
         Parrafo(std::string(que.at(cu)) + " Clic en la curva: punto nuevo. Doble clic en un punto: quitarlo.", kGris2, 11);
+        Intensidad(n, cambia);
     } else {
         Mandos& g = n.g;
         const bool era = g.Cero();

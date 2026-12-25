@@ -1,9 +1,12 @@
 // Tomas de tarjeta de mentira, para la autoprueba: entran y salen por las mismas interfaces que las de verdad.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "Red.h"
@@ -15,11 +18,62 @@ void SenalSimulada(bool hay);  // como quitar o poner el cable de todas las entr
 struct SalidaSimulada { std::vector<uint8_t> datos; int w = 0, h = 0, fila = 0; long cuadros = 0; };
 SalidaSimulada UltimoCuadro(const std::string& id);
 // Lo que cuenta la cámara conectada a una toma, con los mismos bytes que mandaría una de verdad según los documentos de ARRI y RED
-struct CamaraSimulada { int marca = 0; bool rec = false; std::string clip; int ei = 800; };  // 0, nada; 1, ARRI; 2, RED
+struct CamaraSimulada { int marca = 0; bool rec = false; std::string clip; int ei = 800; bool escribe = false; };  // 0, nada; 1, ARRI; 2, RED. escribe: pinta en la imagen si está grabando
 void SimulaCamara(const std::string& id, const CamaraSimulada& c);
 // Cada cuadro lleva escrito su número en gris, arriba a la izquierda (de 100 en 100). Aquí, el del primero en REC y el del primero ya fuera
 void RecSimulado(const std::string& id, uint64_t& ini, uint64_t& fin, std::string& tc);
 int NumeroDeCuadro(const uint8_t* v210);
+// Una cámara en la red: la web de una ARRI, con la forma de la de una ALEXA Mini de verdad, o el RCP2 de una RED
+class CamaraWeb {
+public:
+    explicit CamaraWeb(bool red);
+    ~CamaraWeb();
+    int Puerto() const { return puerto_; }
+    void Pon(const std::string& k, double v);  // como si se tocara en la cámara
+    double Vale(const std::string& k);
+    void Rec(bool si) { Pon(red_ ? "RECORD_STATE" : "MajorState", red_ ? si : si ? 5 : 7); }
+    void Clip(const std::string& c);
+
+private:
+    void Corre();
+    void Atiende(Tcp* t);
+    std::string Var(const std::string& k);
+    bool red_;
+    int puerto_ = 0;
+    std::mutex m_;
+    std::map<std::string, double> v_;
+    std::map<std::string, long> n_;            // cuándo cambió cada una
+    std::string clip_ = "A004C012_261225_R1AB";
+    long va_ = 1;
+    std::map<int, long> sesion_;               // hasta dónde sabe cada sesión
+    std::atomic<bool> fin_{false};
+    Tcp oye_;
+    std::thread hilo_;
+    std::vector<std::thread> otros_;
+};
+// Un router de vídeo en la red: un Videohub o un Kumo de 8 × 8
+class RouterSimulado {
+public:
+    explicit RouterSimulado(bool kumo);
+    ~RouterSimulado();
+    int Puerto() const { return puerto_; }
+    void Pon(int salida, int entrada);       // como si se tocara en él
+    int Vale(int salida);
+    int ordenes = 0;
+
+private:
+    void Corre();
+    void Kumo(Tcp* t);
+    bool kumo_;
+    int puerto_ = 0;
+    std::mutex m_;
+    int ruta_[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+    long va_[8] = {}, n_ = 0;
+    std::atomic<bool> fin_{false};
+    Tcp oye_;
+    std::thread hilo_;
+    std::vector<std::thread> otros_;
+};
 // Lo que diría el plugin del Stream Deck
 class PluginSimulado {
 public:

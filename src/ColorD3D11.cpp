@@ -56,7 +56,7 @@ float4 PSLut(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {  // 
         else if (f.z > f.x) v = (1 - f.y) * A + (f.y - f.z) * L(int3(a.x, b.y, a.z)) + (f.z - f.x) * L(int3(a.x, b.y, b.z)) + f.x * Z;
         else                v = (1 - f.y) * A + (f.y - f.x) * L(int3(a.x, b.y, a.z)) + (f.x - f.z) * L(int3(b.x, b.y, a.z)) + f.z * Z;
     }
-    return float4(v, 1);
+    return float4(lerp(gDmin.rgb + x / (n - 1) * (gDmax.rgb - gDmin.rgb), v, gS.x), 1);
 }
 // Curvas (Curvas.cpp hace lo mismo en la CPU): fila 0 y 1 de la tabla
 Texture2D<float4> gTab : register(t1);
@@ -248,6 +248,7 @@ public:
                 if (l != luts_.end()) {
                     sh1 = psLut_;
                     c.p[3] = (float)l->second.n;
+                    c.s[0] = p.escala;
                     memcpy(c.dmin, l->second.a, 12);
                     memcpy(c.dmax, l->second.b, 12);
                     sr.push_back(l->second.srv);

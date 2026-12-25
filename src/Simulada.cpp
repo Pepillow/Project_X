@@ -1,5 +1,7 @@
 #include "Simulada.h"
 
+#include "Http.h"
+#include "Js.h"
 #include "Red.h"
 
 #include <cstring>
@@ -129,6 +131,11 @@ private:
                 std::lock_guard<std::mutex> l(m_);
                 std::vector<uint16_t> y(66, (uint16_t)(100 + n % 100 * 8)), k(33, 512);
                 for (int i = 0; i < 64; ++i) PackV210Line(y.data(), k.data(), k.data(), 66, &img_[(size_t)i * 5120]);
+                if (c.escribe) {  // «STBY» en gris o «REC» en rojo: dos letras de mentira, arriba a la derecha
+                    std::vector<uint16_t> a(96, 64), cb(48, 512), cr(48, 512);
+                    for (int x = 0; x < 96; ++x) if (x / 12 % 2 == 0) { a[x] = c.rec ? 250 : 700; if (c.rec) { cb[x / 2] = 410; cr[x / 2] = 900; } }
+                    for (int i = 24; i < 48; ++i) PackV210Line(a.data(), cb.data(), cr.data(), 96, &img_[(size_t)i * 5120 + 1704 / 6 * 16]);
+                }
                 n_ = n;
                 tc_ = tc;
             }
@@ -227,6 +234,202 @@ int NumeroDeCuadro(const uint8_t* p) {
     int s = 0;
     for (int k = 0; k < 8; ++k) { const uint8_t* q = p + 5120 * (16 + k) + 32; s += (q[4] | q[5] << 8) & 1023; }  // la luminancia de un píxel de dentro
     return (int)std::lround((s / 8.0 - 100) / 8);
+}
+
+// ------------------------------------------------------------------ cámaras por red
+CamaraWeb::CamaraWeb(bool red) : red_(red) {
+    if (red) v_ = {{"RECORD_STATE", 0}, {"ISO", 800}, {"COLOR_TEMPERATURE", 5600}, {"SENSOR_FRAME_RATE", 25000}};
+    else v_ = {{"MajorState", 7}, {"ExposureIndex", 7}, {"NDFilterPosition", 0}, {"ShutterNominal", 172.8}, {"FPSNominal", 25}, {"WBCurrentKelvin", 5600}, {"WBCurrentColorComp", 0}, {"CameraIndex", 2}};
+    oye_.Escucha(puerto_);
+    hilo_ = std::thread([this] { Corre(); });
+}
+CamaraWeb::~CamaraWeb() {
+    fin_ = true;
+    hilo_.join();
+    for (auto& h : otros_) h.join();
+}
+void CamaraWeb::Pon(const std::string& k, double v) { std::lock_guard<std::mutex> l(m_); v_[k] = v; n_[k] = ++va_; }
+double CamaraWeb::Vale(const std::string& k) { std::lock_guard<std::mutex> l(m_); return v_[k]; }
+void CamaraWeb::Clip(const std::string& c) { std::lock_guard<std::mutex> l(m_); clip_ = c; n_["CLIP_NAME"] = ++va_; }
+std::string CamaraWeb::Var(const std::string& k) {  // con 'm_'
+    const bool lista = k == "MajorState" || k == "ExposureIndex" || k == "NDFilterPosition" || k == "CameraIndex";
+    const int n = k == "MajorState" ? 9 : k == "ExposureIndex" ? 17 : k == "NDFilterPosition" ? 5 : 26;
+    const double mi = lista ? 0 : k == "ShutterNominal" ? 5 : k == "FPSNominal" ? .75 : k == "WBCurrentKelvin" ? 2000 : -16, ma = lista ? n - 1 : k == "ShutterNominal" ? 356 : k == "FPSNominal" ? 120 : k == "WBCurrentKelvin" ? 11000 : 16;
+    Js j = Js::Obj({{"value", v_[k]}, {"type", lista ? "enumint" : "float"}, {"min", mi}, {"max", ma}, {"readonly", k == "MajorState" ? 1 : 0}});
+    if (lista) { std::vector<Js> p(n, Js(3)); j.Pon("properties", Js::Lis(p)); }
+    return TextoJs(j);
+}
+void CamaraWeb::Atiende(Tcp* t) {
+    std::unique_ptr<Tcp> c(t);
+    std::string b;
+    char d[8192];
+    while (!fin_) {
+        const int n = c->Recibe(d, sizeof(d), 50);
+        if (n < 0) return;
+        b.append(d, (size_t)n);
+        const size_t f = b.find("\r\n\r\n");
+        if (f == std::string::npos) continue;
+        const size_t cl = b.find("Content-Length: "), largo = cl < f ? (size_t)atoi(b.c_str() + cl + 16) : 0;
+        if (b.size() < f + 4 + largo) continue;
+        const std::string pide = b.substr(0, b.find(" HTTP")), cuerpo = b.substr(f + 4, largo);
+        b.erase(0, f + 4 + largo);
+        std::string r;
+        if (pide == "GET /all.cgi") {
+            std::lock_guard<std::mutex> l(m_);
+            const int id = (int)sesion_.size() % 4;
+            sesion_[id] = va_;
+            for (const auto& x : std::map<std::string, double>(v_)) r += (r.empty() ? "" : ",") + ("\"" + x.first + "\":") + Var(x.first);
+            r = "{\"id\":" + std::to_string(id) + ",\"variables\":{" + r + ",\"ClipName\":{\"value\":\"" + clip_ + "\",\"type\":\"string\",\"readonly\":1}},\"commands\":{\"_a\":\"RecordingStart\",\"_b\":\"RecordingStop\"}}";
+        } else if (pide.compare(0, 19, "GET /update.cgi?id=") == 0) {
+            const int id = atoi(pide.c_str() + 19);
+            for (int k = 0; k < 20 && !fin_ && r.empty(); ++k) {
+                {
+                    std::lock_guard<std::mutex> l(m_);
+                    if (!sesion_.count(id)) r = "{\"ERROR\":\"Invalid id\"}";
+                    else {
+                        for (const auto& x : n_) if (x.second > sesion_[id]) r += (r.empty() ? "" : ",") + (x.first == "CLIP_NAME" ? "\"ClipName\":{\"value\":\"" + clip_ + "\"}" : "\"" + x.first + "\":" + Var(x.first));
+                        if (!r.empty()) { r = "{\"id\":" + std::to_string(id) + ",\"variables\":{" + r + "}}"; sesion_[id] = va_; }
+                    }
+                }
+                if (r.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            if (r.empty()) r = "{\"id\":" + std::to_string(id) + ",\"variables\":{}}";
+        } else if (pide == "GET /js/all-dg.min.js") {
+            r = "var c={};c.MajorState={name:\"MajorState\",value:\"X\",type:\"MajorState\"};c.ExposureIndex={name:\"ExposureIndex\",value:\"X\",type:\"ExposureIndex\"};c.NDFilterPosition={name:\"NDFilterPosition\",value:\"X\",type:\"NDFilter\"};"
+                "var d={MajorState:\"_aiYR0OjXEeSdT43XlOyQBg _IyoSkOjXEeSdT43XlOyQBg\".split(\" \")};var e={MajorState:[\"DELETE_CLIP\",\"FORMAT\",\"IDLE\",\"PLAYBACK\",\"PRERECORD\",\"REC\",\"SHUTDOWN\",\"STBY\",\"UPDATE\"],"
+                "ExposureIndex:\"EI_160 EI_200 EI_250 EI_320 EI_400 EI_500 EI_640 EI_800 EI_1000 EI_1280 EI_1600 EI_2000 EI_2560 EI_3200 EI_4000 EI_5120 EI_6400\".split(\" \"),NDFilter:[\"CLEAR\",\"ZERO_POINT_SIX\",\"ONE_POINT_TWO\",\"ONE_POINT_EIGHT\",\"TWO_POINT_FOUR\"]};"
+                "var a={en:{}};a.en.ENUM_NDFilter_CLEAR=\"ND  -\";a.en.ENUM_NDFilter_ZERO_POINT_SIX=\"ND 0.6\";a.en.ENUM_NDFilter_ONE_POINT_TWO=\"ND 1.2\";a.en.ENUM_NDFilter_ONE_POINT_EIGHT=\"ND 1.8\";a.en.ENUM_NDFilter_TWO_POINT_FOUR=\"ND 2.4\";";
+        } else if (pide == "POST /set.cgi") {
+            Js j;
+            if (LeeJs(cuerpo, j)) for (const auto& x : j.h) Pon(x.first, x.second.n);
+            r = "{\"result\":1}";
+        } else if (pide == "POST /call.cgi") { Rec(cuerpo.find("_a") != std::string::npos); r = "{\"result\":0}"; }
+        const std::string s = (r.empty() ? "HTTP/1.1 404 No\r\nContent-Length: 0\r\n\r\n" : "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(r.size()) + "\r\n\r\n") + r;
+        if (!c->Envia(s.data(), s.size())) return;
+    }
+}
+void CamaraWeb::Corre() {
+    while (!fin_) {
+        if (!red_) {
+            auto t = std::make_unique<Tcp>();
+            if (oye_.Acepta(*t, 50)) otros_.emplace_back([this, p = t.release()] { Atiende(p); });
+            continue;
+        }
+        WebSocket w;
+        if (!w.Atiende(oye_, 50)) continue;
+        long visto = 0;
+        bool config = false, contesta = true;
+        auto ping = std::chrono::steady_clock::now();
+        for (std::string t; !fin_;) {
+            const int q = w.Recibe(t, 20);
+            if (q < 0) break;
+            Js j;
+            if (q > 0 && LeeJs(t, j)) {
+                const std::string tipo = j.Texto("type");
+                if (tipo == "rcp_config") config = true;
+                if (tipo == "rcp_session") contesta = true;
+                if (tipo == "rcp_set") Pon(j.Texto("id"), j.Numero("value"));
+            }
+            if (!config) continue;
+            if (std::chrono::steady_clock::now() - ping > std::chrono::milliseconds(700)) {  // si no se le contesta, corta, como la de verdad
+                if (!contesta) break;
+                contesta = false;
+                ping = std::chrono::steady_clock::now();
+                w.Manda("{\"type\":\"rcp_session\",\"status\":\"open\",\"data\":7}", true);
+            }
+            std::vector<std::string> s;
+            {
+                std::lock_guard<std::mutex> l(m_);
+                if (!visto) s.push_back("{\"type\":\"rcp_cur_cam_info\",\"id\":\"CAMERA_INFO\",\"camera_type\":{\"num\":51,\"str\":\"V-RAPTOR\"}}");
+                for (const auto& x : v_) if (!visto || n_[x.first] > visto) s.push_back("{\"type\":\"rcp_cur_int\",\"id\":\"" + x.first + "\",\"cur\":{\"val\":" + std::to_string((long)x.second) + "}}");
+                if (!visto || n_["CLIP_NAME"] > visto) s.push_back("{\"type\":\"rcp_cur_str\",\"id\":\"CLIP_NAME\",\"display\":{\"str\":\"" + clip_ + "\"}}");
+                visto = va_;
+            }
+            for (const auto& x : s) w.Manda(x, true);
+        }
+    }
+}
+
+// ------------------------------------------------------------------ router de vídeo
+namespace {
+const char* kEntra[8] = {"LUT box A", "LUT box B", "Tarjeta 1", "Tarjeta 2", "Camara A", "Camara B", "Grafismo", "Barras"};
+const char* kSale[8] = {"Monitor DIT", "Monitor DOP", "Direccion", "Video A", "Video B", "Libre 6", "Libre 7", "Libre 8"};
+}
+RouterSimulado::RouterSimulado(bool kumo) : kumo_(kumo) { oye_.Escucha(puerto_); hilo_ = std::thread([this] { Corre(); }); }
+RouterSimulado::~RouterSimulado() { fin_ = true; hilo_.join(); for (auto& h : otros_) h.join(); }
+void RouterSimulado::Pon(int s, int e) { std::lock_guard<std::mutex> l(m_); ruta_[s] = e; va_[s] = ++n_; }
+int RouterSimulado::Vale(int s) { std::lock_guard<std::mutex> l(m_); return ruta_[s]; }
+void RouterSimulado::Kumo(Tcp* t) {
+    std::unique_ptr<Tcp> c(t);
+    std::string b;
+    char d[4096];
+    long visto = 0;
+    while (!fin_) {
+        const int n = c->Recibe(d, sizeof(d), 50);
+        if (n < 0) return;
+        b.append(d, (size_t)n);
+        const size_t f = b.find("\r\n\r\n");
+        if (f == std::string::npos) continue;
+        const std::string p = b.substr(0, b.find(" HTTP"));
+        b.erase(0, f + 4);
+        std::string r = "{}";
+        const size_t q = p.find("eParamID_");
+        const std::string id = q == std::string::npos ? "" : p.substr(q, p.find('&', q) - q);
+        const bool dest = id.find("Destination") != std::string::npos;
+        const size_t z = id.find_first_of("0123456789");
+        const int i = z == std::string::npos ? 0 : atoi(id.c_str() + z) - 1;
+        if (p.find("action=connect") != std::string::npos) r = "{\"configid\":\"0\",\"connectionid\":\"77\"}";
+        else if (p.find("action=get") != std::string::npos) {
+            std::string v = id.find("NumberOf") != std::string::npos ? "8" : id.find("_Status") != std::string::npos ? std::to_string(Vale(i) + 1) : id.find("_Line_1") != std::string::npos ? (dest ? kSale : kEntra)[i] : id.find("_Locked") != std::string::npos ? "2" : "";
+            r = "{\"paramid\":\"1\",\"name\":\"" + id + "\",\"value\":\"" + v + "\",\"value_name\":\"\"}";
+        } else if (p.find("action=set") != std::string::npos) { ++ordenes; Pon(i, atoi(p.c_str() + p.rfind('=') + 1) - 1); }
+        else if (p.find("wait_for_config_events") != std::string::npos) {
+            r.clear();
+            for (int k = 0; k < 40 && !fin_ && r.empty(); ++k) {
+                { std::lock_guard<std::mutex> l(m_); for (int s = 0; s < 8; ++s) if (va_[s] > visto) r += (r.empty() ? "" : ",") + ("{\"param_id\":\"eParamID_XPT_Destination" + std::to_string(s + 1)) + "_Status\",\"param_type\":\"12\",\"int_value\":\"" + std::to_string(ruta_[s] + 1) + "\"}"; visto = n_; }
+                if (r.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            r = "[" + r + "]";
+        }
+        const std::string s = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(r.size()) + "\r\n\r\n" + r;
+        if (!c->Envia(s.data(), s.size())) return;
+    }
+}
+void RouterSimulado::Corre() {
+    while (!fin_) {
+        auto c = std::make_unique<Tcp>();
+        if (!oye_.Acepta(*c, 50)) continue;
+        if (kumo_) { otros_.emplace_back([this, p = c.release()] { Kumo(p); }); continue; }
+        std::string s = "PROTOCOL PREAMBLE:\nVersion: 2.8\n\nVIDEOHUB DEVICE:\nDevice present: true\nModel name: Smart Videohub 8x8\nVideo inputs: 8\nVideo outputs: 8\n\nINPUT LABELS:\n", b;
+        for (int i = 0; i < 8; ++i) s += std::to_string(i) + " " + kEntra[i] + "\n";
+        s += "\nOUTPUT LABELS:\n";
+        for (int i = 0; i < 8; ++i) s += std::to_string(i) + " " + kSale[i] + "\n";
+        s += "\nVIDEO OUTPUT LOCKS:\n";
+        for (int i = 0; i < 8; ++i) s += std::to_string(i) + (i == 7 ? " L\n" : " U\n");
+        s += "\nVIDEO OUTPUT ROUTING:\n";
+        for (int i = 0; i < 8; ++i) s += std::to_string(i) + " " + std::to_string(Vale(i)) + "\n";
+        s += "\nEND PRELUDE:\n\n";
+        long visto;
+        { std::lock_guard<std::mutex> l(m_); visto = n_; }
+        c->Envia(s.data(), s.size());
+        char d[4096];
+        while (!fin_) {
+            const int n = c->Recibe(d, sizeof(d), 50);
+            if (n < 0) break;
+            b.append(d, (size_t)n);
+            for (size_t f; (f = b.find("\n\n")) != std::string::npos; b.erase(0, f + 2)) {
+                bool bien = true;
+                if (b.compare(0, 21, "VIDEO OUTPUT ROUTING:") == 0) {
+                    ++ordenes;
+                    for (size_t p = b.find('\n') + 1; p < f;) { const int sa = atoi(b.c_str() + p), en = atoi(b.c_str() + b.find(' ', p)); if (sa == 7) bien = false; else Pon(sa, en); p = b.find('\n', p) + 1; }
+                }
+                c->Envia(bien ? "ACK\n\n" : "NAK\n\n", 5);
+            }
+            std::string o;
+            { std::lock_guard<std::mutex> l(m_); for (int i = 0; i < 8; ++i) if (va_[i] > visto) o += std::to_string(i) + " " + std::to_string(ruta_[i]) + "\n"; visto = n_; }
+            if (!o.empty()) { o = "VIDEO OUTPUT ROUTING:\n" + o + "\n"; c->Envia(o.data(), o.size()); }
+        }
+    }
 }
 
 // ------------------------------------------------------------------ Stream Deck

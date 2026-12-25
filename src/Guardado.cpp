@@ -73,6 +73,8 @@ void PonLook(Filas& f, const Look& l) {
         const Mandos& g = n.g;
         Fila q = {"nodo", kNodos[(int)n.t], n.nombre, n.salida, n.principal ? "1" : "0", Num(g.exp), Num(g.con), Num(g.temp), Num(g.tinte), Num(g.sat)};
         for (const double* p : {g.gain, g.lift, g.gamma}) for (int k = 0; k < 3; ++k) q.push_back(Num(p[k]));
+        q.push_back(n.apagado ? "1" : "0");
+        q.push_back(Num(n.fuerza));
         f.F(q);
         for (const auto& c : n.c) {
             if (c.second.empty()) continue;
@@ -103,6 +105,8 @@ bool LeeLook(const std::vector<Fila>& f, size_t& i, Look& l) {
             Mandos& g = n.g;
             g.exp = ANum(q, 5); g.con = ANum(q, 6, 1); g.temp = ANum(q, 7); g.tinte = ANum(q, 8); g.sat = ANum(q, 9, 1);
             for (int k = 0; k < 3; ++k) { g.gain[k] = ANum(q, 10 + k, 1); g.lift[k] = ANum(q, 13 + k); g.gamma[k] = ANum(q, 16 + k, 1); }
+            n.apagado = ATexto(q, 19) == "1";
+            n.fuerza = std::clamp(ANum(q, 20, 1), 0., 1.);
             l.nodos.push_back(n);
         } else if (q[0] == "curva" && q.size() > 1) {
             if (l.nodos.empty()) continue;

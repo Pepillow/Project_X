@@ -73,7 +73,7 @@ constexpr float kLuma[3] = {0.2126f, 0.7152f, 0.0722f};
 // La tabla son dos filas de kTablaCurvas muestras de 4 valores:
 //   RGB: la primera, r, g y b de salida (con la general ya dentro).
 //   Hue: la primera va por hue (coseno y seno del giro, ganancia de saturación, luz); la segunda, por luz y por saturación.
-bool PasoDeCurvas(const Curvas& c, bool hue, bool luz, PasoColor& p) {
+bool PasoDeCurvas(const Curvas& c, bool hue, bool luz, PasoColor& p, double fuerza) {
     bool algo = false;
     std::string k = hue ? luz ? "H" : "h" : "c";
     for (const char* id : {"hh", "hs", "hl", "ls", "ss", "m", "r", "g", "b"}) {
@@ -84,7 +84,9 @@ bool PasoDeCurvas(const Curvas& c, bool hue, bool luz, PasoColor& p) {
         k += std::string("|") + id;
         for (double x : v) { char b[24]; snprintf(b, sizeof(b), ",%.6g", x); k += b; }
     }
-    if (!algo) return false;
+    if (!algo || fuerza <= 0) return false;
+    if (fuerza < 1) k += "|" + std::to_string(std::lround(fuerza * 1000));
+    auto parte = [&](double cero, double v) { return (float)(cero + (v - cero) * fuerza); };
     p = PasoColor();
     p.tipo = hue ? PasoColor::Hue : PasoColor::Rgb;
     p.id = k;
@@ -103,15 +105,15 @@ bool PasoDeCurvas(const Curvas& c, bool hue, bool luz, PasoColor& p) {
         const double x = (double)i / (n - 1);
         if (!hue) {
             const double m = CurvaValor("m", De(c, "m"), x);
-            a[0] = (float)CurvaValor("r", De(c, "r"), m); a[1] = (float)CurvaValor("g", De(c, "g"), m); a[2] = (float)CurvaValor("b", De(c, "b"), m);
+            a[0] = parte(x, CurvaValor("r", De(c, "r"), m)); a[1] = parte(x, CurvaValor("g", De(c, "g"), m)); a[2] = parte(x, CurvaValor("b", De(c, "b"), m));
             continue;
         }
-        const double h = (double)i / n, g = CurvaValor("hh", De(c, "hh"), h) * kGiro;
+        const double h = (double)i / n, g = CurvaValor("hh", De(c, "hh"), h) * kGiro * fuerza;
         a[0] = (float)std::cos(g); a[1] = (float)std::sin(g);
-        a[2] = (float)Ganancia(CurvaValor("hs", De(c, "hs"), h));
-        a[3] = (float)(CurvaValor("hl", De(c, "hl"), h) * kSubeLuz);
-        b[0] = (float)Ganancia(CurvaValor("ls", De(c, "ls"), x));
-        b[1] = (float)Ganancia(CurvaValor("ss", De(c, "ss"), x));
+        a[2] = parte(1, Ganancia(CurvaValor("hs", De(c, "hs"), h)));
+        a[3] = parte(0, CurvaValor("hl", De(c, "hl"), h) * kSubeLuz);
+        b[0] = parte(1, Ganancia(CurvaValor("ls", De(c, "ls"), x)));
+        b[1] = parte(1, Ganancia(CurvaValor("ss", De(c, "ss"), x)));
     }
     p.tabla = hechas[k] = t;
     return true;

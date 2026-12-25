@@ -13,6 +13,7 @@
 #include <thread>
 #include <vector>
 
+#include "CamaraRed.h"
 #include "ColorGpu.h"
 #include "Guardado.h"
 #include "Layouts.h"
@@ -20,6 +21,7 @@
 #include "Grabadora.h"
 #include "Modelo.h"
 #include "Platform.h"
+#include "Router.h"
 #include "nucleo/Compositor.h"
 #include "nucleo/FileInput.h"
 #include "nucleo/Lut.h"
@@ -55,6 +57,13 @@ struct Senal {  // una señal abierta: la carta, un archivo o una toma
     std::string Tc(int& fps) const;
 };
 
+struct Aparato {  // lo que cuelga de una cámara y va por red
+    std::string t = "cb";           // cb, b1, b2, is, co: LUT boxes; cam: la propia cámara; hd: un monitor SmallHD
+    std::string ip, usuario, clave, recibe = "SDR", manda = "Programa", sale = "Legal";
+};
+struct TipoAparato { const char *id, *nombre; };
+const std::vector<TipoAparato>& Aparatos();
+
 struct Camara {
     char id = 'A';
     std::string modelo = "ALEXA 35", curva = "LogC4 · AWG4", ei = "800";
@@ -68,11 +77,22 @@ struct Camara {
     int corte = 0;                  // 0 vertical, 1 horizontal, 2 mezcla
     double cortePos = .5;
     std::string play;               // clip en playback, "" = directo
-    std::string caja = "no", ip = "172.16.10.2", manda = "Programa", entra = "Legal", sale = "Legal", recibe = "SDR";
+    std::string entra = "Legal";
+    std::vector<Aparato> ap;
+    std::shared_ptr<CamaraRed> red; // la cámara, por red, si está en la lista
+    std::string redDe, redVa;       // con qué está conectada, y con qué habría que conectarla
+    double tRed = 0;
+    EstadoRed er;
+    struct Cruce { int monitor = -1, caja = -1, tarjeta = -1; } cruce;  // en el router: el monitor del DIT, y por qué entradas le llegan la LUT box y la tarjeta
+    bool mandos = false;            // se puede mover la cámara desde Color. Siempre empieza apagado
+    Ojo ojo;                        // el REC leído en la imagen
+    enum { Senal_, Imagen_, Red_ } recDe = Senal_;  // por dónde llega el REC
     // grabación en curso
     bool rec = false;
     double recEn = 0;               // cuánto después de la primera cámara
     bool porTrigger = false;        // la ha arrancado ella: también la para
+    bool porRed = false;            // y lo ha dicho por red, así que ha llegado algo tarde
+    bool avisoRed = false;
     SignalData dato;                // lo que cuenta su señal ahora: REC, nombre del clip, EI…
     SignalData datoRec, datoVa;     // lo que contaba mientras grababa, y lo más nuevo
     double tDato = 0;
@@ -123,6 +143,13 @@ struct Transporte {
     double t = 0, largo = 0;        // cabeza y duración de la línea
     bool pausa = false, espera = false;  // espera: todas van al mismo punto y arrancan juntas
     double reloj = 0, recolocada = 0;
+};
+
+struct ConfigRouter {               // del ordenador, no del proyecto
+    std::string marca, ip, clave;   // vh, kumo o nada
+    struct Comb { std::string nombre; std::vector<int> ruta; };  // por destino, lo que recibe (−1: no se toca)
+    std::vector<Comb> comb;
+    std::set<int> fuera;            // destinos que no entran en las combinaciones que se guarden
 };
 
 const std::vector<std::pair<std::string, std::vector<std::string>>>& Modelos();
@@ -203,6 +230,14 @@ public:
     bool armado = false;                             // el trigger: si está armado, la cámara arranca y para la grabación
     std::string NoCuadra(const Camara& c) const;     // lo que dice la señal y no es lo que hay puesto; vacío si todo cuadra
     void UsaLosDeLaSenal(Camara& c);
+    Aparato* PorRed(Camara& c) const;                // la propia cámara, si está en su lista de aparatos
+    void PonMando(Camara& c, EstadoRed::Que q, double v);
+    ConfigRouter router;
+    EstadoRouter rou;                                // cómo está el router ahora
+    char elegida = 'A';                              // la cámara elegida en Color: manda si dos comparten monitor
+    void Cruza(const std::vector<std::pair<int, int>>& v);  // destino y lo que recibe; se salta lo que ya está
+    bool Combina(const std::string& nombre);
+    bool EsComb(const ConfigRouter::Comb& c) const;  // es la que está puesta
     // registro de los datos de la señal, para descubrir los de cámaras sin documentar
     bool Registra(char id, const std::string& nota);  // empieza a guardar en un archivo
     void ParaRegistro();
@@ -378,6 +413,12 @@ private:
     Clip HazClip(const Camara& c, bool& corto) const;
     void CierraToma(bool buena);
     void OyeSenal();                                 // el REC y los metadatos de cada entrada
+    void CuidaRouter();                              // conectar, y mover el monitor del DIT al entrar y salir de privado o del playback
+    std::shared_ptr<RouterRed> router_;
+    std::string rouDe_, rouVa_;
+    double tRou_ = 0;
+    std::map<int, int> cruzado_;                     // lo último que se quiso en cada monitor
+    void CuidaRed();                                 // las cámaras por red: conectar, soltar y leer cómo están
     void VuelcaRegistro();
     FILE* fRegistro_ = nullptr;
 

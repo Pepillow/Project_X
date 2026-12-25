@@ -13,6 +13,14 @@
 
 struct Grabacion;  // una en marcha: su cola y su hilo
 
+struct Ojo {  // el REC, leído en los datos que la cámara escribe en la imagen: un recuadro, y cómo está en espera y grabando
+    bool on = false;
+    double x = .8, y = 0, w = .1, h = .06;           // de 0 a 1
+    std::vector<uint8_t> espera, graba;              // lo que se veía en cada caso (OjoAhora)
+    bool operator==(const Ojo& o) const { return on == o.on && x == o.x && y == o.y && w == o.w && h == o.h && espera == o.espera && graba == o.graba; }
+};
+double Distancia(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b);  // entre dos muestras; −1 si falta alguna
+
 class Grabadora {
 public:
     struct Estado {
@@ -33,7 +41,12 @@ public:
     void Arma(bool si, const std::string& dir = "", const std::string& nombre = "", int perfil = 2);
     bool HayPendiente() const;          // ha arrancado sola y nadie la ha recogido
     // trigger: desde el cuadro en que la cámara entró en REC (o la que ya haya arrancado sola); si no, desde ahora
-    std::shared_ptr<Grabacion> Empieza(const std::string& dir, const std::string& nombre, int perfil, bool trigger);
+    // antes: segundos hacia atrás, si el REC ha llegado por red y tarde
+    std::shared_ptr<Grabacion> Empieza(const std::string& dir, const std::string& nombre, int perfil, bool trigger, double antes = 0);
+    void Guarda(double seg);            // cuánto se tiene siempre guardado, para poder empezar antes
+    void Mira(const Ojo& o);
+    std::vector<uint8_t> OjoAhora() const;  // lo que hay ahora en el recuadro
+    int OjoDice() const;                // −1 no se reconoce, 0 en espera, 1 grabando
     void ParaConLaCamara();             // la que está en marcha, aunque empezara a mano
     void Para(bool trigger);            // hasta el último cuadro en REC; si no, hasta ahora. Se cierra sola, aparte
 

@@ -16,6 +16,7 @@ static void Prepara() { static const bool ya = [] { WSADATA d; return WSAStartup
 #include <cerrno>
 #include <csignal>
 #include <fcntl.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <sys/select.h>
@@ -52,7 +53,15 @@ bool Tcp::Conecta(const std::string& ip, int puerto, int ms, std::string& err) {
     std::memset(&a, 0, sizeof(a));
     a.sin_family = AF_INET;
     a.sin_port = htons((uint16_t)puerto);
-    if (inet_pton(AF_INET, ip.c_str(), &a.sin_addr) != 1) { err = "la dirección no vale: " + ip; return false; }
+    if (inet_pton(AF_INET, ip.c_str(), &a.sin_addr) != 1) {  // un nombre, como «alexa35-12345.local»
+        addrinfo pista, *r = nullptr;
+        std::memset(&pista, 0, sizeof(pista));
+        pista.ai_family = AF_INET;
+        pista.ai_socktype = SOCK_STREAM;
+        if (ip.empty() || getaddrinfo(ip.c_str(), nullptr, &pista, &r) != 0 || !r) { err = "no se encuentra «" + ip + "» en la red"; return false; }
+        a.sin_addr = ((sockaddr_in*)r->ai_addr)->sin_addr;
+        freeaddrinfo(r);
+    }
     const Zocalo s = socket(AF_INET, SOCK_STREAM, 0);
     if ((intptr_t)s == -1) { err = "no se puede abrir la conexión"; return false; }
     SinBloquear(s);

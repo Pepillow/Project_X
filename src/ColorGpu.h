@@ -22,7 +22,7 @@ struct PasoColor {
     bool recorta = false;    // CdlP: recorta a 0..1 antes del power (CDL en log); en ACEScct no se recorta
     int lut = -1;            // Lut: identificador de CreaLut
     std::shared_ptr<const std::vector<float>> tabla;  // Rgb y Hue: 2 filas de kTablaCurvas x 4 (Curvas.cpp)
-    float escala = 1;        // Hue: saturación que vale 1 en la curva
+    float escala = 1;        // Hue: saturación que vale 1 en la curva. Lut: cuánto se mezcla con la imagen de antes
 };
 constexpr int kTablaCurvas = 1024;
 

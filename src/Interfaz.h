@@ -24,7 +24,7 @@ public:
     void OtroProyecto();             // se ha abierto otro: fuera lo que era del anterior
     plat::Sitio sitio;               // de la ventana principal
 
-    enum Pantalla { Principal, Proyectos, Ajustes, Datos, Escalas, Encuadre } pantalla = Principal;
+    enum Pantalla { Principal, Proyectos, Ajustes, Datos, Escalas, Encuadre, Router } pantalla = Principal;
     void AbreEscalas(const std::string& escala, int camara, int capaId);  // la ventana de escalas de False Color
     void AbreGuias(int entrada);     // la de guías de encuadre
     void ImportaGuias(const std::string& archivo);
@@ -113,6 +113,8 @@ private:
     void PanelColumnas();
     void Entradas(float w, float h);
     void DialogoEntrada();
+    void AparatosDe(Camara& c);
+    void MandosDeCamara(Camara& c);
     void Layouts(float w, float h);
     void Lienzo(LayoutConfig& l);
     void Capas(float w, float h);
@@ -162,6 +164,11 @@ private:
     std::string notaDatos, marcaDatos;
     void VentanaEscalas();           // las de False Color (InterfazEscalas.cpp)
     void EligeEscala(const std::string& id);
+    void VentanaRouter();            // InterfazRouter.cpp
+    std::vector<int> RutaAhora() const;
+    int rouEd = -1;                  // la combinación a la que se le cambia el nombre
+    std::string rouNombre;
+    bool rouFoco = false;
     void VentanaGuias();             // las de encuadre, y la cortinilla (InterfazGuias.cpp)
     int guiaCam = 0, guiaTxtDe = -1;
     double guiaTxtP = 0;
