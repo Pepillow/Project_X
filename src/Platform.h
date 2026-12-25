@@ -3,6 +3,7 @@
 // y PlatformMac.mm (macOS, Metal). El resto del programa no sabe en qué sistema está.
 #pragma once
 #include <cstdio>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -26,18 +27,26 @@ FILE* OpenFile(const std::string& utf8Path, const char* mode);  // rutas UTF-8 c
 void StartGuardian();                       // vigilante: si el programa muere, deja las tarjetas AJA en negro y libres
 void SetNoDialogs(bool on);                 // autoprueba: sin ventanas modales
 void ShowError(const std::string& msg);
-// Diálogo de abrir archivo; "" si se cancela. 'ext' sin punto ("cube").
-// Varias extensiones separadas por ';' ("mov;mp4;png").
-std::string ChooseFile(const char* title, const char* filterName, const char* ext);
-std::vector<std::string> ChooseFiles(const char* title, const char* filterName, const char* ext, bool many = true);  // varios
+// Buscadores del sistema. No paran el programa: se abren aparte y, al elegir, llaman a la función desde AtiendeBuscador, en
+// el hilo de la interfaz y fuera del dibujo. Si se cancela, no la llaman. Solo hay uno a la vez. Lo que la función necesite
+// de la pantalla, por su nombre y no por referencia: mientras tanto puede haber cambiado.
+// 'ext' sin punto; varias, separadas por ';' ("mov;mp4;png").
+using Luego = std::function<void(const std::vector<std::string>&)>;  // vacío: cancelado
+struct Pedido { enum Que { Archivos, Carpeta, Guardar } que = Archivos; std::string titulo, filtro, ext, nombre; bool varios = false; };
+void Pide(const Pedido& p, Luego l);
+void PideArchivos(const std::string& titulo, const char* filtro, const char* ext, bool varios, Luego l);
+void PideArchivo(const std::string& titulo, const char* filtro, const char* ext, std::function<void(const std::string&)> f);
+void PideCarpeta(const std::string& titulo, std::function<void(const std::string&)> f);
+void PideGuardar(const std::string& titulo, const char* filtro, const char* ext, const std::string& nombre, std::function<void(const std::string&)> f);
+bool Buscando();
+void AtiendeBuscador();                     // una vez por cuadro
+void RespondeBuscador(const std::vector<std::string>& r);  // autoprueba: lo que contesta el próximo, sin abrirlo
+bool ManejaBuscador(const std::string& ruta, double seg);   // autoprueba: espera al de verdad, lo deja abierto ese tiempo, escribe la ruta y acepta. False: aquí no se puede
+void AbreBuscador(const Pedido& p, std::function<void(std::vector<std::string>)> entrega);  // el de cada sistema
 // Archivos soltados en la ventana principal desde el último fotograma (y dónde, en coordenadas de ImGui).
 bool TakeDroppedFiles(std::vector<std::string>& files, float& x, float& y);
 bool ALaPapelera(const std::string& ruta);  // false si no se ha podido: no lo borra del todo
 void OpenFolder(const std::string& path);  // en el Explorador o el Finder
-// Diálogo de guardar; "" si se cancela. Añade la extensión si falta.
-std::string ChooseSaveFile(const char* title, const char* filterName, const char* ext, const std::string& defaultName);
-// Diálogo para elegir una carpeta; "" si se cancela.
-std::string ChooseFolder(const char* title);
 
 // ---- fuentes del sistema para la interfaz (rutas vacías si no hay)
 struct Fonts {

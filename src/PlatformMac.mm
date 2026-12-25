@@ -178,36 +178,40 @@ void OpenFolder(const std::string& path) {
     }
 }
 
-std::string ChooseFile(const char* title, const char* filterName, const char* ext) {
-    const auto v = ChooseFiles(title, filterName, ext, false);
-    return v.empty() ? "" : v[0];
-}
-std::vector<std::string> ChooseFiles(const char* title, const char*, const char* ext, bool many) {
+bool ManejaBuscador(const std::string&, double) { return false; }
+// Como hoja de la ventana: no para el programa, y el bloque se llama desde PumpEvents. Sin compilar ni probar
+void AbreBuscador(const Pedido& p, std::function<void(std::vector<std::string>)> entrega) {
     @autoreleasepool {
-        std::vector<std::string> r;
-        NSOpenPanel* p = [NSOpenPanel openPanel];
-        p.title = @(title);
-        p.canChooseFiles = YES;
-        p.canChooseDirectories = NO;
-        p.allowsMultipleSelection = many;
+        NSOpenPanel* abre = p.que == Pedido::Guardar ? nil : [NSOpenPanel openPanel];
+        NSSavePanel* s = abre ? abre : [NSSavePanel savePanel];
+        NSString* tit = [NSString stringWithUTF8String:p.titulo.c_str()];
+        s.title = tit;
+        s.message = tit;  // en una hoja no se ve el título
+        if (abre) {
+            abre.canChooseFiles = p.que == Pedido::Archivos;
+            abre.canChooseDirectories = p.que == Pedido::Carpeta;
+            abre.canCreateDirectories = p.que == Pedido::Carpeta;
+            abre.allowsMultipleSelection = p.varios;
+        } else {
+            std::string n = p.nombre;
+            for (char& ch : n) if (ch == '/' || ch == ':') ch = '_';
+            s.nameFieldStringValue = [NSString stringWithUTF8String:(n + "." + p.ext).c_str()];
+        }
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-        p.allowedFileTypes = [@(ext) componentsSeparatedByString:@";"];
+        if (!p.ext.empty()) s.allowedFileTypes = [[NSString stringWithUTF8String:p.ext.c_str()] componentsSeparatedByString:@";"];
 #pragma clang diagnostic pop
-        if ([p runModal] == NSModalResponseOK) for (NSURL* u in p.URLs) r.push_back(u.path.UTF8String);
-        return r;
-    }
-}
-
-std::string ChooseFolder(const char* title) {
-    @autoreleasepool {
-        NSOpenPanel* p = [NSOpenPanel openPanel];
-        p.title = @(title);
-        p.canChooseFiles = NO;
-        p.canChooseDirectories = YES;
-        p.canCreateDirectories = YES;
-        if ([p runModal] != NSModalResponseOK || !p.URL) return "";
-        return p.URL.path.UTF8String;
+        void (^fin)(NSModalResponse) = ^(NSModalResponse q) {
+            std::vector<std::string> r;
+            if (q == NSModalResponseOK) {
+                if (abre) { for (NSURL* u in abre.URLs) r.push_back(u.path.UTF8String); }
+                else if (s.URL) r.push_back(s.URL.path.UTF8String);
+            }
+            entrega(r);
+        };
+        NSWindow* w = gWin ? glfwGetCocoaWindow(gWin) : nil;
+        if (w) [s beginSheetModalForWindow:w completionHandler:fin];
+        else [s beginWithCompletionHandler:fin];
     }
 }
 
@@ -222,22 +226,6 @@ bool TakeDroppedFiles(std::vector<std::string>& files, float& x, float& y) {
     return true;
 }
 
-std::string ChooseSaveFile(const char* title, const char*, const char* ext, const std::string& defaultName) {
-    @autoreleasepool {
-        NSSavePanel* p = [NSSavePanel savePanel];
-        p.title = @(title);
-        std::string n = defaultName;
-        for (char& ch : n)
-            if (ch == '/' || ch == ':') ch = '_';
-        p.nameFieldStringValue = @((n + "." + ext).c_str());
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-        p.allowedFileTypes = @[ @(ext) ];
-#pragma clang diagnostic pop
-        if ([p runModal] != NSModalResponseOK || !p.URL) return "";
-        return p.URL.path.UTF8String;
-    }
-}
 
 // Inter (libre, licencia OFL), incluida en la app.
 Fonts SystemFonts() {

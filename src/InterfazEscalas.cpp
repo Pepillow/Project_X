@@ -379,33 +379,32 @@ void Interfaz::VentanaEscalas() {
     b = Bot();
     b.tip = "Una escala hecha en otro programa. Sus posiciones van en % de la señal: elige arriba una cámara con la curva para la que se hizo";
     if (Boton("Importar .tfc4…", b)) {
-        const std::string f = plat::ChooseFile("Importar una escala", "Escala de False Color", "tfc4");
-        FcScale n;
-        std::string e;
-        std::string nom = f.substr(f.find_last_of("/\\") + 1);
-        nom = nom.substr(0, nom.find_last_of('.'));
-        if (!f.empty() && FcParseTfc4(LeeArchivo(f), nom, in.curve, in.ei, n, e)) {
+        plat::PideArchivo("Importar una escala", "Escala de False Color", "tfc4", [this, in](const std::string& f) {
+            FcScale n;
+            std::string e;
+            std::string nom = f.substr(f.find_last_of("/\\") + 1);
+            nom = nom.substr(0, nom.find_last_of('.'));
+            if (!FcParseTfc4(LeeArchivo(f), nom, in.curve, in.ei, n, e)) { escDice = "No se ha podido importar: " + e; return; }
             n.id = OtroId(m.cfg);
             m.cfg.fcScales.push_back(n);
             EligeEscala(n.id);
             escDice = "Importada con la curva " + std::string(FcCurveName(in.curve));
-        } else if (!f.empty()) escDice = "No se ha podido importar: " + e;
-        s = halla(escEd);
+        });
     }
     ImGui::SameLine();
     const bool puede = !s->stops || FcCurveIsLog(in.curve);
     auto guarda = [&](const char* ext, const char* tit, auto haz) {
-        const std::string f = plat::ChooseSaveFile(tit, "False Color", ext, s->name + " " + FcCurveKey(in.curve));
-        if (f.empty()) return;
-        std::string t, e;
-        escDice = !haz(t, e) ? "No se ha podido exportar: " + e : EscribeSeguro(f, t) ? "Guardada en " + f : "No se puede escribir " + f;
+        plat::PideGuardar(tit, "False Color", ext, s->name + " " + FcCurveKey(in.curve), [this, haz](const std::string& f) {
+            std::string t, e;
+            escDice = !haz(t, e) ? "No se ha podido exportar: " + e : EscribeSeguro(f, t) ? "Guardada en " + f : "No se puede escribir " + f;
+        });
     };
     ImGui::BeginDisabled(!puede);
     b.tip = "Con la curva y el quemado de la cámara elegida arriba";
-    if (Boton("Exportar .tfc4…", b)) guarda("tfc4", "Exportar la escala", [&](std::string& t, std::string& e) { return FcTfc4Text(*s, in, t, e); });
+    if (Boton("Exportar .tfc4…", b)) guarda("tfc4", "Exportar la escala", [q = *s, in](std::string& t, std::string& e) { return FcTfc4Text(q, in, t, e); });
     ImGui::SameLine();
     b.tip = "Un LUT 3D de 65 puntos para poner esta escala en un monitor. En los bordes es menos exacto que aquí";
-    if (Boton("Exportar .cube…", b)) guarda("cube", "Exportar la escala como LUT", [&](std::string& t, std::string& e) { return FcCubeText(*s, in, FcFindScale(m.cfg, "ire"), 65, t, e); });
+    if (Boton("Exportar .cube…", b)) guarda("cube", "Exportar la escala como LUT", [this, q = *s, in](std::string& t, std::string& e) { return FcCubeText(q, in, FcFindScale(m.cfg, "ire"), 65, t, e); });
     ImGui::EndDisabled();
     if (!escDice.empty()) Parrafo(escDice, escDice.compare(0, 3, "No ") ? kVerde : 0xff9b90, 12);
     ImGui::PopStyleVar();

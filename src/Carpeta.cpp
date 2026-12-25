@@ -50,6 +50,7 @@ std::vector<Cosa> Lista(const std::string& dir) {
         Cosa c;
         c.nombre = T(i->path().filename());
         c.carpeta = i->is_directory(x);
+        if (c.carpeta) c.enlace = i->symlink_status(x).type() != fs::file_type::directory;
         if (!c.carpeta) c.bytes = (unsigned long long)i->file_size(x);
         c.fecha = (long long)i->last_write_time(x).time_since_epoch().count();
         if (!c.nombre.empty() && c.nombre[0] != '.') v.push_back(c);

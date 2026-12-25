@@ -185,6 +185,7 @@ bool Motor::Init(Compositor& comp, ColorGpu& color, std::string& err) {
     return err.empty();
 }
 void Motor::Cierra() {
+    if (rastreo_) rastreo_->para = true;
     ParaExportar();
     capturas_.clear();  // espera a que se escriban
     for (auto& c : cams) if (c.video && c.graba) c.graba->Para(false);
@@ -507,6 +508,14 @@ double Motor::MbS(int codec, double fps) {  // los que da Apple para 1920 × 108
     static const double mb[] = {0, 38, 85, 122, 184};
     return mb[std::clamp(codec, 0, 4)] / 8 * fps / 25;
 }
+void Motor::MideDisco() {
+    const std::string dir = CarpetaClips();
+    if (dir != dirMedida_) { dirMedida_ = dir; libreDisco = -1; tDisco_ = -99; mide_.reset(); }  // la del otro disco ya no vale
+    if (mide_) { if (mide_->fin) { libreDisco = mide_->libre; tDisco_ = Ahora(); mide_.reset(); } return; }
+    if (Ahora() - tDisco_ <= cadaDisco) return;
+    mide_ = std::make_shared<Medida>();
+    std::thread([q = mide_, dir] { q->libre = (double)carpeta::Queda(dir); q->fin = true; }).detach();
+}
 double Motor::MinutosDisco() {
     double mb = 0;
     for (auto& c : cams) {
@@ -517,9 +526,7 @@ double Motor::MinutosDisco() {
         mb += MbS(pr.codec, fps > 1 ? fps : 25) * w * h / (1920. * 1080);
     }
     if (mb <= 0) return -1;
-    if (mideDisco_.valid()) {  // en otro hilo: un disco de red puede tardar
-        if (mideDisco_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) { libreDisco = (double)mideDisco_.get(); tDisco_ = Ahora(); }
-    } else if (Ahora() - tDisco_ > cadaDisco) mideDisco_ = std::async(std::launch::async, [d = CarpetaClips()] { return carpeta::Queda(d); });
+    MideDisco();
     return libreDisco < 0 ? -1 : libreDisco / 1e6 / mb / 60;
 }
 void Motor::Graba(bool si, char solo, bool trigger) {
@@ -540,8 +547,7 @@ void Motor::Graba(bool si, char solo, bool trigger) {
             c->video.reset();
             if (!c->vivo.sdi || !c->graba || !pr.codec) continue;
             const std::string dir = CarpetaDia();
-            const unsigned long long queda = carpeta::Queda(dir);
-            if (queda && queda < 5000000000ull) error = "Quedan menos de 5 GB en el disco donde se graba";
+            if (libreDisco >= 0 && libreDisco < 5e9) error = "Quedan menos de 5 GB en el disco donde se graba";
             c->video = c->graba->Empieza(dir, std::string(1, c->id), pr.codec - 1, trigger);  // al acabar, el archivo toma el nombre del clip
             if (!grabando) t0_ = std::min(t0_, ya - std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(Ver(*c->video).hace)));  // cuenta desde su primer cuadro
         }

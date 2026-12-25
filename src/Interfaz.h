@@ -171,6 +171,5 @@ private:
     Grupo ed;
     bool editaGrupo = false;
     int filtroImp = 0, etiqueta = 0;
-    double tDisco = -9, queda = 0;   // sitio en el disco donde se graba
     std::map<std::string, std::string> ajustes;
 };
