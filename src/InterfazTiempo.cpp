@@ -41,15 +41,15 @@ void Interfaz::LineaTiempo(float w, float h) {
         b.fondo = 0x7a2f2a;
         b.texto = 0xffffff;
         b.negrita = true;
-        b.tip = "Para los retakes sin cortar: púlsalo en cada «acción». Se queda el último, y los de antes pasan a ser marcas. Atajo: I.";
-        if (Boton("Inicio aquí  ·  I", b)) m.InicioAqui();
+        b.tip = "Para los retakes sin cortar: púlsalo en cada «acción». Se queda el último, y los de antes pasan a ser marcas";
+        if (Boton(ConAtajo("Inicio aquí", "inicio", true), b)) m.InicioAqui();
         ImGui::SameLine();
         b.w = 108;
         b.fondo = kCampo2;
         b.texto = kTexto;
         b.negrita = false;
-        b.tip = "Una marca en este momento, para saltar a ella en el playback. Atajo: M";
-        if (Boton("Marca  ·  M", b)) m.MarcaGrabando();
+        b.tip = "Una marca en este momento, para saltar a ella en el playback";
+        if (Boton(ConAtajo("Marca", "marca", true), b)) m.MarcaGrabando();
         const ImVec2 p(o.x, o.y + P(36)), z(an, P(30));
         d->AddRectFilled(p, p + z, C(0x141516), P(4));
         d->AddRectFilled(p + ImVec2(0, P(4)), p + z - ImVec2(0, P(4)), C(0x6b2a26), P(3));
@@ -65,15 +65,15 @@ void Interfaz::LineaTiempo(float w, float h) {
     if (!t) { ImGui::PopStyleVar(); ImGui::EndChild(); return; }
     // ---- botones
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(P(3), P(6)));
-    if (BotonDibujo("ma", DMarcaAtras, "Marca anterior, in o principio. Atajo: ↑", 30, 28, kCampo2)) m.SaltaMarca(g, -1);
+    if (BotonDibujo("ma", DMarcaAtras, ConAtajo("Marca anterior, in o principio", "marca-"), 30, 28, kCampo2)) m.SaltaMarca(g, -1);
     ImGui::SameLine();
-    if (BotonDibujo("ca", DCuadroAtras, "Un cuadro atrás. Atajo: ←. Con Mayúsculas, diez", 30, 28, kCampo2)) m.Paso(g, -1);
+    if (BotonDibujo("ca", DCuadroAtras, ConAtajo("Un cuadro atrás", "cuadro-"), 30, 28, kCampo2)) m.Paso(g, -1);
     ImGui::SameLine();
-    if (BotonDibujo("pl", t->pausa ? DReproducir : DPausa, t->pausa ? "Reproducir. Atajo: espacio" : "Pausa. Atajo: espacio", 48, 28, kAzul)) m.Pausa(g, !t->pausa);
+    if (BotonDibujo("pl", t->pausa ? DReproducir : DPausa, ConAtajo(t->pausa ? "Reproducir" : "Pausa", "pausa"), 48, 28, kAzul)) m.Pausa(g, !t->pausa);
     ImGui::SameLine();
-    if (BotonDibujo("cs", DCuadroAlante, "Un cuadro adelante. Atajo: →. Con Mayúsculas, diez", 30, 28, kCampo2)) m.Paso(g, 1);
+    if (BotonDibujo("cs", DCuadroAlante, ConAtajo("Un cuadro adelante", "cuadro+"), 30, 28, kCampo2)) m.Paso(g, 1);
     ImGui::SameLine();
-    if (BotonDibujo("ms", DMarcaAlante, "Marca siguiente, out o final. Atajo: ↓", 30, 28, kCampo2)) m.SaltaMarca(g, 1);
+    if (BotonDibujo("ms", DMarcaAlante, ConAtajo("Marca siguiente, out o final", "marca+"), 30, 28, kCampo2)) m.SaltaMarca(g, 1);
     ImGui::PopStyleVar();
     ImGui::SameLine(0, P(12));
     TxtFila(m.TcDe(*t, t->t), kTexto, 16, true, 28);
@@ -99,16 +99,16 @@ void Interfaz::LineaTiempo(float w, float h) {
     ImGui::SetCursorScreenPos(ImVec2(o.x + an - der + P(8), o.y));
     b.w = 44;
     b.margen = 4;
-    b.tip = "Empieza aquí: al dar a playback, el clip arranca en este punto. Se guarda con el clip. Atajo: I";
+    b.tip = ConAtajo("Empieza aquí: al dar a playback, el clip arranca en este punto. Se guarda con el clip", "inicio");
     if (Boton("In", b)) m.PonIn(g);
     ImGui::SameLine();
-    b.tip = "Acaba aquí. Atajo: O";
+    b.tip = ConAtajo("Acaba aquí", "out");
     if (Boton("Out", b)) m.PonOut(g);
     ImGui::SameLine(0, P(2));
     if (Restablece("io", "Quitar el in y el out", hay, 22, 28)) m.QuitaInOut(g);
     ImGui::SameLine(0, P(4));
     b.w = 76;
-    b.tip = "Pone una marca en este cuadro. Si ya hay una, la quita. Atajo: M";
+    b.tip = ConAtajo("Pone una marca en este cuadro. Si ya hay una, la quita", "marca");
     if (Boton("+ Marca", b)) m.PonMarca(g);
     if (dir) {
         ImGui::SetCursorScreenPos(ImVec2(o.x + an - P(118), o.y));
@@ -116,7 +116,7 @@ void Interfaz::LineaTiempo(float w, float h) {
         b.fondo = kAcento;
         b.texto = 0x0b1420;
         b.negrita = true;
-        b.tip = "Vuelve al directo. Atajo: D";
+        b.tip = ConAtajo("Vuelve al directo", "directo");
         if (Boton("Directo", b)) { m.VuelveADirecto(); if (!EsRef(cam)) nodo = -1; ImGui::PopStyleVar(); ImGui::EndChild(); return; }
     }
     // ---- la línea
@@ -184,31 +184,6 @@ void Interfaz::LineaTiempo(float w, float h) {
     }
     ImGui::PopStyleVar();
     ImGui::EndChild();
-}
-
-void Interfaz::Teclas() {
-    const ImGuiIO& io = ImGui::GetIO();
-    if (io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) || pantalla != Principal || io.KeyCtrl || io.KeySuper || io.KeyAlt) return;
-    auto pulsa = [](ImGuiKey k, bool repite = false) { return ImGui::IsKeyPressed(k, repite); };
-    if (pulsa(ImGuiKey_P)) Haz("privado");
-    if (pulsa(ImGuiKey_S)) Haz("captura");
-    if (m.grabando) {
-        if (pulsa(ImGuiKey_I)) m.InicioAqui();
-        if (pulsa(ImGuiKey_M)) m.MarcaGrabando();
-        return;
-    }
-    if (pulsa(ImGuiKey_D) && m.EnPlayback()) { m.VuelveADirecto(); if (!EsRef(cam)) nodo = -1; return; }
-    const char g = Linea();
-    const Transporte* t = m.Tr(g);
-    if (!t) return;
-    if (pulsa(ImGuiKey_Space)) m.Pausa(g, !t->pausa);
-    if (pulsa(ImGuiKey_LeftArrow, true)) m.Paso(g, io.KeyShift ? -10 : -1);
-    if (pulsa(ImGuiKey_RightArrow, true)) m.Paso(g, io.KeyShift ? 10 : 1);
-    if (pulsa(ImGuiKey_UpArrow)) m.SaltaMarca(g, -1);
-    if (pulsa(ImGuiKey_DownArrow)) m.SaltaMarca(g, 1);
-    if (pulsa(ImGuiKey_I)) m.PonIn(g);
-    if (pulsa(ImGuiKey_O)) m.PonOut(g);
-    if (pulsa(ImGuiKey_M)) m.PonMarca(g);
 }
 
 // ------------------------------------------------------------------ curvas

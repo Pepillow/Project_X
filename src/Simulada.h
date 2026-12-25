@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "Red.h"
 #include "StreamDeck.h"
 #include "nucleo/VideoIO.h"
 
@@ -19,13 +20,21 @@ void SimulaCamara(const std::string& id, const CamaraSimulada& c);
 // Cada cuadro lleva escrito su número en gris, arriba a la izquierda (de 100 en 100). Aquí, el del primero en REC y el del primero ya fuera
 void RecSimulado(const std::string& id, uint64_t& ini, uint64_t& fin, std::string& tc);
 int NumeroDeCuadro(const uint8_t* v210);
-// Un Stream Deck que apunta lo que le mandan y deja pulsar sus teclas
-struct DeckVisto { std::map<int, std::vector<uint8_t>> imagen; int brillo = -1, imagenes = 0, mal = 0; bool logo = false; };  // por número de tecla del aparato
-StreamDeck::Usb DeckSimulado();
-void EnchufaDeck(int pid);   // 0: lo quita
-void AbreElgato(bool si);
-void PulsaDeck(int tecla, bool abajo);
-DeckVisto VeDeck();
+// Lo que diría el plugin del Stream Deck
+class PluginSimulado {
+public:
+    bool Conecta(int puerto);
+    void Di(const std::string& m);
+    void Escucha();                          // apunta lo que haya llegado
+    void Cierra() { c_.Cierra(); }
+    std::vector<std::string> lista, no;
+    std::map<std::string, std::string> png, texto;  // de cada acción: la imagen, en base64, y «nombre|cómo está»
+    int listas = 0, imagenes = 0, mal = 0;
+
+private:
+    Tcp c_;
+    std::string b_;
+};
 // Un Tangent Hub con una Ripple
 class HubSimulado {
 public:

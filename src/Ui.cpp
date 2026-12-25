@@ -56,6 +56,13 @@ static unsigned Aclara(unsigned c) {
     return f(c >> 16 & 255) << 16 | f(c >> 8 & 255) << 8 | f(c & 255);
 }
 
+std::string Llano(const std::string& t) {
+    static const std::pair<const char*, char> q[] = {{"á", 'a'}, {"é", 'e'}, {"í", 'i'}, {"ó", 'o'}, {"ú", 'u'}, {"ñ", 'n'}, {"Á", 'a'}, {"É", 'e'}, {"Í", 'i'}, {"Ó", 'o'}, {"Ú", 'u'}};
+    std::string r = t;
+    for (const auto& x : q) for (size_t k; (k = r.find(x.first)) != std::string::npos;) r.replace(k, strlen(x.first), 1, x.second);
+    for (auto& c : r) if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+    return r;
+}
 void Tip(const char* t) {
     if (!t || !*t || !ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) return;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(P(10), P(8)));

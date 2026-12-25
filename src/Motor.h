@@ -29,6 +29,7 @@ constexpr int kMaxCams = 8, kMaxRefs = 6;
 // Las capas llaman a cada imagen por su número: 0 a 7, las cámaras A a H; desde el 8, las referencias Ref 1, Ref 2… ('1', '2'…)
 inline char IdDe(int n) { return n < kMaxCams ? (char)('A' + n) : (char)('1' + n - kMaxCams); }
 inline int NumDe(char id) { return id >= 'A' ? id - 'A' : kMaxCams + id - '1'; }
+inline char SoloDe(const std::string& layout) { return layout.size() == 2 && layout[0] == '=' ? layout[1] : 0; }  // una salida que enseña solo una cámara: «=A»
 inline bool EsRef(char id) { return id >= '1' && id <= '9'; }
 std::string NombreDe(char id);     // "Cámara A", "Ref 1"
 

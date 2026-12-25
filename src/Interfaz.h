@@ -54,7 +54,8 @@ public:
     static constexpr unsigned kIdMando = 0x00020000, kIdAccion = 0x00030000;  // los números con que los conoce Tangent Hub
     std::unique_ptr<Tangent> tangent;
     std::unique_ptr<StreamDeck> deck;
-    int pagina = 0, teclaEd = 0;     // la que enseña el Stream Deck, y la tecla que se cambia en Ajustes (rejilla de 8 × 4)
+    std::string atajoEd, buscaAtajo;  // en Ajustes: la acción a la que se le está poniendo tecla, y lo que se busca
+    std::string AtajoDe(const std::string& accion) const;  // «Ctrl+R», «LeftArrow»…; vacío, ninguno
     bool Haz(const std::string& accion);  // false si ahora no se puede
     Tecla TeclaDe(const std::string& accion);
     char Linea();                    // la línea de tiempo que se maneja: 0, el playback; '1'…, esa referencia
@@ -122,16 +123,23 @@ private:
     void DefineTangent();
     void AjustesTangent();
     void AjustesDeck();
+    void AjustesAtajos();
+    const char* ConAtajo(const std::string& texto, const std::string& accion, bool boton = false);  // vale hasta cuatro llamadas después
     std::vector<std::pair<std::string, std::string>> Acciones() const;
+    void Gira(const std::string& accion, int pasos);
+    std::string NombreLayout(const std::string& l) const;
     void Mueve(const std::function<void(Mandos&)>& f);
     void PonPrivado(Camara& c);
     bool Pendiente(Camara& c);
     void Descarta(Camara& c);
     void GuardaEnClip(Camara& c);
     std::string defTan_, repite_;
-    int tecla_ = -1;
-    double suelta_ = 0, captura_ = -9;
-    bool enPlay_ = false;
+    std::vector<std::pair<int, std::string>> teclas_;  // las de cada acción, ya entendidas, y de qué salieron
+    std::map<std::string, std::string> teclasDe_;
+    size_t teclasN_ = 0;
+    double suelta_ = 0, captura_ = -9, lista_ = -9;
+    std::string conAtajo_[4];
+    int conAtajoN_ = 0;
     void Menus();
     void DialogoExportar();
     void DialogoGrupo();

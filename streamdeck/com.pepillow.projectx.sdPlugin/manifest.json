@@ -1,0 +1,141 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.pepillow.projectx",
+  "Name": "Project X",
+  "Version": "1.0.0.0",
+  "Author": "Pepillow",
+  "Description": "Maneja Project X desde el Stream Deck: grabación, playback, color, cámaras y salidas. Cada tecla enseña cómo está.",
+  "Category": "Project X",
+  "CategoryIcon": "imgs/categoria",
+  "Icon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "Nodejs": {
+    "Version": "20"
+  },
+  "PropertyInspectorPath": "ui/accion.html",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.5"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
+  ],
+  "URL": "https://github.com/Pepillow/Project_X",
+  "Actions": [
+    {
+      "Name": "Grabación",
+      "UUID": "com.pepillow.projectx.grabacion",
+      "Icon": "imgs/grabacion",
+      "Tooltip": "Grabar, trigger, inicio, marca, toma, plano, bandera y captura",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/tecla_grabacion",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "DisableAutomaticStates": true
+    },
+    {
+      "Name": "Playback",
+      "UUID": "com.pepillow.projectx.playback",
+      "Icon": "imgs/playback",
+      "Tooltip": "Último clip, directo, pausa, cuadro a cuadro, marcas y guardar el look",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/tecla_playback",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "DisableAutomaticStates": true
+    },
+    {
+      "Name": "Color",
+      "UUID": "com.pepillow.projectx.color",
+      "Icon": "imgs/color",
+      "Tooltip": "Privado, descartar, sin CDL, limpio, copiar, pegar, reset y ajustes",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/tecla_color",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "DisableAutomaticStates": true
+    },
+    {
+      "Name": "Cámara",
+      "UUID": "com.pepillow.projectx.camara",
+      "Icon": "imgs/camara",
+      "Tooltip": "Elegir una cámara, grabar solo una o traer el look de otra",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/tecla_camara",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "DisableAutomaticStates": true
+    },
+    {
+      "Name": "Salida",
+      "UUID": "com.pepillow.projectx.salida",
+      "Icon": "imgs/salida",
+      "Tooltip": "Qué layout o qué cámara enseña cada salida",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/tecla_salida",
+          "ShowTitle": false
+        }
+      ],
+      "UserTitleEnabled": false,
+      "DisableAutomaticStates": true
+    },
+    {
+      "Name": "Rueda",
+      "UUID": "com.pepillow.projectx.rueda",
+      "Icon": "imgs/rueda",
+      "Tooltip": "Exposición, contraste, saturación, temperatura, tinte o cuadro a cuadro",
+      "Controllers": [
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "imgs/tecla_rueda"
+        }
+      ],
+      "DisableAutomaticStates": true,
+      "Encoder": {
+        "layout": "$A1",
+        "Icon": "imgs/tecla_rueda",
+        "TriggerDescription": {
+          "Rotate": "Cambiar",
+          "Push": "Restablecer; en cuadro a cuadro, pausa"
+        }
+      }
+    }
+  ]
+}

@@ -5,3 +5,5 @@ autoprueba/
 *.zip
 __pycache__/
 *.app/
+node_modules/
+*.streamDeckPlugin

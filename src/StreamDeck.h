@@ -1,15 +1,13 @@
-// El Stream Deck, directo por USB, sin el programa de Elgato. Protocolo: https://docs.elgato.com/streamdeck/hid/ para los de
-// ahora; el del primer modelo (2017) y el Mini, de https://github.com/abcminiuser/python-elgato-streamdeck
+// El Stream Deck, a través del programa de Elgato, para que conviva con los demás plugins. El de Project X está en streamdeck/ y se
+// conecta aquí, en este mismo ordenador. Qué se dicen, al principio de su plugin.js.
 #pragma once
-#include <condition_variable>
-#include <functional>
-#include <memory>
+#include <atomic>
+#include <cstdint>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
-
-#include "Hid.h"
 
 struct Tecla {  // lo que se ve en una tecla
     enum Dibujo { Nada, Rec, Reproducir, Pausa, CuadroAtras, CuadroAlante, MarcaAtras, MarcaAlante };
@@ -21,35 +19,32 @@ struct Tecla {  // lo que se ve en una tecla
 
 class StreamDeck {
 public:
-    struct Modelo { int pid; const char* nombre; int cols, filas, px; enum Como { Actual, Derecho, Primero, Mini } como; };  // Derecho: la imagen no va girada
-    struct Pulsa { int tecla; bool abajo; };  // la tecla, contando por filas
-    struct Usb {                              // en las pruebas, uno de mentira
-        std::function<std::vector<HidInfo>()> lista;
-        std::function<std::unique_ptr<IHid>(const std::string&, std::string&)> abre;
-        std::function<bool()> elgato;
-    };
-    explicit StreamDeck(const std::string& fuente, Usb usb = {});  // fuente: el .ttf
+    static constexpr int kPuerto = 51823, kVersion = 1, kLado = 144;  // 144: las teclas más finas; el programa de Elgato las reduce para las demás
+    struct Opcion { std::string tipo, titulo, id, nombre; };          // tipo: en cuál de las acciones del plugin sale
+    struct Suceso { std::string id; enum Que { Pulsa, Suelta, Gira } que; int pasos; };
+    explicit StreamDeck(const std::string& fuente, int puerto = kPuerto);  // fuente: el .ttf; puerto 0: el que haya libre
     ~StreamDeck();
-    void Pon(const std::vector<Tecla>& t, int brillo);
-    std::vector<Pulsa> Toma();
-    Modelo Cual() const;                      // pid 0: no hay
-    std::string Nota() const;                 // por qué no hay, si se sabe
+    void Lista(const std::vector<Opcion>& v);   // lo que se puede elegir
+    std::vector<std::string> Pide() const;      // las acciones que están a la vista
+    void Pon(const std::map<std::string, Tecla>& t);
+    void No(const std::string& id);             // ahora no se puede
+    std::vector<Suceso> Toma();
+    int Version() const;                        // la del plugin; 0: no está conectado
+    int Puerto() const;
+    std::string Nota() const;                   // por qué no se puede usar, si se sabe
 
-    static const std::vector<Modelo>& Modelos();
     static std::vector<uint8_t> Pinta(const Tecla& t, int px, const std::vector<uint8_t>& ttf);  // RGB
 
 private:
     void Hilo();
-    bool Manda(IHid& h, const Modelo& m, int tecla, const Tecla& t);
-    Usb usb_;
+    void Mensaje(const std::string& m);
     std::vector<uint8_t> ttf_;
     mutable std::mutex mu_;
-    std::condition_variable cv_;
-    bool fin_ = false;
-    std::vector<Tecla> teclas_;
-    int brillo_ = 70;
-    std::vector<Pulsa> cola_;
-    Modelo cual_ = {0, "", 0, 0, 0, Modelo::Actual};
-    std::string nota_;
+    int puerto_, version_ = 0;
+    std::string lista_, nota_;
+    std::map<std::string, Tecla> teclas_;
+    std::vector<std::string> pide_, no_;
+    std::vector<Suceso> cola_;
+    std::atomic<bool> fin_{false};
     std::thread hilo_;
 };

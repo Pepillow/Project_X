@@ -430,16 +430,9 @@ void Interfaz::PanelColumnas() {
     if (ImGui::BeginPopup("columnas")) {
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         Texto("bc", buscaCol, 264, 30, "Buscar columna…", kPanel);
-        auto lim = [](const std::string& t) {  // sin acentos ni mayúsculas
-            static const std::pair<const char*, char> q[] = {{"á", 'a'}, {"é", 'e'}, {"í", 'i'}, {"ó", 'o'}, {"ú", 'u'}, {"ñ", 'n'}, {"Á", 'a'}, {"É", 'e'}, {"Í", 'i'}, {"Ó", 'o'}, {"Ú", 'u'}};
-            std::string r = t;
-            for (const auto& x : q) for (size_t k; (k = r.find(x.first)) != std::string::npos;) r.replace(k, strlen(x.first), 1, x.second);
-            for (auto& c : r) if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
-            return r;
-        };
         std::vector<const Campo*> v;
-        for (const auto& c : kCampos) if (lim(c.nombre).find(lim(buscaCol)) != std::string::npos) v.push_back(&c);
-        std::sort(v.begin(), v.end(), [&](const Campo* a, const Campo* b) { return lim(a->nombre) < lim(b->nombre); });
+        for (const auto& c : kCampos) if (Llano(c.nombre).find(Llano(buscaCol)) != std::string::npos) v.push_back(&c);
+        std::sort(v.begin(), v.end(), [&](const Campo* a, const Campo* b) { return Llano(a->nombre) < Llano(b->nombre); });
         const auto cols = Columnas();
         ImGui::BeginChild("lc", ImVec2(P(264), P(std::min(300.f, 28.f * std::max<size_t>(v.size(), 1) + 4))));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
@@ -843,7 +836,7 @@ void Interfaz::PanelColor() {
             b.negrita = true;
             b.fondo = kAcento;
             b.texto = 0x0b1420;
-            b.tip = "Deja el playback. Atajo: D";
+            b.tip = ConAtajo("Deja el playback", "directo");
             if (Boton("Volver a directo", b)) { m.VuelveADirecto(); nodo = -1; ImGui::PopStyleVar(); ImGui::EndChild(); return; }
             b = Bot();
         }
@@ -2076,12 +2069,7 @@ void Interfaz::VentanaAjustes() {
         b.h = 30;
         if (Boton("Abrir", b)) { std::string c = plat::ConfigPath(""); plat::OpenFolder(c); }
     } else if (ajuste == "atajos") {
-        const std::pair<const char*, const char*> a[] = {{"Playback: reproducir y pausa", "Espacio"}, {"Playback: cuadro a cuadro", "← y →. Con Mayúsculas, de diez en diez"}, {"Playback: in y out", "I y O"}, {"Playback: poner o quitar una marca", "M"},
-                                                         {"Playback: marca anterior y siguiente", "↑ y ↓"}, {"Volver al directo", "D"}, {"Privado: activar, y enviar al salir", "P"}, {"Captura de la cámara elegida", "S. En la carpeta Capturas del proyecto"}, {"Grabando: el playback empieza aquí", "I. Se queda el último"}, {"Grabando: marca", "M"},
-                                                         {"Elegir varios clips", "Mayúsculas o Ctrl/Cmd"}, {"Eliminar los clips elegidos", "Supr, o Cmd + Retroceso"}, {"Elegir todos", "Ctrl/Cmd + A"}, {"Ajuste fino en bolas y barras", "Mayúsculas"}, {"Restablecer un mando", "Doble clic, o su flecha ↺"},
-                                                         {"Monitor a pantalla completa", "Doble clic o F en su ventana"}, {"Salir de pantalla completa", "Esc"},
-                                                         {"Medir un punto en el lienzo", "Alt (Option). Con Mayúsculas, todos los valores"}, {"Dejar un marcador", "Alt + clic"}, {"Ver solo una capa", "Doble clic en ella"}, {"Copiar, pegar y duplicar capas", "Ctrl/Cmd + C, V y D"}, {"Borrar una capa", "Supr"}};
-        for (const auto& x : a) { nombre(x.first); TxtFila(x.second, kTexto, 13, false, 30); }
+        AjustesAtajos();
     } else if (ajuste == "exportar") {
         Parrafo("Lo que sale marcado al abrir la ventana de Exportar.", kGris, 13);
         Casilla("c1", "CDL", op.cdl);

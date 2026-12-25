@@ -1,50 +1,52 @@
-// Mesas de color y Stream Deck: qué hace cada tecla, qué enseña y cómo se mueven los mandos desde fuera de la pantalla.
+// Las acciones del programa y quién las maneja: el Stream Deck, las mesas de color y el teclado.
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 
 #include "Interfaz.h"
 
 using namespace ui;
 
 namespace {
-constexpr int kCols = 8, kFilas = 4, kPaginas = 4;
-struct Accion { const char* id; unsigned num; const char* grupo; const char* nombre; const char* corto; bool repite; };  // corto: en las mesas con pantalla, nueve letras
+struct Accion { const char* id; unsigned num; const char* grupo; const char* nombre; const char* corto; bool repite; const char* atajo; };  // corto: en las mesas con pantalla, nueve letras. atajo: el de fábrica
 const Accion kAcciones[] = {
-    {"grabar", 1, "Grabación", "Grabar y parar", "Grabar", false},
-    {"trigger", 2, "Grabación", "Armar o desarmar el trigger", "Trigger", false},
-    {"inicio", 3, "Grabación", "Inicio aquí; en playback, In", "Inicio", false},
-    {"marca", 4, "Grabación", "Poner o quitar una marca", "Marca", false},
-    {"toma+", 5, "Grabación", "Toma siguiente", "Toma +", false},
-    {"toma-", 6, "Grabación", "Toma anterior", "Toma -", false},
-    {"plano+", 7, "Grabación", "Plano siguiente, toma 1", "Plano +", false},
-    {"bandera", 8, "Grabación", "Bandera en el último clip", "Bandera", false},
-    {"falso", 9, "Grabación", "El último clip es falso", "Falso", false},
-    {"captura", 10, "Grabación", "Captura de la imagen", "Captura", false},
-    {"ultimo", 20, "Playback", "Último clip, o volver a directo", "Ultimo", false},
-    {"directo", 21, "Playback", "Volver a directo", "Directo", false},
-    {"pausa", 22, "Playback", "Reproducir y pausa", "Pausa", false},
-    {"cuadro-", 23, "Playback", "Cuadro anterior", "Cuadro -", true},
-    {"cuadro+", 24, "Playback", "Cuadro siguiente", "Cuadro +", true},
-    {"marca-", 25, "Playback", "Marca anterior", "Marca -", false},
-    {"marca+", 26, "Playback", "Marca siguiente", "Marca +", false},
-    {"out", 27, "Playback", "Out", "Out", false},
-    {"guarda", 28, "Playback", "Guardar el look en el clip", "Guardar", false},
-    {"privado", 40, "Color", "Privado; al salir, se envía", "Privado", false},
-    {"descarta", 41, "Color", "Descartar los cambios", "Descartar", false},
-    {"sincdl", 42, "Color", "Ver sin CDL", "Sin CDL", false},
-    {"limpio", 43, "Color", "Ver limpio, en log", "Limpio", false},
-    {"copiar", 44, "Color", "Copiar look", "Copiar", false},
-    {"pegar", 45, "Color", "Pegar look", "Pegar", false},
-    {"reset", 46, "Color", "Reset color", "Reset", false},
-    {"enlaza", 47, "Color", "Enlazar la cámara elegida", "Enlazar", false},
-    {"exp+", 48, "Color", "Exposición +0,1", "Expo +", true},
-    {"exp-", 49, "Color", "Exposición −0,1", "Expo -", true},
-    {"con+", 50, "Color", "Contraste +0,02", "Contra +", true},
-    {"con-", 51, "Color", "Contraste −0,02", "Contra -", true},
-    {"sat+", 52, "Color", "Saturación +0,02", "Satur +", true},
-    {"sat-", 53, "Color", "Saturación −0,02", "Satur -", true},
-    {"cam_sig", 60, "Cámaras", "Cámara siguiente", "Camara +", false},
+    {"grabar", 1, "Grabación", "Grabar y parar", "Grabar", false, "Ctrl+R"},
+    {"trigger", 2, "Grabación", "Armar o desarmar el trigger", "Trigger", false, "Ctrl+T"},
+    {"inicio", 3, "Grabación", "Inicio aquí; en playback, In", "Inicio", false, "I"},
+    {"marca", 4, "Grabación", "Poner o quitar una marca", "Marca", false, "M"},
+    {"toma+", 5, "Grabación", "Toma siguiente", "Toma +", false, ""},
+    {"toma-", 6, "Grabación", "Toma anterior", "Toma -", false, ""},
+    {"plano+", 7, "Grabación", "Plano siguiente, toma 1", "Plano +", false, ""},
+    {"bandera", 8, "Grabación", "Bandera en el último clip", "Bandera", false, "F"},
+    {"falso", 9, "Grabación", "El último clip es falso", "Falso", false, ""},
+    {"captura", 10, "Grabación", "Captura de la imagen", "Captura", false, "S"},
+    {"ultimo", 20, "Playback", "Último clip, o volver a directo", "Ultimo", false, "U"},
+    {"directo", 21, "Playback", "Volver a directo", "Directo", false, "D"},
+    {"pausa", 22, "Playback", "Reproducir y pausa", "Pausa", false, "Space"},
+    {"cuadro-", 23, "Playback", "Cuadro anterior", "Cuadro -", true, "LeftArrow"},
+    {"cuadro+", 24, "Playback", "Cuadro siguiente", "Cuadro +", true, "RightArrow"},
+    {"cuadro-10", 29, "Playback", "Diez cuadros atrás", "10 atras", true, "Shift+LeftArrow"},
+    {"cuadro+10", 30, "Playback", "Diez cuadros adelante", "10 adelan", true, "Shift+RightArrow"},
+    {"marca-", 25, "Playback", "Marca anterior", "Marca -", false, "UpArrow"},
+    {"marca+", 26, "Playback", "Marca siguiente", "Marca +", false, "DownArrow"},
+    {"out", 27, "Playback", "Out", "Out", false, "O"},
+    {"guarda", 28, "Playback", "Guardar el look en el clip", "Guardar", false, ""},
+    {"privado", 40, "Color", "Privado; al salir, se envía", "Privado", false, "P"},
+    {"descarta", 41, "Color", "Descartar los cambios", "Descartar", false, ""},
+    {"sincdl", 42, "Color", "Ver sin CDL", "Sin CDL", false, "2"},
+    {"limpio", 43, "Color", "Ver limpio, en log", "Limpio", false, "3"},
+    {"copiar", 44, "Color", "Copiar look", "Copiar", false, ""},
+    {"pegar", 45, "Color", "Pegar look", "Pegar", false, ""},
+    {"reset", 46, "Color", "Reset color", "Reset", false, ""},
+    {"enlaza", 47, "Color", "Enlazar la cámara elegida", "Enlazar", false, ""},
+    {"exp+", 48, "Color", "Exposición +0,1", "Expo +", true, ""},
+    {"exp-", 49, "Color", "Exposición −0,1", "Expo -", true, ""},
+    {"con+", 50, "Color", "Contraste +0,02", "Contra +", true, ""},
+    {"con-", 51, "Color", "Contraste −0,02", "Contra -", true, ""},
+    {"sat+", 52, "Color", "Saturación +0,02", "Satur +", true, ""},
+    {"sat-", 53, "Color", "Saturación −0,02", "Satur -", true, ""},
+    {"cam_sig", 60, "Cámaras", "Cámara siguiente", "Camara +", false, "C"},
 };
 const Accion* Busca(const std::string& id) { for (const auto& a : kAcciones) if (id == a.id) return &a; return nullptr; }
 bool Con(const std::string& id, const char* p, std::string& resto) { const std::string q = p; if (id.compare(0, q.size(), q)) return false; resto = id.substr(q.size()); return true; }
@@ -65,18 +67,10 @@ std::string Otra(const std::string& v, int d) {
     if ((c >= 'a' && c + d <= 'z' && c + d >= 'a' && c <= 'z') || (c >= 'A' && c + d <= 'Z' && c + d >= 'A' && c <= 'Z')) c = (char)(c + d);
     return r;
 }
+int MandoDe(const std::string& rueda) { return rueda == "exp" ? MExp : rueda == "con" ? MCon : rueda == "sat" ? MSat : rueda == "temp" ? MTemp : rueda == "tinte" ? MTinte : -1; }
 bool SoloNumeros(const std::string& v) { return !v.empty() && v.find_first_not_of("0123456789") == std::string::npos; }
 std::string Signo(double v, int dec) { return (v > .004 ? "+" : "") + ConComa(v, dec); }
 }  // namespace
-
-std::vector<std::vector<std::string>> PaginasDeFabrica() {
-    const std::vector<std::vector<std::string>> cinco[2] = {
-        {{"grabar", "inicio", "marca", "ultimo", "trigger"}, {"cam:A", "cam:B", "privado", "descarta", "limpio"}, {"copiar", "pegar", "captura", "toma+", "pag:2"}},
-        {{"cuadro-", "pausa", "cuadro+", "inicio", "out"}, {"marca-", "marca", "marca+", "guarda", "directo"}, {"exp-", "exp+", "sincdl", "enlaza", "pag:1"}}};
-    std::vector<std::vector<std::string>> v(kPaginas, std::vector<std::string>(kCols * kFilas));
-    for (int p = 0; p < 2; ++p) for (size_t f = 0; f < cinco[p].size(); ++f) for (size_t c = 0; c < cinco[p][f].size(); ++c) v[p][f * kCols + c] = cinco[p][f][c];
-    return v;
-}
 
 // ------------------------------------------------------------------ lo que comparten la pantalla, las mesas y el Stream Deck
 void Interfaz::PonPrivado(Camara& c) {  // se activa y, al volver a pulsar, se envía lo que se haya cambiado
@@ -158,7 +152,7 @@ bool Interfaz::Haz(const std::string& id) {
         m.Reproduce(m.pr.clips[0].id);
         nodo = -1;
     } else if (id == "pausa") { if (!t) return false; m.Pausa(g, !t->pausa); }
-    else if (id == "cuadro-" || id == "cuadro+") { if (!t) return false; m.Paso(g, id == "cuadro+" ? 1 : -1); }
+    else if (Con(id, "cuadro", x)) { if (!t) return false; m.Paso(g, atoi(x.size() > 1 ? x.c_str() : (x + "1").c_str())); }
     else if (id == "marca-" || id == "marca+") { if (!t) return false; m.SaltaMarca(g, id == "marca+" ? 1 : -1); }
     else if (id == "out") { if (!t || m.grabando) return false; m.PonOut(g); }
     else if (id == "guarda") { if (c.play.empty() || !Pendiente(c)) return false; GuardaEnClip(c); }
@@ -181,7 +175,29 @@ bool Interfaz::Haz(const std::string& id) {
     } else if (Con(id, "cam:", x)) { if (!quien(x)) return false; cam = x[0]; nodo = -1; }
     else if (Con(id, "rec:", x)) { Camara* q = quien(x); if (!q) return false; m.Graba(!q->rec, q->id); }
     else if (Con(id, "trae:", x)) { Camara* q = quien(x); if (!q || q == &c) return false; m.PonLookUnidas(c, m.LookDe(*q)); nodo = -1; }
-    else if (Con(id, "pag:", x)) pagina = std::clamp(atoi(x.c_str()) - 1, 0, kPaginas - 1);
+    else if (Con(id, "ve:", x)) {  // ve:salida|cámara
+        const size_t p = x.find('|');
+        const int s = atoi(x.c_str());
+        if (p == std::string::npos || p + 2 != x.size() || s < 0 || s >= (int)m.salidas.size() || !(EsRef(x[p + 1]) ? m.Tr(x[p + 1]) != nullptr : m.Busca(x[p + 1]) != nullptr)) return false;
+        m.salidas[s].layout = std::string("=") + x[p + 1];
+    } else if (Con(id, "layout+:", x) || Con(id, "vivo:", x) || Con(id, "hdr:", x)) {
+        const int n = atoi(x.c_str());
+        if (n < 0 || n >= (int)m.salidas.size()) return false;
+        Salida& s = m.salidas[n];
+        if (id[0] == 'v') s.directo = !s.directo;
+        else if (id[0] == 'h') s.rango = s.rango == "HDR" ? "SDR" : "HDR";
+        else {
+            const auto& l = m.cfg.layouts;
+            size_t i = 0;
+            while (i < l.size() && l[i].name != s.layout) ++i;
+            if (l.empty()) return false;
+            s.layout = l[i < l.size() ? (i + 1) % l.size() : 0].name;
+        }
+    } else if (Con(id, "rueda:", x)) {  // pulsar una rueda: restablece lo suyo
+        const int que = MandoDe(x);
+        if (que < 0) return Haz(x == "cuadro" ? "pausa" : "marca");
+        Mueve([&](Mandos& q) { CeroMando(q, que, m.mesas.sop); });
+    }
     else if (Con(id, "layout:", x)) {  // layout:salida|layout
         const size_t p = x.find('|');
         const int s = atoi(x.c_str());
@@ -190,6 +206,19 @@ bool Interfaz::Haz(const std::string& id) {
     } else return false;
     return true;
 }
+
+void Interfaz::Gira(const std::string& id, int pasos) {
+    std::string x;
+    if (!Con(id, "rueda:", x) || !pasos) return;
+    const int que = MandoDe(x);
+    if (que >= 0) { const double d = pasos * (que == MExp ? .05 : que == MCon || que == MSat ? .01 : .02); Mueve([&](Mandos& q) { MueveMando(q, que, d, m.mesas.sop); }); return; }
+    const char g = Linea();
+    if (!m.Tr(g)) return;
+    if (x == "cuadro") m.Paso(g, pasos);
+    else if (x == "marca") for (int i = 0; i < std::abs(pasos); ++i) m.SaltaMarca(g, pasos > 0 ? 1 : -1);
+}
+
+std::string Interfaz::NombreLayout(const std::string& l) const { const char c = SoloDe(l); return !c ? l : EsRef(c) ? "Solo la " + NombreDe(c) : std::string("Solo la cámara ") + c; }
 
 Tecla Interfaz::TeclaDe(const std::string& id) {
     Tecla k;
@@ -221,7 +250,7 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
     } else if (id == "ultimo" && !m.EnPlayback()) { k.a = "Último\nclip"; k.dibujo = Tecla::Reproducir; vale = !m.grabando && !m.pr.clips.empty(); }
     else if (id == "directo" || id == "ultimo") { k.a = "Directo"; vale = m.EnPlayback(); if (vale) enciende(kAcento, 0x0b1420); }
     else if (id == "pausa") { const bool pa = !t || t->pausa; k.dibujo = pa ? Tecla::Reproducir : Tecla::Pausa; k.a = pa ? "Play" : "Pausa"; vale = t; if (t && !pa) enciende(0x2f6b46); }
-    else if (id == "cuadro-" || id == "cuadro+") { k.dibujo = id == "cuadro+" ? Tecla::CuadroAlante : Tecla::CuadroAtras; k.a = "Cuadro"; vale = t; }
+    else if (Con(id, "cuadro", x)) { k.dibujo = x[0] == '+' ? Tecla::CuadroAlante : Tecla::CuadroAtras; k.a = x.size() > 1 ? "Diez" : "Cuadro"; vale = t; }
     else if (id == "marca-" || id == "marca+") { k.dibujo = id == "marca+" ? Tecla::MarcaAlante : Tecla::MarcaAtras; k.a = "Marca"; vale = t; }
     else if (id == "out") { k.a = "Out"; vale = t && !m.grabando; }
     else if (id == "guarda") { k.a = "Guardar\nlook"; vale = !c.play.empty() && Pendiente(m.Cam(cam)); if (vale) enciende(kAzul); }
@@ -258,7 +287,32 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
         vale = q != nullptr;
         if (q && q->rec) enciende(0xb8322b);
     } else if (Con(id, "trae:", x)) { const Camara* q = quien(x); k.a = "Look\nde la " + x; vale = q && q != &c; }
-    else if (Con(id, "pag:", x)) { const int p = atoi(x.c_str()); k.a = p == 1 ? "Rodaje" : p == 2 ? "Playback" : "Página " + x; k.fondo = 0x1c1e20; k.color = kAzulClaro; }
+    else if (Con(id, "rueda:", x)) {
+        const int que = MandoDe(x);
+        if (que >= 0) {
+            const Look l = m.LookDe(c);
+            int i = -1;
+            for (int j : Secuencia(l, l.salidas[0])) if (l.nodos[j].t == Nodo::Cdl && (i < 0 || j == nodo)) i = j;
+            bool cero = true;
+            const double v = ValorMando(i < 0 ? Mandos() : l.nodos[i].g, que, m.mesas.sop, cero);
+            k.a = que == MExp ? "Exposición" : que == MCon ? "Contraste" : que == MSat ? "Saturación" : que == MTemp ? "Temperatura" : "Tinte";
+            k.b = que == MCon || que == MSat ? ConComa(v, 2) : Signo(v, 2);
+        } else { k.a = x == "cuadro" ? "Cuadro" : "Marcas"; vale = t; k.b = t ? MinSeg(t->t) : ""; }
+    } else if (Con(id, "ve:", x) || Con(id, "layout+:", x) || Con(id, "vivo:", x) || Con(id, "hdr:", x)) {
+        const int s = atoi(x.c_str());
+        vale = s >= 0 && s < (int)m.salidas.size();
+        const Salida* q = vale ? &m.salidas[s] : nullptr;
+        k.b = q ? q->nombre : "";
+        if (id[0] == 'l') { k.a = q ? NombreLayout(q->layout) : "?"; k.color = kAzulClaro; }
+        else if (id[0] == 'h') { k.a = q ? q->rango : "?"; if (q && q->rango == "HDR") enciende(0x5c4a15, kAmbar); }
+        else if (id[1] == 'i') { k.a = "Siempre\ndirecto"; if (q && q->directo) enciende(kAzul); }
+        else {
+            const char q2 = x.back();
+            k.a = EsRef(q2) ? NombreDe(q2) : std::string("Cám. ") + q2;
+            vale = vale && (EsRef(q2) ? m.Tr(q2) != nullptr : m.Busca(q2) != nullptr);
+            if (vale && SoloDe(q->layout) == q2) enciende(kAzul);
+        }
+    }
     else if (Con(id, "layout:", x)) {
         const size_t p = x.find('|');
         const int s = atoi(x.c_str());
@@ -281,11 +335,15 @@ std::vector<std::pair<std::string, std::string>> Interfaz::Acciones() const {  /
     for (const auto& c : m.cams) v.push_back({std::string("cam:") + c.id, std::string("Elegir la cámara ") + c.id});
     if (m.cams.size() > 1) for (const auto& c : m.cams) v.push_back({std::string("rec:") + c.id, std::string("Grabar solo la ") + c.id});
     if (m.cams.size() > 1) for (const auto& c : m.cams) v.push_back({std::string("trae:") + c.id, std::string("Poner el look de la ") + c.id});
-    v.push_back({"", "#Páginas"});
-    for (int i = 1; i <= kPaginas; ++i) v.push_back({"pag:" + std::to_string(i), i == 1 ? "Página 1 · Rodaje" : i == 2 ? "Página 2 · Playback" : "Página " + std::to_string(i)});
     for (size_t s = 0; s < m.salidas.size(); ++s) {
-        v.push_back({"", "#Layouts en " + m.salidas[s].nombre});
-        for (const auto& l : m.cfg.layouts) v.push_back({"layout:" + std::to_string(s) + "|" + l.name, l.name});
+        const std::string n = std::to_string(s);
+        v.push_back({"", "#Salida " + m.salidas[s].nombre});
+        v.push_back({"layout+:" + n, "Layout siguiente"});
+        for (const auto& l : m.cfg.layouts) v.push_back({"layout:" + n + "|" + l.name, "Layout " + l.name});
+        for (const auto& c : m.cams) v.push_back({"ve:" + n + "|" + c.id, NombreLayout(std::string("=") + c.id)});
+        for (size_t i = 0; i < m.refs.size(); ++i) v.push_back({"ve:" + n + "|" + (char)('1' + i), NombreLayout(std::string("=") + (char)('1' + i))});
+        v.push_back({"vivo:" + n, "Siempre en directo, sí o no"});
+        v.push_back({"hdr:" + n, "SDR o HDR"});
     }
     return v;
 }
@@ -328,11 +386,7 @@ void Interfaz::DefineTangent() {
 
 void Interfaz::Mesas() {
     ConfigMesas& c = m.mesas;
-    if ((int)c.paginas.size() != kPaginas) c.paginas = PaginasDeFabrica();
-    for (auto& p : c.paginas) p.resize(kCols * kFilas);
     const double ahora = m.Reloj();
-    if (c.sigue && enPlay_ != m.EnPlayback()) pagina = m.EnPlayback() ? 1 : pagina == 1 ? 0 : pagina;
-    enPlay_ = m.EnPlayback();
     if (tangent) {
         DefineTangent();
         std::vector<Tangent::Suceso> mueve;
@@ -363,21 +417,103 @@ void Interfaz::Mesas() {
         tangent->Textos({EsRef(k.id) ? NombreDe(k.id) : std::string("Camara ") + k.id, k.play.empty() ? l.nombre : k.play, k.privado ? "Privado" : m.grabando ? "Grabando" : k.play.empty() ? "Directo" : "Playback"});
     }
     if (deck) {
-        const StreamDeck::Modelo mo = deck->Cual();
-        for (const auto& p : deck->Toma()) {
-            if (!mo.pid) { suelta_ = 0; repite_.clear(); break; }
-            if (!p.abajo) { if (p.tecla == tecla_) repite_.clear(); continue; }
-            const std::string id = c.paginas[pagina][(size_t)(p.tecla / mo.cols * kCols + p.tecla % mo.cols)];
-            Haz(id);
-            const Accion* a = Busca(id);
-            tecla_ = p.tecla;
-            repite_ = a && a->repite ? id : "";
+        if (ahora - lista_ > 1) {  // lo que se puede elegir en el programa de Elgato
+            lista_ = ahora;
+            std::vector<StreamDeck::Opcion> v;
+            std::string titulo, x;
+            for (const auto& a : Acciones()) {
+                if (a.first.empty()) { if (a.second[0] == '#') titulo = a.second.substr(1); continue; }
+                const Accion* q = Busca(a.first);
+                const std::string g = q ? q->grupo : "";
+                v.push_back({g == "Grabación" ? "grabacion" : g == "Playback" ? "playback" : g == "Color" ? "color" : q || Con(a.first, "cam:", x) || Con(a.first, "rec:", x) || Con(a.first, "trae:", x) ? "camara" : "salida", titulo, a.first, a.second});
+            }
+            const std::pair<const char*, const char*> r[] = {{"exp", "Exposición"}, {"con", "Contraste"}, {"sat", "Saturación"}, {"temp", "Temperatura"}, {"tinte", "Tinte"}, {"cuadro", "Cuadro a cuadro"}, {"marca", "De marca en marca"}};
+            for (const auto& y : r) v.push_back({"rueda", MandoDe(y.first) >= 0 ? "Color" : "Playback", std::string("rueda:") + y.first, y.second});
+            deck->Lista(v);
+        }
+        for (const auto& s : deck->Toma()) {
+            if (s.que == StreamDeck::Suceso::Suelta) { if (s.id.empty() || s.id == repite_) repite_.clear(); continue; }
+            if (s.que == StreamDeck::Suceso::Gira) { Gira(s.id, s.pasos); continue; }
+            if (!Haz(s.id)) deck->No(s.id);
+            const Accion* a = Busca(s.id);
+            repite_ = a && a->repite ? s.id : "";
             suelta_ = ahora + .4;
         }
         if (!repite_.empty() && ahora >= suelta_) { Haz(repite_); suelta_ = ahora + .08; }  // mientras se mantiene pulsada
-        std::vector<Tecla> t;
-        for (int i = 0; i < mo.cols * mo.filas; ++i) t.push_back(TeclaDe(c.paginas[pagina][(size_t)(i / mo.cols * kCols + i % mo.cols)]));
-        deck->Pon(t, c.brillo);
+        std::map<std::string, Tecla> t;
+        for (const auto& id : deck->Pide()) t[id] = TeclaDe(id);
+        deck->Pon(t);
+    }
+}
+
+// ------------------------------------------------------------------ el teclado
+namespace {
+// «Ctrl+Shift+LeftArrow» ↔ la combinación de Dear ImGui. Se guarda con sus nombres, que no cambian de una versión a otra
+int CombinacionDe(const std::string& s) {
+    int mods = 0;
+    size_t p = 0;
+    for (size_t e; (e = s.find('+', p)) != std::string::npos && e + 1 < s.size(); p = e + 1) {
+        const std::string q = s.substr(p, e - p);
+        mods |= q == "Ctrl" ? ImGuiMod_Ctrl : q == "Shift" ? ImGuiMod_Shift : q == "Alt" ? ImGuiMod_Alt : q == "Super" ? ImGuiMod_Super : 0;
+    }
+    const std::string k = s.substr(p);
+    if (k.empty()) return 0;
+    for (int i = ImGuiKey_NamedKey_BEGIN; i < ImGuiKey_NamedKey_END; ++i) if (k == ImGui::GetKeyName((ImGuiKey)i)) return mods | i;
+    return 0;
+}
+std::string TextoDe(int c) {
+    std::string s;
+    if (c & ImGuiMod_Ctrl) s += "Ctrl+";
+    if (c & ImGuiMod_Shift) s += "Shift+";
+    if (c & ImGuiMod_Alt) s += "Alt+";
+    if (c & ImGuiMod_Super) s += "Super+";
+    return s + ImGui::GetKeyName((ImGuiKey)(c & ~ImGuiMod_Mask_));
+}
+std::string Bonito(std::string s) {  // para enseñarlo
+    const bool mac = ImGui::GetIO().ConfigMacOSXBehaviors;
+    const std::pair<const char*, const char*> v[] = {{"LeftArrow", "←"}, {"RightArrow", "→"}, {"UpArrow", "↑"}, {"DownArrow", "↓"}, {"Space", "Espacio"}, {"Ctrl+", mac ? "Cmd + " : "Ctrl + "}, {"Shift+", "Mayús + "}, {"Alt+", mac ? "Opción + " : "Alt + "}, {"Super+", mac ? "Ctrl + " : "Win + "},
+                                                     {"PageUp", "Re Pág"}, {"PageDown", "Av Pág"}, {"Home", "Inicio"}, {"End", "Fin"}, {"Keypad", "Num "}, {"Enter", "Intro"}};
+    for (const auto& x : v) { const size_t p = s.find(x.first); if (p != std::string::npos) s.replace(p, std::strlen(x.first), x.second); }
+    return s;
+}
+// Las que ya hacen otra cosa y no se pueden usar
+const char* Reservada(int c) {
+    const int k = c & ~ImGuiMod_Mask_, mods = c & ImGuiMod_Mask_;
+    if (k == ImGuiKey_Escape || k == ImGuiKey_Tab || k == ImGuiKey_Enter || k == ImGuiKey_KeypadEnter) return "Esa tecla no se puede usar";
+    if (k == ImGuiKey_Delete || k == ImGuiKey_Backspace) return "Esa tecla borra";
+    if (mods == ImGuiMod_Ctrl && (k == ImGuiKey_A || k == ImGuiKey_C || k == ImGuiKey_V || k == ImGuiKey_D || k == ImGuiKey_X || k == ImGuiKey_Z)) return "Esa combinación ya sirve para elegir, copiar y pegar";
+    return nullptr;
+}
+}  // namespace
+
+std::string Interfaz::AtajoDe(const std::string& id) const {
+    const auto i = m.mesas.atajos.find(id);
+    if (i != m.mesas.atajos.end()) return i->second;
+    const Accion* a = Busca(id);
+    return a ? a->atajo : "";
+}
+
+const char* Interfaz::ConAtajo(const std::string& texto, const std::string& id, bool boton) {
+    const std::string a = AtajoDe(id);
+    std::string& s = conAtajo_[conAtajoN_ = (conAtajoN_ + 1) % 4];
+    s = a.empty() ? texto : texto + (boton ? "  ·  " : ". Atajo: ") + Bonito(a);
+    return s.c_str();
+}
+
+void Interfaz::Teclas() {
+    if (!teclasN_ || teclasDe_ != m.mesas.atajos) {
+        teclasDe_ = m.mesas.atajos;
+        teclas_.clear();
+        for (const auto& a : kAcciones) if (const int c = CombinacionDe(AtajoDe(a.id))) teclas_.push_back({c, a.id});
+        for (const auto& x : teclasDe_) if (!Busca(x.first)) if (const int c = CombinacionDe(x.second)) teclas_.push_back({c, x.first});
+        teclasN_ = teclas_.size();
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) || pantalla != Principal) return;
+    for (const auto& x : teclas_) {
+        if ((x.first & ImGuiMod_Mask_) != io.KeyMods) continue;
+        const Accion* a = Busca(x.second);
+        if (ImGui::IsKeyPressed((ImGuiKey)(x.first & ~ImGuiMod_Mask_), a && a->repite)) { Haz(x.second); return; }
     }
 }
 
@@ -402,7 +538,7 @@ void Interfaz::AjustesTangent() {
     std::vector<std::string> op = {"Segunda función"}, id = {"alt"};
     for (const auto& a : Acciones()) {
         std::string x;
-        if (a.first.empty() ? a.second[0] != '#' || !a.second.compare(0, 8, "#Páginas") || !a.second.compare(0, 8, "#Layouts") : Con(a.first, "pag:", x) || Con(a.first, "layout:", x)) continue;
+        if (a.first.empty() ? a.second[0] != '#' || !a.second.compare(0, 8, "#Salida ") : a.first.find(':') != std::string::npos && !Con(a.first, "cam:", x) && !Con(a.first, "rec:", x) && !Con(a.first, "trae:", x)) continue;
         op.push_back(a.second);
         id.push_back(a.first);
     }
@@ -419,69 +555,91 @@ void Interfaz::AjustesTangent() {
 }
 
 void Interfaz::AjustesDeck() {
-    ConfigMesas& c = m.mesas;
     auto nombre = [&](const char* n, const char* tip = nullptr) { const float x = ImGui::GetCursorPosX(); TxtFila(n, kGris, 13, false, 30); Tip(tip); ImGui::SameLine(x + P(236)); };
-    StreamDeck::Modelo mo = {0, "", 5, 3, 72, StreamDeck::Modelo::Actual};
-    std::string nota;
-    if (deck) { const auto q = deck->Cual(); nota = deck->Nota(); if (q.pid) mo = q; }
-    nombre("Stream Deck");
-    TxtFila(mo.pid ? std::string("Conectado: ") + mo.nombre + ", " + std::to_string(mo.cols * mo.filas) + " teclas" : nota.empty() ? "No hay ninguno conectado" : nota, mo.pid ? kVerde : nota.empty() ? kTexto : kAmbar, 13, false, 30);
-    if ((int)c.paginas.size() != kPaginas) c.paginas = PaginasDeFabrica();
-    const int r = Segmentos("pag", {"1 · Rodaje", "2 · Playback", "3", "4"}, pagina, {}, 30, true, 420);
-    if (r >= 0) pagina = r;
-    // las teclas, como se ven en el aparato
-    const float z = P(mo.cols > 5 ? 62.f : 78.f), g = P(8);
-    const ImVec2 o = ImGui::GetCursorScreenPos();
-    ImDrawList* d = ImGui::GetWindowDrawList();
-    if (teclaEd % kCols >= mo.cols || teclaEd / kCols >= mo.filas) teclaEd = 0;
-    for (int f = 0; f < mo.filas; ++f) for (int q = 0; q < mo.cols; ++q) {
-        const int i = f * kCols + q;
-        const ImVec2 p = o + ImVec2(q * (z + g), f * (z + g));
-        ImGui::PushID(i);
-        ImGui::SetCursorScreenPos(p);
-        if (ImGui::InvisibleButton("t", ImVec2(z, z))) teclaEd = i;
-        const Tecla t = TeclaDe(c.paginas[pagina][i]);
-        d->AddRectFilled(p, p + ImVec2(z, z), C(t.fondo ? t.fondo : 0x111213), P(8));
-        if (teclaEd == i) d->AddRect(p, p + ImVec2(z, z), C(kTexto), P(8), 0, P(2));
-        else if (ImGui::IsItemHovered()) d->AddRect(p, p + ImVec2(z, z), C(kGris2), P(8));
-        std::vector<std::string> v;
-        for (size_t s = 0; !t.a.empty() && s <= t.a.size();) { const size_t e = std::min(t.a.find('\n', s), t.a.size()); v.push_back(t.a.substr(s, e - s)); s = e + 1; }
-        float y = p.y + z / 2 - (P(14.f * v.size()) + (t.b.empty() ? 0 : P(12)) + (t.dibujo ? P(18) : 0)) / 2;
-        if (t.dibujo) {
-            const ImVec2 k(p.x + z / 2, y + P(8));
-            const ImU32 col = C(t.color);
-            const float a = P(7);
-            const bool atras = t.dibujo == Tecla::CuadroAtras || t.dibujo == Tecla::MarcaAtras;
-            const float s = atras ? -a : a;
-            auto tri = [&](float x0, float x1) { const ImVec2 A(k.x + x0 * s, k.y - a * .8f), B(k.x + x0 * s, k.y + a * .8f), D(k.x + x1 * s, k.y); if (atras) d->AddTriangleFilled(A, D, B, col); else d->AddTriangleFilled(A, D, B, col); };
-            if (t.dibujo == Tecla::Rec) d->AddCircleFilled(k, a * .9f, col, 24);
-            else if (t.dibujo == Tecla::Pausa) for (float x : {-.6f, .2f}) d->AddRectFilled(k + ImVec2(x * a, -a * .8f), k + ImVec2((x + .4f) * a, a * .8f), col);
-            else if (t.dibujo == Tecla::Reproducir) tri(-.6f, .85f);
-            else if (t.dibujo == Tecla::CuadroAtras || t.dibujo == Tecla::CuadroAlante) { tri(-.75f, .35f); d->AddRectFilled(ImVec2(k.x + (atras ? -.72f : .48f) * a, k.y - a * .8f), ImVec2(k.x + (atras ? -.48f : .72f) * a, k.y + a * .8f), col); }
-            else { tri(-.9f, 0); tri(-.05f, .85f); }
-            y += P(18);
+    const int v = deck ? deck->Version() : 0;
+    const std::string nota = deck ? deck->Nota() : "";
+    Parrafo("Funciona con el programa de Elgato, junto a tus otros plugins.", kGris, 13);
+    nombre("Plugin", "Lo pone el programa de Elgato, y se queda para siempre");
+    if (v) {
+        const size_t n = deck->Pide().size();
+        TxtFila(v < StreamDeck::kVersion ? "Hay una versión nueva: vuelve a instalarlo" : "Conectado. Acciones a la vista: " + std::to_string(n), v < StreamDeck::kVersion ? kAmbar : kVerde, 13, false, 30);
+    } else TxtFila(nota.empty() ? "No está conectado: falta instalarlo, o el programa de Elgato está cerrado" : nota, nota.empty() ? kTexto : kAmbar, 13, false, 30);
+    Bot b;
+    b.fondo = kAzul;
+    b.tip = "Se abre el programa de Elgato y pregunta si quieres instalarlo";
+    if (Boton(v ? "Volver a instalar el plugin" : "Instalar el plugin", b) && !plat::AbreArchivo(plat::BundledPath("ProjectX.streamDeckPlugin"))) Avisa("No se puede abrir: instala antes el programa Stream Deck, de Elgato");
+    Hueco(1, 4);
+    Parrafo("Después, en el programa de Elgato, «Project X» sale en la lista de la derecha. Arrastra a una tecla el tipo de acción y elige cuál. Cada tecla enseña cómo está lo suyo.", kGris, 13);
+    const std::pair<const char*, const char*> g[] = {{"Grabación", "Grabar, trigger, inicio aquí, marca, toma, plano, bandera, clip falso y captura"}, {"Playback", "Último clip, directo, pausa, cuadro a cuadro, marcas, out y guardar el look"},
+                                                     {"Color", "Privado, descartar, sin CDL, limpio, copiar, pegar, reset, exposición, contraste y saturación"}, {"Cámara", "Elegir una, grabar solo una o traer el look de otra"},
+                                                     {"Salida", "Qué layout o qué cámara enseña cada salida, siempre en directo, SDR o HDR"}, {"Rueda (Stream Deck +)", "Exposición, contraste, saturación, temperatura, tinte, cuadro a cuadro y marcas"}};
+    for (const auto& x : g) { const float y = ImGui::GetCursorPosX(); Txt(x.first, kGris, 13); ImGui::SameLine(y + P(236)); Parrafo(x.second, kTexto, 13); }
+}
+
+void Interfaz::AjustesAtajos() {
+    Parrafo("Clic en un atajo y pulsa la tecla nueva. Con Supr se queda sin ninguno, y con Esc, como estaba. Todas las acciones están también en el Stream Deck y en las mesas.", kGris, 13);
+    Texto("busca", buscaAtajo, ImGui::GetContentRegionAvail().x / S, 30, "Buscar una acción…");
+    const auto lista = Acciones();
+    auto dice = [&](const std::string& id) { std::string g; for (const auto& a : lista) { if (a.first.empty()) { if (a.second[0] == '#') g = a.second.substr(1); } else if (a.first == id) return g + ": " + a.second; } return id; };
+    if (!atajoEd.empty()) {
+        const ImGuiIO& io = ImGui::GetIO();
+        for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END && !atajoEd.empty(); ++k) {
+            if ((k >= ImGuiKey_LeftCtrl && k <= ImGuiKey_RightSuper) || (k >= ImGuiKey_GamepadStart && k <= ImGuiKey_MouseWheelY) || k >= ImGuiKey_ReservedForModCtrl || !ImGui::IsKeyPressed((ImGuiKey)k, false)) continue;
+            const int c = k | io.KeyMods;
+            if (k == ImGuiKey_Escape) atajoEd.clear();
+            else if (!io.KeyMods && (k == ImGuiKey_Delete || k == ImGuiKey_Backspace)) { m.mesas.atajos[atajoEd] = ""; atajoEd.clear(); }
+            else if (const char* no = Reservada(c)) Avisa(no);
+            else {
+                const std::string s = TextoDe(c);
+                for (const auto& a : lista) if (!a.first.empty() && a.first != atajoEd && AtajoDe(a.first) == s) { m.mesas.atajos[a.first] = ""; Avisa("«" + dice(a.first) + "» se queda sin atajo"); }
+                m.mesas.atajos[atajoEd] = s;
+                atajoEd.clear();
+            }
         }
-        d->PushClipRect(p, p + ImVec2(z, z), true);
-        for (const auto& s : v) { Fuente fu(12, true); d->AddText(ImVec2(p.x + std::max(P(3), (z - ImGui::CalcTextSize(s.c_str()).x) / 2), y), C(t.color), s.c_str()); y += P(14); }
-        if (!t.b.empty()) { Fuente fu(10); d->AddText(ImVec2(p.x + std::max(P(3), (z - ImGui::CalcTextSize(t.b.c_str()).x) / 2), y), C(t.color, .85f), t.b.c_str()); }
-        d->PopClipRect();
+        // lo que vuelve a ser como el de fábrica no se guarda
+        for (auto i = m.mesas.atajos.begin(); i != m.mesas.atajos.end();) { const Accion* a = Busca(i->first); if (i->second == (a ? a->atajo : "")) i = m.mesas.atajos.erase(i); else ++i; }
+    }
+    std::string g;
+    const std::string bus = Llano(buscaAtajo);
+    ImGui::BeginChild("atajos", ImVec2(0, std::max(P(160), ImGui::GetContentRegionAvail().y - P(40))));
+    const float an = ImGui::GetContentRegionAvail().x;
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    for (const auto& a : lista) {
+        if (a.first.empty()) { if (a.second[0] == '#') g = a.second.substr(1); continue; }
+        if (!bus.empty() && Llano(g + " " + a.second).find(bus) == std::string::npos) continue;
+        ImGui::PushID(a.first.c_str());
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        d->AddLine(p, p + ImVec2(an, 0), C(kLinea));
+        const float x = ImGui::GetCursorPosX();
+        TxtFila(g, kGris2, 11, false, 34);
+        ImGui::SameLine(x + P(130));
+        TxtFila(a.second, kTexto, 13, false, 34);
+        ImGui::SameLine(x + an - P(150));
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + P(3));
+        const std::string s = AtajoDe(a.first);
+        const bool ed = atajoEd == a.first;
+        Bot b;
+        b.w = 150;
+        b.pt = 12;
+        b.texto = ed ? kAzulClaro : s.empty() ? kGris2 : kTexto;
+        b.borde = ed ? kAcento : 0;
+        if (Boton(ed ? "Pulsa la tecla…" : s.empty() ? "—" : Bonito(s).c_str(), b)) atajoEd = ed ? "" : a.first;
         ImGui::PopID();
     }
-    ImGui::SetCursorScreenPos(o);
-    ImGui::Dummy(ImVec2(mo.cols * (z + g), mo.filas * (z + g)));
-    const auto a = Acciones();
-    std::string& id = c.paginas[pagina][teclaEd];
-    std::vector<std::string> op;
-    std::string esta = id.empty() ? "Nada" : id;
-    for (const auto& x : a) { op.push_back(x.second); if (!x.first.empty() && x.first == id) esta = x.second; }
-    std::string x;
-    if (esta == id && Con(id, "layout:", x) && x.find('|') != std::string::npos) esta = "Layout " + x.substr(x.find('|') + 1);
-    nombre("La tecla elegida hace");
-    const int q = Desplegable("acc", esta, op, 340);
-    if (q >= 0 && (q == 0 || !a[q].first.empty())) id = a[q].first;
-    Casilla("sigue", "En playback, pasar a la página 2", c.sigue, "Al volver a directo regresa a la 1");
-    double b = c.brillo;
-    if (BarraFila("Brillo", b, 5, 100, 70, std::to_string(c.brillo) + " %", nullptr, 228)) c.brillo = (int)std::lround(b);
-    Bot bo;
-    if (Boton("Volver a las teclas de fábrica", bo)) c.paginas = PaginasDeFabrica();
+    const std::pair<const char*, const char*> fijos[] = {{"Elegir varios clips", "Mayúsculas o Ctrl/Cmd"}, {"Elegir todos los clips", "Ctrl/Cmd + A"}, {"Eliminar los clips elegidos", "Supr, o Cmd + Retroceso"}, {"Ajuste fino en bolas y barras", "Mayúsculas"}, {"Restablecer un mando", "Doble clic, o su flecha ↺"},
+                                                         {"Monitor a pantalla completa", "Doble clic o F en su ventana"}, {"Salir de pantalla completa", "Esc"}, {"Medir un punto en el lienzo", "Alt (Option). Con Mayúsculas, todos los valores"}, {"Dejar un marcador", "Alt + clic"},
+                                                         {"Ver solo una capa", "Doble clic en ella"}, {"Copiar, pegar y duplicar capas", "Ctrl/Cmd + C, V y D"}, {"Borrar una capa", "Supr"}};
+    for (const auto& f : fijos) {
+        if (!bus.empty() && Llano(std::string("Fijos ") + f.first).find(bus) == std::string::npos) continue;
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        d->AddLine(p, p + ImVec2(an, 0), C(kLinea));
+        const float x = ImGui::GetCursorPosX();
+        TxtFila("Fijos", kGris2, 11, false, 34);
+        ImGui::SameLine(x + P(130));
+        TxtFila(f.first, kTexto, 13, false, 34);
+        ImGui::SameLine(x + P(350));
+        TxtFila(f.second, kGris, 12, false, 34);
+    }
+    ImGui::EndChild();
+    if (!m.mesas.atajos.empty()) { Bot b; if (Boton("Volver a los de fábrica", b)) { m.mesas.atajos.clear(); atajoEd.clear(); } }
 }

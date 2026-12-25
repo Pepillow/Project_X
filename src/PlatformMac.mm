@@ -177,6 +177,9 @@ void OpenFolder(const std::string& path) {
         [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:p isDirectory:YES]];
     }
 }
+bool AbreArchivo(const std::string& path) {
+    @autoreleasepool { return [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]]]; }
+}
 
 bool ManejaBuscador(const std::string&, double) { return false; }
 // Como hoja de la ventana: no para el programa, y el bloque se llama desde PumpEvents. Sin compilar ni probar

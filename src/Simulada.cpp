@@ -230,75 +230,20 @@ int NumeroDeCuadro(const uint8_t* p) {
 }
 
 // ------------------------------------------------------------------ Stream Deck
-namespace {
-std::mutex mDeck;
-int deckPid = 0;
-bool deckElgato = false;
-DeckVisto deckVe;
-std::map<int, std::vector<uint8_t>> deckMedias;  // lo que va llegando de cada imagen
-std::vector<bool> deckTeclas(32);
-bool deckCambia = false;
-class DeckFalso : public IHid {
-public:
-    explicit DeckFalso(int pid) : pid_(pid) {}
-    bool Escribe(const uint8_t* d, size_t n) override {
-        std::lock_guard<std::mutex> l(mDeck);
-        if (deckPid != pid_) return false;
-        const bool v2 = d[1] == 0x07, primero = pid_ == 0x0060, viejo = primero || pid_ == 0x0063;
-        const int tecla = v2 ? d[2] : d[5] - 1;
-        const size_t cab = v2 ? 8 : 16, parte = v2 ? (size_t)(d[6] | d[7] << 8) : (size_t)d[2] - (primero ? 1 : 0);
-        auto& m = deckMedias[tecla];
-        if (n != (primero ? 8191u : 1024u) || d[0] != 0x02 || v2 == viejo || (parte == 0) != m.empty()) ++deckVe.mal;
-        const size_t z = v2 ? (size_t)(d[4] | d[5] << 8) : primero ? (54 + 72 * 72 * 3) / 2 : n - cab;  // el primero, en dos mitades
-        m.insert(m.end(), d + cab, d + cab + z);
-        if (d[v2 ? 3 : 4]) {
-            if (!v2) m.resize((size_t)(m[2] | m[3] << 8));  // el BMP dice lo que mide
-            deckVe.imagen[tecla] = m;
-            ++deckVe.imagenes;
-            m.clear();
-        }
-        return true;
+bool PluginSimulado::Conecta(int puerto) { std::string e; b_.clear(); return c_.Conecta("127.0.0.1", puerto, 2000, e); }
+void PluginSimulado::Di(const std::string& m) { const std::string s = m + "\n"; c_.Envia(s.data(), s.size()); }
+void PluginSimulado::Escucha() {
+    char d[65536];
+    for (int n; (n = c_.Recibe(d, sizeof(d), 0)) > 0;) b_.append(d, (size_t)n);
+    for (size_t p; (p = b_.find('\n')) != std::string::npos; b_.erase(0, p + 1)) {
+        std::vector<std::string> v;
+        for (size_t q = 0; q <= p;) { const size_t e = std::min(b_.find('\t', q), p); v.push_back(b_.substr(q, e - q)); q = e + 1; }
+        if (v[0] == "lista") { lista.assign(v.begin() + 1, v.end()); ++listas; }
+        else if (v[0] == "tecla" && v.size() == 5) { png[v[1]] = v[2]; texto[v[1]] = v[3] + "|" + v[4]; ++imagenes; }
+        else if (v[0] == "no" && v.size() == 2) no.push_back(v[1]);
+        else ++mal;
     }
-    bool Caracteristica(const uint8_t* d, size_t) override {
-        std::lock_guard<std::mutex> l(mDeck);
-        if (deckPid != pid_) return false;
-        if ((d[0] == 0x03 && d[1] == 0x02) || (d[0] == 0x0B && d[1] == 0x63)) deckVe.logo = true;
-        else if (d[0] == 0x03 && d[1] == 0x08) deckVe.brillo = d[2];
-        else if (d[0] == 0x05 && d[1] == 0x55 && d[2] == 0xAA && d[3] == 0xD1 && d[4] == 0x01) deckVe.brillo = d[5];
-        else ++deckVe.mal;
-        return true;
-    }
-    int Lee(uint8_t* d, size_t n, int ms) override {
-        {
-            std::lock_guard<std::mutex> l(mDeck);
-            if (deckPid != pid_) return -1;
-            if (deckCambia) {
-                deckCambia = false;
-                const bool viejo = pid_ == 0x0060 || pid_ == 0x0063;
-                std::memset(d, 0, n);
-                d[0] = 0x01;
-                if (!viejo) d[2] = 15;
-                for (size_t i = 0; i < 32; ++i) d[(viejo ? 1 : 4) + i] = deckTeclas[i];
-                return viejo ? 17 : 512;
-            }
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(ms));
-        return 0;
-    }
-
-private:
-    int pid_;
-};
-}  // namespace
-StreamDeck::Usb DeckSimulado() {
-    return {[] { std::lock_guard<std::mutex> l(mDeck); std::vector<HidInfo> v; if (deckPid) { HidInfo i; i.ruta = "x"; i.pid = deckPid; v.push_back(i); } return v; },
-            [](const std::string&, std::string&) -> std::unique_ptr<IHid> { std::lock_guard<std::mutex> l(mDeck); return std::make_unique<DeckFalso>(deckPid); },
-            [] { std::lock_guard<std::mutex> l(mDeck); return deckElgato; }};
 }
-void EnchufaDeck(int pid) { std::lock_guard<std::mutex> l(mDeck); deckPid = pid; deckVe = DeckVisto(); deckMedias.clear(); std::fill(deckTeclas.begin(), deckTeclas.end(), false); }
-void AbreElgato(bool si) { std::lock_guard<std::mutex> l(mDeck); deckElgato = si; }
-void PulsaDeck(int t, bool abajo) { std::lock_guard<std::mutex> l(mDeck); deckTeclas[(size_t)t] = abajo; deckCambia = true; }
-DeckVisto VeDeck() { std::lock_guard<std::mutex> l(mDeck); return deckVe; }
 
 // ------------------------------------------------------------------ Tangent Hub
 namespace {

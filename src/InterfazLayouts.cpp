@@ -1418,9 +1418,15 @@ void Interfaz::Salidas(float w, float h) {
             Rotulo("Sale por", "Una toma SDI de la tarjeta, o una ventana en otro monitor del ordenador");
             int r = Desplegable("por", act, op, 0, 28, kCampo, nullptr, 12);
             if (r == 0 || r > 1) { s.toma = ids[r]; s.reinicia = true; if (r) s.abierta = false; }
-            Rotulo("Layout");
-            r = Desplegable("lay", s.layout, ly, 0, 28, kCampo, nullptr, 12);
-            if (r >= 0) s.layout = ly[r];
+            Rotulo("Layout", "Un layout, o una sola cámara a toda la salida");
+            std::vector<std::string> lt = ly, li = ly;
+            lt.push_back("#Una sola");
+            li.push_back("");
+            auto una = [&](char c2) { li.push_back(std::string("=") + c2); lt.push_back(NombreLayout(li.back())); };
+            for (const auto& c2 : m.cams) una(c2.id);
+            for (size_t k = 0; k < m.refs.size(); ++k) una((char)('1' + k));
+            r = Desplegable("lay", NombreLayout(s.layout), lt, 0, 28, kCampo, nullptr, 12);
+            if (r >= 0 && !li[r].empty()) s.layout = li[r];
             const float mitad = (an - P(6)) / 2 / S;
             ImGui::BeginGroup();
             Rotulo("Formato", s.toma.empty() ? "El de la ventana" : "Automático: el de la primera cámara con señal");
@@ -1525,9 +1531,10 @@ void Interfaz::BarraMenus(float alto) {
             } else if (i == 3) {
                 if (Item("Datos de la señal SDI…")) { pantalla = Datos; if (!m.Busca(datosDe) || !m.Cam(datosDe).vivo.sdi) for (const auto& c2 : m.cams) if (c2.vivo.sdi) { datosDe = c2.id; break; } }
                 ImGui::Separator();
-                if (Item(("Captura de " + NombreDe(cam)).c_str(), true, "La imagen de su hueco, tal como se ve, en un JPG de la carpeta Capturas del proyecto. Atajo: S")) Haz("captura");
+                if (Item(("Captura de " + NombreDe(cam)).c_str(), true, ConAtajo("La imagen de su hueco, tal como se ve, en un JPG de la carpeta Capturas del proyecto", "captura"))) Haz("captura");
                 if (Item("Escalas de False Color…")) AbreEscalas(m.cfg.fcDefaultStops, m.Cam(cam).N(), -1);
                 Item("LUT boxes…", false, "Aún no");
+                Item("Router de vídeo…", false, "Aún no");
                 if (Item("Stream Deck…")) { ajuste = "deck"; pantalla = Ajustes; }
                 if (Item("Mesas de color…")) { ajuste = "tangent"; pantalla = Ajustes; }
             } else {

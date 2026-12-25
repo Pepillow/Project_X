@@ -47,6 +47,7 @@ void AbreBuscador(const Pedido& p, std::function<void(std::vector<std::string>)>
 bool TakeDroppedFiles(std::vector<std::string>& files, float& x, float& y);
 bool ALaPapelera(const std::string& ruta);  // false si no se ha podido: no lo borra del todo
 void OpenFolder(const std::string& path);  // en el Explorador o el Finder
+bool AbreArchivo(const std::string& path);   // con el programa que le toque; false si no hay ninguno
 
 // ---- fuentes del sistema para la interfaz (rutas vacías si no hay)
 struct Fonts {

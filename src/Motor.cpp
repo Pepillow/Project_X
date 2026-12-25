@@ -245,8 +245,8 @@ std::string Motor::TextoMontaje() const {
         f.F({"salida", x.nombre, x.toma, x.layout, x.rango, x.formato, x.abierta ? "1" : "0", std::to_string(p.x), std::to_string(p.y), std::to_string(p.w), std::to_string(p.h), p.entera ? "1" : "0", x.directo ? "1" : "0"});
     }
     const ConfigMesas& c = mesas;
-    f.F({"mesas", Num(c.bolas), Num(c.aros), c.sop ? "1" : "0", "-", c.a, c.b, std::to_string(c.brillo), c.sigue ? "1" : "0"});
-    for (const auto& p : c.paginas) { Fila v = {"teclas"}; v.insert(v.end(), p.begin(), p.end()); f.F(v); }
+    f.F({"mesas", Num(c.bolas), Num(c.aros), c.sop ? "1" : "0", "-", c.a, c.b});
+    for (const auto& x : c.atajos) f.F({"atajo", x.first, x.second});
     return f.s;
 }
 void Motor::LeeMontaje(const std::string& t) {
@@ -262,10 +262,8 @@ void Motor::LeeMontaje(const std::string& t) {
             // la 4 era hacia dónde quedaba el rojo de las ruedas: ya no se elige
             mesas.a = ATexto(v, 5, "alt");
             mesas.b = ATexto(v, 6, "cam_sig");
-            mesas.brillo = std::clamp((int)ANum(v, 7, 70), 5, 100);
-            mesas.sigue = ATexto(v, 8, "1") == "1";
         }
-        if (v[0] == "teclas") mesas.paginas.emplace_back(v.begin() + 1, v.end());
+        if (v[0] == "atajo" && v.size() >= 3) mesas.atajos[v[1]] = v[2];
     }
     if (!cs.empty()) {
         while (!cams.empty()) { cams.back().vivo.Cierra(); cams.back().clip.Cierra(); cams.pop_back(); }
@@ -1047,8 +1045,12 @@ int Motor::Imagen(const Foto& f, int n, int vista, const std::string& rango, Cua
 }
 std::vector<LayerDraw> Motor::Capas(const Foto& f, const std::string& layout, const std::string& rango, int w, int h, bool hd, bool directo, bool& r2020) {
     r2020 = false;
-    for (const auto& l : f.cfg.layouts)
-        if (l.name == layout) {
+    LayoutConfig solo;                           // «=A»: esa cámara (o referencia) a toda la salida, sin layout
+    if (SoloDe(layout)) { LayerConfig c; c.id = 1; c.input = NumDe(SoloDe(layout)); solo.name = layout; solo.layers = {c}; }
+    std::vector<const LayoutConfig*> todos = {&solo};
+    for (const auto& l : f.cfg.layouts) todos.push_back(&l);
+    for (const LayoutConfig* p : todos)
+        if (const LayoutConfig& l = *p; !l.name.empty() && l.name == layout) {
             auto pide = [&](int input, int vista, bool cruda, FuenteCapa& o) {
                 bool conv = false;
                 o.slot = Imagen(f, input, vista, rango, directo ? Directo : Normal, cruda, &r2020, &conv);

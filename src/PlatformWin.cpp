@@ -306,6 +306,16 @@ void OpenFolder(const std::string& path) {
     CreateDirectoryW(w.c_str(), nullptr);
     ShellExecuteW(nullptr, L"open", w.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
+bool AbreArchivo(const std::string& path) {
+    std::wstring w = Wide(path);
+    for (wchar_t& c : w) if (c == L'/') c = L'\\';
+    SHELLEXECUTEINFOW e = {};
+    e.cbSize = sizeof(e);
+    e.fMask = SEE_MASK_FLAG_NO_UI;               // sin programa para ese tipo de archivo, que no pregunte Windows
+    e.lpFile = w.c_str();
+    e.nShow = SW_SHOWNORMAL;
+    return GetFileAttributesW(w.c_str()) != INVALID_FILE_ATTRIBUTES && ShellExecuteExW(&e);
+}
 
 // IFileDialog solo funciona en un hilo STA. En el principal, que es MTA, el de carpetas no llega a salir y se queda colgado
 // para siempre (comprobado en Windows el 25/12/2026). Además, en su hilo no para el directo.

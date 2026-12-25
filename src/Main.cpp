@@ -709,9 +709,8 @@ int ProjectXMain(int argc, char** argv) {
     HubSimulado hub;
     int conBuscador = 0;  // cuadros dibujados con un buscador del sistema abierto
     bool hayReal = false;
-    auto saca = [&](const DeckVisto& d, const std::string& n) {  // lo que recibe, para verlo
-        for (const auto& x : d.imagen) if (FILE* f = plat::OpenFile(prueba + "/" + n + "_" + std::to_string(x.first) + (x.second[0] == 'B' ? ".bmp" : ".jpg"), "wb")) { fwrite(x.second.data(), 1, x.second.size(), f); fclose(f); }
-    };
+    PluginSimulado plugin;
+    int dosImagenes = 0;
     auto cdlDe = [](M& m, const char* id) { const Look& l = m.pr.Busca(id)->look; return CdlDelClip(l, l.salidas[0]); };
     std::string toma;
     static const std::vector<Escena> esc = {
@@ -790,13 +789,11 @@ int ProjectXMain(int argc, char** argv) {
          }},
         {"disco", [](V& v, M&) { v.entradaDe = 0; }, -1, -1, -1, -1, -1, .3, [&](V&, M& m) { m.cadaDisco = 5; m.libreDisco = -1; }},
         {"17_montaje_guardado", [](V& v, M& m) { v.entradaDe = 0; }, -1, -1, -1, -1, -1, 0, [&](V&, M& m) {
-             m.mesas.bolas = 1.5; m.mesas.sop = true; m.mesas.a = "privado"; m.mesas.brillo = 40;
-             m.mesas.paginas = PaginasDeFabrica();
-             m.mesas.paginas[2][3] = "layout:0|A | B";
+             m.mesas.bolas = 1.5; m.mesas.sop = true; m.mesas.a = "privado"; m.mesas.atajos = {{"grabar", "Ctrl+Shift+G"}, {"layout:0|A | B", "F5"}, {"marca", ""}};
              const std::string t = m.TextoMontaje();
              m.mesas = ConfigMesas();
              m.LeeMontaje(t);
-             pr.Di(m.mesas.bolas == 1.5 && m.mesas.sop && m.mesas.a == "privado" && m.mesas.brillo == 40 && m.mesas.paginas.size() == 4 && m.mesas.paginas[2][3] == "layout:0|A | B", "lo de las mesas y las teclas del Stream Deck se guarda");
+             pr.Di(m.mesas.bolas == 1.5 && m.mesas.sop && m.mesas.a == "privado" && m.mesas.atajos.size() == 3 && m.mesas.atajos["grabar"] == "Ctrl+Shift+G" && m.mesas.atajos["layout:0|A | B"] == "F5" && m.mesas.atajos.count("marca") && m.mesas.atajos["marca"].empty(), "lo de las mesas y los atajos de teclado se guarda");
              pr.Di(m.TextoMontaje() == t && m.cams.size() == 3 && m.salidas.size() == 2, "cámaras y salidas se guardan y se recuperan");
              std::string e;
              AppConfig c;
@@ -1280,39 +1277,62 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(!carpeta::Existe(oc + "A_0012C006_260101_101010_a1CNY.amf") && !carpeta::Existe(oc + "A_0012C006_260101_101010_a1CNY.clf") && carpeta::Existe(oc + "A_0012C006_260101_101010_a1CNY.mxf") && carpeta::Existe(oc + "A012C007.amf"), "y se quitan sin tocar nada más");
          }, false, [](V&, M& m) { return !m.Exportando(); }, 240},
         {"61_ajustes_davinci", [](V& v, M& m) { v.pantalla = V::Ajustes; v.ajuste = "davinci"; m.BuscaOriginales(); }, -1, -1, -1, -1, -1, .5},
-        // Stream Deck y Tangent Hub de mentira
-        {"62_deck", [&](V& v, M& m) { v.pantalla = V::Principal; v.cam = 'A'; v.nodo = -1; m.VuelveADirecto(); v.pagina = 0; EnchufaDeck(0x0080); v.deck = std::make_unique<StreamDeck>(plat::BundledPath("Inter-SemiBold.ttf"), DeckSimulado()); }, -1, -1, -1, -1, -1, 2, [&](V& v, M&) {
-             const DeckVisto d = VeDeck();
-             int jpg = 0;
-             for (const auto& x : d.imagen) jpg += x.second.size() > 200 && x.second[0] == 0xFF && x.second[1] == 0xD8 && x.second[x.second.size() - 2] == 0xFF && x.second.back() == 0xD9;
-             pr.Di(v.deck->Cual().cols == 5 && d.imagen.size() == 15 && jpg == 15 && !d.mal && d.logo && d.brillo == 70, "el Stream Deck recibe sus 15 teclas, enteras: " + std::to_string(jpg));
-             saca(d, "deck");
+        // El Stream Deck: aquí, un plugin de mentira; con el de verdad, en pruebas/streamdeck.mjs
+        {"62_deck", [&](V& v, M& m) {
+             v.pantalla = V::Principal; v.cam = 'A'; v.nodo = -1; m.VuelveADirecto();
+             v.deck = std::make_unique<StreamDeck>(plat::BundledPath("Inter-SemiBold.ttf"), 0);
+             for (int k = 0; k < 100 && !v.deck->Puerto(); ++k) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+             plugin.Conecta(v.deck->Puerto());
+             plugin.Di("hola\t1");
+             plugin.Di("ver\tgrabar\tcam:A\tcam:B\tprivado\tlayout+:0\tve:0|B\trueda:exp\texp+");
+         }, -1, -1, -1, -1, -1, 1.6, [&](V& v, M& m) {
+             plugin.Escucha();
+             pr.Di(v.deck->Version() == 1 && plugin.png.size() == 8 && !plugin.mal && plugin.png["grabar"].compare(0, 11, "iVBORw0KGgo") == 0 && plugin.png["cam:A"] != plugin.png["cam:B"], "el plugin del Stream Deck recibe sus teclas, ya dibujadas: " + std::to_string(plugin.png.size()));
+             int sal = 0, cam = 0, rue = 0;
+             for (const auto& x : plugin.lista) { sal += !x.compare(0, 7, "salida\x1f"); cam += !x.compare(0, 7, "camara\x1f"); rue += !x.compare(0, 6, "rueda\x1f"); }
+             pr.Di(plugin.listas == 1 && sal == (int)(m.salidas.size() * (m.cfg.layouts.size() + m.cams.size() + m.refs.size() + 3)) && cam >= 5 && rue == 7, "y la lista de lo que se puede elegir, una sola vez: " + std::to_string(plugin.lista.size()) + " acciones, " + std::to_string(sal) + " de salidas");
+             pr.Di(plugin.texto["rueda:exp"].compare(0, 12, "Exposición|") == 0 || plugin.texto["rueda:exp"].find("Exposici") == 0, "las ruedas llevan su nombre y su valor: " + plugin.texto["rueda:exp"]);
+             if (FILE* f = plat::OpenFile(prueba + "/deck_teclas.txt", "wb")) { for (const auto& x : plugin.png) fprintf(f, "%s\t%s\n", x.first.c_str(), x.second.c_str()); fclose(f); }
+             dosImagenes = plugin.imagenes;
          }},
-        {"63_deck_ajustes", [](V& v, M&) { v.pantalla = V::Ajustes; v.ajuste = "deck"; v.teclaEd = 1; PulsaDeck(6, true); }, -1, -1, -1, -1, -1, .6, [&](V& v, M&) {
-             pr.Di(v.cam == 'B' && VeDeck().imagenes > 15, "la segunda tecla de la segunda fila elige la cámara B, y se redibuja lo que cambia: " + std::to_string(VeDeck().imagenes - 15) + " teclas");
-             PulsaDeck(6, false);
+        {"63_deck_ajustes", [&](V& v, M&) { v.pantalla = V::Ajustes; v.ajuste = "deck"; plugin.Di("pulsa\tcam:B"); plugin.Di("suelta\tcam:B"); }, -1, -1, -1, -1, -1, .6, [&](V& v, M&) {
+             plugin.Escucha();
+             pr.Di(v.cam == 'B' && plugin.imagenes > dosImagenes && plugin.imagenes < dosImagenes + 8, "una tecla elige la cámara B, y solo se manda lo que cambia: " + std::to_string(plugin.imagenes - dosImagenes) + " teclas");
          }},
-        {"deck_privado", [](V&, M&) { PulsaDeck(7, true); }, -1, -1, -1, -1, -1, .4, [&](V&, M& m) { pr.Di(m.Cam('B').privado && !m.Cam('A').privado, "«Privado», desde el Stream Deck"); PulsaDeck(7, false); }},
-        {"deck_pagina", [](V&, M&) { PulsaDeck(14, true); }, -1, -1, -1, -1, -1, .4, [&](V& v, M&) { pr.Di(v.pagina == 1, "la última tecla pasa a la página 2"); PulsaDeck(14, false); }},
-        {"64_deck_repite", [&](V& v, M& m) { v.pantalla = V::Ajustes; tInicio = m.LookDe(m.Cam('B')).nodos.size(); PulsaDeck(11, true); }, -1, -1, -1, -1, -1, 1.4, [&](V& v, M& m) {
-             PulsaDeck(11, false);
+        {"deck_privado", [&](V&, M&) { plugin.Di("pulsa\tprivado"); plugin.Di("suelta\tprivado"); }, -1, -1, -1, -1, -1, .4, [&](V&, M& m) { pr.Di(m.Cam('B').privado && !m.Cam('A').privado, "«Privado», desde el Stream Deck"); }},
+        {"64_deck_repite", [&](V& v, M&) { v.pantalla = V::Principal; plugin.Di("pulsa\texp+"); }, -1, -1, -1, -1, -1, 1.4, [&](V& v, M& m) {
+             plugin.Di("suelta\texp+");
              const Look l = m.LookDe(m.Cam('B'));
-             pr.Di(v.nodo >= 0 && l.nodos[v.nodo].t == Nodo::Cdl && l.nodos[v.nodo].g.exp > .25 && m.Cam('B').look.nodos.size() >= (size_t)tInicio, "«Exposición +», mantenida, se repite: " + N(v.nodo >= 0 ? l.nodos[v.nodo].g.exp : 0));
+             pr.Di(v.nodo >= 0 && l.nodos[v.nodo].t == Nodo::Cdl && l.nodos[v.nodo].g.exp > .25, "«Exposición +», mantenida, se repite: " + N(v.nodo >= 0 ? l.nodos[v.nodo].g.exp : 0));
          }},
-        {"deck_descarta", [](V& v, M&) { v.Haz("descarta"); v.Haz("privado"); }, -1, -1, -1, -1, -1, .3, [&](V&, M& m) { pr.Di(!m.Cam('B').privado && IgualLook(m.Cam('B').look, m.Cam('B').enviado), "«Descartar» vuelve al look enviado"); }},
-        {"65_deck_playback", [](V& v, M&) { v.pagina = 0; v.pantalla = V::Principal; v.Haz("ultimo"); }, -1, -1, -1, -1, -1, 1, [&](V& v, M& m) { pr.Di(m.EnPlayback() && v.pagina == 1 && v.TeclaDe("pausa").a == "Pausa", "«Último clip» lo reproduce y el Stream Deck pasa a la página 2"); saca(VeDeck(), "deck2"); }},
-        {"deck_directo", [](V& v, M&) { v.Haz("directo"); }, -1, -1, -1, -1, -1, .4, [&](V& v, M& m) { pr.Di(!m.EnPlayback() && v.pagina == 0 && !v.Haz("pausa") && !v.Haz("no existe"), "«Directo» vuelve, y con él la página 1"); }},
-        {"deck_otro", [](V&, M&) { AbreElgato(true); }, -1, -1, -1, -1, -1, 2.6, [&](V& v, M&) { pr.Di(!v.deck->Cual().pid && v.deck->Nota().find("Elgato") != std::string::npos, "si se abre el programa de Elgato, se le deja a él, y se dice"); EnchufaDeck(0x0060); AbreElgato(false); }},
-        {"deck_primero", [](V&, M&) { }, -1, -1, -1, -1, -1, 3.2, [&](V& v, M&) {
-             const DeckVisto d = VeDeck();
-             pr.Di(v.deck->Cual().pid == 0x0060 && d.imagen.size() == 15 && !d.mal && d.brillo == 70 && d.imagen.begin()->second.size() == 54 + 72 * 72 * 3, "el primer modelo recibe las suyas, en su formato");
-             saca(d, "deck3");
-             PulsaDeck(8, true);  // este cuenta de derecha a izquierda: es la segunda de la segunda fila
+        {"deck_rueda", [&](V& v, M& m) { tInicio = v.nodo >= 0 ? m.LookDe(m.Cam('B')).nodos[v.nodo].g.exp : -9; plugin.Di("gira\trueda:exp\t-3"); plugin.Di("gira\trueda:con\t5"); }, -1, -1, -1, -1, -1, .4, [&](V& v, M& m) {
+             const Look l = m.LookDe(m.Cam('B'));
+             pr.Di(std::fabs(l.nodos[v.nodo].g.exp - (tInicio - .15)) < .02 && std::fabs(l.nodos[v.nodo].g.con - 1.05) < 1e-6, "las ruedas mueven la exposición y el contraste: " + N(l.nodos[v.nodo].g.exp) + " y " + N(l.nodos[v.nodo].g.con));
+             plugin.Di("pulsa\trueda:con"); plugin.Di("suelta\trueda:con");
          }},
-        {"deck_mini", [](V&, M&) { }, -1, -1, -1, -1, -1, .4, [&](V& v, M&) { pr.Di(v.cam == 'B', "y sus teclas, contadas al revés, son las que son"); EnchufaDeck(0x0063); }},
-        {"deck_quita", [](V& v, M&) { v.cam = 'A'; }, -1, -1, -1, -1, -1, 3, [&](V& v, M&) { const DeckVisto d = VeDeck(); pr.Di(v.deck->Cual().cols == 3 && d.imagen.size() == 6 && !d.mal, "un Mini, las seis suyas"); saca(d, "deck4"); EnchufaDeck(0); }},
+        {"deck_rueda_2", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) { pr.Di(m.LookDe(m.Cam('B')).nodos[v.nodo].g.con == 1, "y al pulsarla se restablece"); }},
+        {"deck_descarta", [&](V& v, M&) { v.Haz("descarta"); v.Haz("privado"); }, -1, -1, -1, -1, -1, .3, [&](V&, M& m) { pr.Di(!m.Cam('B').privado && IgualLook(m.Cam('B').look, m.Cam('B').enviado), "«Descartar» vuelve al look enviado"); }},
+        {"65_deck_salidas", [&](V&, M& m) { m.salidas[0].layout = m.cfg.layouts[0].name; plugin.Di("pulsa\tve:0|B"); plugin.Di("suelta\tve:0|B"); }, -1, -1, -1, -1, -1, .6, [&](V& v, M& m) {
+             plugin.Escucha();
+             pr.Di(m.salidas[0].layout == "=B" && v.TeclaDe("ve:0|B").fondo != v.TeclaDe("ve:0|A").fondo && v.TeclaDe("layout+:0").a == "Solo la cámara B", "una tecla pone solo la cámara B en una salida");
+             int w = 0, h = 0;
+             pr.Di(m.Editor("=B", w, h) != nullptr && w > 0, "y se dibuja, sin que haga falta un layout");
+             v.Haz("layout+:0");
+             pr.Di(m.salidas[0].layout == m.cfg.layouts[0].name && v.Haz("layout+:0") && m.salidas[0].layout == m.cfg.layouts[1 % m.cfg.layouts.size()].name && v.Haz("vivo:0") && m.salidas[0].directo && v.Haz("vivo:0") && !v.Haz("ve:0|Z") && !v.Haz("ve:9|A"), "«Layout siguiente», «Siempre en directo», y lo que no existe no hace nada");
+             m.salidas[0].layout = m.cfg.layouts[0].name;
+         }},
+        {"deck_playback", [&](V& v, M&) { v.pantalla = V::Principal; v.Haz("ultimo"); plugin.Di("ver\tpausa\tguarda\tcuadro+10"); }, -1, -1, -1, -1, -1, 1, [&](V& v, M& m) { plugin.Escucha(); pr.Di(m.EnPlayback() && plugin.texto["pausa"] == "Pausa|" && v.TeclaDe("pausa").a == "Pausa", "«Último clip» lo reproduce, y la tecla de pausa lo sabe"); plugin.Di("pulsa\tguarda"); }},
+        {"deck_directo", [](V& v, M&) { v.Haz("directo"); }, -1, -1, -1, -1, -1, .4, [&](V& v, M& m) { plugin.Escucha(); pr.Di(!m.EnPlayback() && !v.Haz("pausa") && !v.Haz("no existe") && plugin.no == std::vector<std::string>({"guarda"}), "«Directo» vuelve, y si algo no se puede hacer, la tecla avisa"); plugin.Cierra(); }},
+        {"deck_vuelve", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M&) { const bool fuera = !v.deck->Version() && v.deck->Pide().empty(); plugin.listas = 0; plugin.Conecta(v.deck->Puerto()); plugin.Di("hola\t1"); pr.Di(fuera, "si se cierra el programa de Elgato, se sabe"); }},
+        {"deck_otra_vez", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M&) { plugin.Escucha(); pr.Di(v.deck->Version() == 1 && plugin.listas == 1, "y al volver, sigue"); plugin.Cierra(); v.deck.reset(); }},
+        // los atajos de teclado
+        {"65b_atajos", [](V& v, M& m) { m.mesas.atajos.clear(); v.pantalla = V::Ajustes; v.ajuste = "atajos"; v.buscaAtajo = "Mónitor"; v.atajoEd = "layout+:0"; }, -1, -1, -1, -1, -1, .3, [&](V&, M&) { Pulsa(ImGuiKey_F5); }},
+        {"atajos_2", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) { pr.Di(v.atajoEd.empty() && m.mesas.atajos.size() == 1 && v.AtajoDe("layout+:0") == "F5", "un clic y una tecla ponen un atajo: " + v.AtajoDe("layout+:0")); v.atajoEd = "limpio"; Pulsa(ImGuiKey_P); }},
+        {"atajos_3", [](V& v, M&) { v.buscaAtajo.clear(); }, -1, -1, -1, -1, -1, .3, [&](V& v, M&) { pr.Di(v.AtajoDe("limpio") == "P" && v.AtajoDe("privado").empty(), "si esa tecla ya era de otra acción, cambia de dueña"); v.pantalla = V::Principal; v.cam = 'A'; }},
+        {"atajos_cierra", [](V&, M&) {}, -1, -1, -1, -1, -1, .2},
+        {"atajos_4", [&](V&, M& m) { arrastrados = {m.salidas[0].layout}; Pulsa(ImGuiKey_F5); }, -1, -1, -1, -1, -1, .3, [&](V&, M& m) { pr.Di(m.salidas[0].layout != arrastrados[0], "y la tecla nueva hace lo suyo: " + m.salidas[0].layout); m.salidas[0].layout = arrastrados[0]; Pulsa(ImGuiKey_P); }},
+        {"atajos_5", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V&, M& m) { pr.Di(m.Cam('A').vista == 2 && !m.Cam('A').privado, "la P, ahora, enseña la imagen limpia"); m.Cam('A').vista = 0; m.mesas.atajos.clear(); }},
         {"66_tangent", [&](V& v, M& m) {
-             v.deck.reset();
              v.pantalla = V::Principal; v.cam = 'A'; v.nodo = -1;
              { Look l = m.LookDe(m.Cam('A')); ResetColor(l); m.PonLook(m.Cam('A'), l); }
              v.tangent = std::make_unique<Tangent>(plat::ConfigPath("tangent"), hub.Puerto());

@@ -35,6 +35,7 @@ struct Bot {  // opciones de un botón
 };
 bool Boton(const char* texto, const Bot& b = {});
 bool Equis(const char* id, const char* tip, float w = 24, float h = 27, unsigned color = kGris);
+std::string Llano(const std::string& t);  // en minúsculas y sin tildes, para buscar
 void Tip(const char* t);              // tooltip del último control
 void Txt(const std::string& t, unsigned color = kTexto, float pt = 13, bool neg = false);
 void TxtFila(const std::string& t, unsigned color = kTexto, float pt = 13, bool neg = false, float h = 28);  // centrado en una fila de ese alto

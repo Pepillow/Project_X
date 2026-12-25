@@ -84,12 +84,8 @@ struct ConfigMesas {                                                            
     double bolas = 1, aros = 1;                                                 // sensibilidad
     bool sop = false;
     std::string a = "alt", b = "cam_sig";                                       // los dos botones de la Ripple
-    int brillo = 70;
-    bool sigue = true;                                                          // en playback, la página 2
-    std::vector<std::vector<std::string>> paginas;                              // la acción de cada tecla, en una rejilla de 8 × 4
+    std::map<std::string, std::string> atajos;                                  // los de teclado que se han cambiado: acción → teclas; vacío, ninguna
 };
-
-std::vector<std::vector<std::string>> PaginasDeFabrica();                       // InterfazMesas.cpp
 
 // ---- clips
 struct Campo { const char* id; const char* nombre; bool editable; };

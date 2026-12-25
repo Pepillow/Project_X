@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "Platform.h"
+#include "Red.h"
 #include "terceros/stb_image_write.h"
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
@@ -20,7 +21,6 @@
 #endif
 
 namespace {
-constexpr int kElgato = 0x0FD9;
 struct Letra {
     stbtt_fontinfo f;
     bool hay = false;
@@ -73,17 +73,7 @@ bool Dentro(Tecla::Dibujo d, float x, float y) {
         default: return false;
     }
 }
-void P16(std::vector<uint8_t>& v, size_t p, int n) { v[p] = (uint8_t)(n & 255); v[p + 1] = (uint8_t)(n >> 8 & 255); }
 }  // namespace
-
-const std::vector<StreamDeck::Modelo>& StreamDeck::Modelos() {
-    static const std::vector<Modelo> m = {
-        {0x0080, "Stream Deck MK.2", 5, 3, 72, Modelo::Actual}, {0x006D, "Stream Deck", 5, 3, 72, Modelo::Actual}, {0x00A5, "Stream Deck MK.2", 5, 3, 72, Modelo::Actual}, {0x00B9, "Stream Deck, módulo de 15", 5, 3, 72, Modelo::Actual},
-        {0x006C, "Stream Deck XL", 8, 4, 96, Modelo::Actual}, {0x008F, "Stream Deck XL", 8, 4, 96, Modelo::Actual}, {0x00BA, "Stream Deck, módulo de 32", 8, 4, 96, Modelo::Actual},
-        {0x0084, "Stream Deck +", 4, 2, 120, Modelo::Derecho}, {0x009A, "Stream Deck Neo", 4, 2, 96, Modelo::Actual},
-        {0x0060, "Stream Deck", 5, 3, 72, Modelo::Primero}, {0x0063, "Stream Deck Mini", 3, 2, 80, Modelo::Mini}, {0x0090, "Stream Deck Mini", 3, 2, 80, Modelo::Mini}, {0x00B3, "Stream Deck Mini", 3, 2, 80, Modelo::Mini}, {0x00B8, "Stream Deck, módulo de 6", 3, 2, 80, Modelo::Mini}};
-    return m;
-}
 
 std::vector<uint8_t> StreamDeck::Pinta(const Tecla& t, int px, const std::vector<uint8_t>& ttf) {
     std::vector<uint8_t> im((size_t)px * px * 3);
@@ -116,167 +106,108 @@ std::vector<uint8_t> StreamDeck::Pinta(const Tecla& t, int px, const std::vector
     return im;
 }
 
-bool StreamDeck::Manda(IHid& h, const Modelo& m, int tecla, const Tecla& t) {
-    const int n = m.px;
-    const std::vector<uint8_t> im = Pinta(t, n, ttf_);
-    std::vector<uint8_t> d;
-    if (m.como == Modelo::Actual || m.como == Modelo::Derecho) {
-        std::vector<uint8_t> g = im;
-        if (m.como == Modelo::Actual) for (size_t i = 0, c = (size_t)n * n; i < c; ++i) std::memcpy(&g[i * 3], &im[(c - 1 - i) * 3], 3);  // la pantalla está puesta del revés
-        stbi_write_jpg_to_func([](void* c, void* p, int z) { auto* v = (std::vector<uint8_t>*)c; v->insert(v->end(), (uint8_t*)p, (uint8_t*)p + z); }, &d, n, n, 3, g.data(), 95);
-        for (size_t p = 0, parte = 0; p < d.size(); ++parte) {
-            const size_t z = std::min<size_t>(1024 - 8, d.size() - p);
-            std::vector<uint8_t> r(1024, 0);
-            r[0] = 0x02;
-            r[1] = 0x07;
-            r[2] = (uint8_t)tecla;
-            r[3] = p + z == d.size();
-            P16(r, 4, (int)z);
-            P16(r, 6, (int)parte);
-            std::memcpy(&r[8], &d[p], z);
-            if (!h.Escribe(r.data(), r.size())) return false;
-            p += z;
-        }
-        return true;
-    }
-    // los antiguos: BMP de 24 bits, de abajo arriba
-    d.assign(54 + (size_t)n * n * 3, 0);
-    d[0] = 'B';
-    d[1] = 'M';
-    for (int k = 0; k < 4; ++k) { d[2 + k] = (uint8_t)(d.size() >> (8 * k)); d[34 + k] = (uint8_t)((d.size() - 54) >> (8 * k)); }
-    d[10] = 54;
-    d[14] = 40;
-    d[18] = d[22] = (uint8_t)n;
-    d[26] = 1;
-    d[28] = 24;
-    P16(d, 38, 3780);
-    P16(d, 42, 3780);
-    const bool mini = m.como == Modelo::Mini;
-    for (int y = 0; y < n; ++y) for (int x = 0; x < n; ++x) {
-        const uint8_t* q = mini ? &im[((size_t)x * n + y) * 3] : &im[((size_t)(n - 1 - y) * n + (n - 1 - x)) * 3];  // el Mini, tumbada; el primero, del revés
-        uint8_t* o = &d[54 + ((size_t)(n - 1 - y) * n + x) * 3];
-        o[0] = q[2]; o[1] = q[1]; o[2] = q[0];
-    }
-    if (!mini) tecla = tecla - tecla % m.cols + (m.cols - 1 - tecla % m.cols);  // cuenta las teclas de derecha a izquierda
-    const size_t largo = mini ? 1024 : 8191, cabe = mini ? 1024 - 16 : (d.size() + 1) / 2;
-    for (size_t p = 0, parte = 0; p < d.size(); ++parte) {
-        const size_t z = std::min(cabe, d.size() - p);
-        std::vector<uint8_t> r(largo, 0);
-        r[0] = 0x02;
-        r[1] = 0x01;
-        r[2] = (uint8_t)(mini ? parte : parte + 1);
-        r[4] = p + z == d.size();
-        r[5] = (uint8_t)(tecla + 1);
-        std::memcpy(&r[16], &d[p], z);
-        if (!h.Escribe(r.data(), r.size())) return false;
-        p += z;
-    }
-    return true;
-}
 
-StreamDeck::StreamDeck(const std::string& fuente, Usb usb) : usb_(std::move(usb)) {
-    if (!usb_.lista) usb_ = {[] { return hid::Lista(kElgato); }, hid::Abre, hid::ElgatoAbierto};
+namespace {
+std::string Base64(const std::vector<uint8_t>& d) {
+    static const char* k = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string r;
+    r.reserve(d.size() * 4 / 3 + 4);
+    for (size_t i = 0; i < d.size(); i += 3) {
+        const unsigned v = d[i] << 16 | (i + 1 < d.size() ? d[i + 1] << 8 : 0) | (i + 2 < d.size() ? d[i + 2] : 0);
+        r += k[v >> 18];
+        r += k[v >> 12 & 63];
+        r += i + 1 < d.size() ? k[v >> 6 & 63] : '=';
+        r += i + 2 < d.size() ? k[v & 63] : '=';
+    }
+    return r;
+}
+std::string Una(std::string s) { for (char& c : s) if (c == '\t' || c == '\n' || c == '\x1f') c = ' '; return s; }
+}  // namespace
+
+StreamDeck::StreamDeck(const std::string& fuente, int puerto) : puerto_(puerto) {
     if (FILE* f = plat::OpenFile(fuente, "rb")) {
-        uint8_t b[65536];
+        uint8_t b[16384];
         for (size_t n; (n = fread(b, 1, sizeof(b), f)) > 0;) ttf_.insert(ttf_.end(), b, b + n);
         fclose(f);
     }
     hilo_ = std::thread([this] { Hilo(); });
 }
 StreamDeck::~StreamDeck() {
-    { std::lock_guard<std::mutex> l(mu_); fin_ = true; }
-    cv_.notify_all();
+    fin_ = true;
     hilo_.join();
 }
-void StreamDeck::Pon(const std::vector<Tecla>& t, int brillo) { std::lock_guard<std::mutex> l(mu_); teclas_ = t; brillo_ = brillo; }
-std::vector<StreamDeck::Pulsa> StreamDeck::Toma() { std::lock_guard<std::mutex> l(mu_); std::vector<Pulsa> v; v.swap(cola_); return v; }
-StreamDeck::Modelo StreamDeck::Cual() const { std::lock_guard<std::mutex> l(mu_); return cual_; }
+void StreamDeck::Lista(const std::vector<Opcion>& v) {
+    std::string s = "lista";
+    for (const auto& o : v) s += "\t" + Una(o.tipo) + "\x1f" + Una(o.titulo) + "\x1f" + Una(o.id) + "\x1f" + Una(o.nombre);
+    std::lock_guard<std::mutex> l(mu_);
+    lista_ = s;
+}
+void StreamDeck::Pon(const std::map<std::string, Tecla>& t) { std::lock_guard<std::mutex> l(mu_); teclas_ = t; }
+void StreamDeck::No(const std::string& id) { std::lock_guard<std::mutex> l(mu_); no_.push_back(id); }
+std::vector<std::string> StreamDeck::Pide() const { std::lock_guard<std::mutex> l(mu_); return pide_; }
+std::vector<StreamDeck::Suceso> StreamDeck::Toma() { std::lock_guard<std::mutex> l(mu_); std::vector<Suceso> v; v.swap(cola_); return v; }
+int StreamDeck::Version() const { std::lock_guard<std::mutex> l(mu_); return version_; }
 std::string StreamDeck::Nota() const { std::lock_guard<std::mutex> l(mu_); return nota_; }
+int StreamDeck::Puerto() const { std::lock_guard<std::mutex> l(mu_); return puerto_; }
+
+void StreamDeck::Mensaje(const std::string& m) {
+    std::vector<std::string> v;
+    for (size_t p = 0; p <= m.size();) { const size_t e = std::min(m.find('\t', p), m.size()); v.push_back(m.substr(p, e - p)); p = e + 1; }
+    std::lock_guard<std::mutex> l(mu_);
+    if (v[0] == "hola") version_ = v.size() > 1 ? std::max(1, atoi(v[1].c_str())) : 1;
+    else if (v[0] == "ver") { v.erase(v.begin()); v.erase(std::remove(v.begin(), v.end(), ""), v.end()); pide_ = v; }
+    else if (v.size() > 1 && cola_.size() < 500) {
+        if (v[0] == "pulsa") cola_.push_back({v[1], Suceso::Pulsa, 0});
+        else if (v[0] == "suelta") cola_.push_back({v[1], Suceso::Suelta, 0});
+        else if (v[0] == "gira" && v.size() > 2) cola_.push_back({v[1], Suceso::Gira, std::clamp(atoi(v[2].c_str()), -50, 50)});
+    }
+}
 
 void StreamDeck::Hilo() {
-    std::unique_ptr<IHid> h;
-    Modelo m = {0, "", 0, 0, 0, Modelo::Actual};
-    std::vector<Tecla> van;
-    std::vector<bool> puesta, abajo;
-    int luz = -1;
-    auto mirado = std::chrono::steady_clock::now();
-    const std::string ocupado = "El programa Stream Deck de Elgato está abierto. Ciérralo para usarlo aquí";
-    auto antiguo = [&] { return m.como == Modelo::Primero || m.como == Modelo::Mini; };
-    auto logo = [&] { uint8_t c[32] = {(uint8_t)(antiguo() ? 0x0B : 0x03), (uint8_t)(antiguo() ? 0x63 : 0x02)}; h->Caracteristica(c, antiguo() ? 17 : 32); };
-    auto estado = [&](const std::string& nota) { std::lock_guard<std::mutex> l(mu_); cual_ = m; nota_ = nota; };
-    for (;;) {
-        std::vector<Tecla> t;
-        int brillo;
-        {
-            std::unique_lock<std::mutex> l(mu_);
-            if (fin_) break;
-            t = teclas_;
-            brillo = brillo_;
-        }
-        if (!h) {
-            std::string nota;
-            const HidInfo* q = nullptr;
-            const auto v = usb_.lista();
-            for (const auto& x : v) { for (const auto& k : Modelos()) if (k.pid == x.pid) { m = k; q = &x; break; } if (q) break; }
-            if (q && usb_.elgato && usb_.elgato()) { nota = ocupado; q = nullptr; }
-            if (q) { std::string err; h = usb_.abre(q->ruta, err); if (!h) nota = std::string(m.nombre) + ": " + err; }
-            else if (nota.empty() && !v.empty()) nota = "Hay un Stream Deck que Project X no conoce";
-            if (!h) {
-                m = {0, "", 0, 0, 0, Modelo::Actual};
-                estado(nota);
-                std::unique_lock<std::mutex> l(mu_);
-                cv_.wait_for(l, std::chrono::seconds(2), [this] { return fin_; });
-                continue;
-            }
-            const size_t n = (size_t)m.cols * m.filas;
-            van.assign(n, Tecla());
-            puesta.assign(n, false);
-            abajo.assign(n, false);
-            luz = -1;
-            logo();
-            estado("");
-        }
-        if (usb_.elgato && std::chrono::steady_clock::now() - mirado > std::chrono::seconds(2)) {  // si se abre después, se le deja a él
-            mirado = std::chrono::steady_clock::now();
-            if (usb_.elgato()) { h.reset(); m = {0, "", 0, 0, 0, Modelo::Actual}; estado(ocupado); continue; }
-        }
-        bool bien = true;
-        if (luz != brillo) {
-            uint8_t c[32] = {0x03, 0x08, (uint8_t)brillo};
-            if (antiguo()) { const uint8_t a[] = {0x05, 0x55, 0xAA, 0xD1, 0x01, (uint8_t)brillo}; std::memcpy(c, a, sizeof(a)); }
-            bien = h->Caracteristica(c, antiguo() ? 17 : 32);
-            luz = brillo;
-        }
-        auto lee = [&](int ms) {
-            uint8_t b[1024];
-            const int n = h->Lee(b, sizeof(b), ms);
-            if (n < 0) return false;
-            const int de = antiguo() ? 1 : 4;
-            if (n <= de || b[0] != 0x01 || (!antiguo() && b[1] != 0x00)) return true;  // otra cosa: la pantalla táctil o los mandos del +
-            for (int i = 0; i < (int)abajo.size() && de + i < n; ++i) {
-                const int k = m.como == Modelo::Primero ? i - i % m.cols + (m.cols - 1 - i % m.cols) : i;
-                const bool s = b[de + i] != 0;
-                if (s == abajo[k]) continue;
-                abajo[k] = s;
+    Tcp oye, el;
+    while (!fin_) {
+        if (!oye.Abierta()) {
+            int p = Puerto();
+            const bool bien = oye.Escucha(p);
+            {
                 std::lock_guard<std::mutex> l(mu_);
-                cola_.push_back({k, s});
+                nota_ = bien ? "" : "El puerto " + std::to_string(puerto_) + " lo está usando otro programa";
+                if (bien) puerto_ = p;
             }
-            return true;
-        };
-        for (size_t i = 0; bien && i < van.size(); ++i) {
-            const Tecla k = i < t.size() ? t[i] : Tecla{"", "", 0x000000};
-            if (puesta[i] && k == van[i]) continue;
-            bien = Manda(*h, m, (int)i, k) && lee(0);  // entre imagen e imagen se siguen oyendo las teclas
-            van[i] = k;
-            puesta[i] = true;
+            if (!bien) { for (int i = 0; i < 20 && !fin_; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100)); continue; }
         }
-        if (bien) bien = lee(10);
-        if (!bien) {  // desenchufado
-            h.reset();
-            m = {0, "", 0, 0, 0, Modelo::Actual};
-            for (size_t i = 0; i < abajo.size(); ++i) if (abajo[i]) { std::lock_guard<std::mutex> l(mu_); cola_.push_back({(int)i, false}); }
-            estado("");
+        if (!oye.Acepta(el, 200)) continue;
+        std::string b, lista;                    // lo que va llegando, y la última lista enviada
+        std::map<std::string, Tecla> visto;
+        while (!fin_ && el.Abierta()) {
+            char d[4096];
+            const int n = el.Recibe(d, sizeof(d), 15);
+            if (n < 0) break;
+            b.append(d, (size_t)n);
+            if (b.size() > 1 << 20) break;       // no es el plugin
+            for (size_t p; (p = b.find('\n')) != std::string::npos;) { Mensaje(b.substr(0, p)); b.erase(0, p + 1); }
+            std::map<std::string, Tecla> t;
+            std::vector<std::string> no;
+            std::string li;
+            { std::lock_guard<std::mutex> l(mu_); t = teclas_; no.swap(no_); li = lista_; }
+            std::string s;
+            if (li != lista) { lista = li; s += li + "\n"; }
+            for (const auto& x : t) {
+                const auto i = visto.find(x.first);
+                if (i != visto.end() && i->second == x.second) continue;
+                const std::vector<uint8_t> im = Pinta(x.second, kLado, ttf_);
+                std::vector<uint8_t> png;
+                stbi_write_png_to_func([](void* c, void* q, int z) { auto* v = (std::vector<uint8_t>*)c; v->insert(v->end(), (uint8_t*)q, (uint8_t*)q + z); }, &png, kLado, kLado, 3, im.data(), kLado * 3);
+                s += "tecla\t" + Una(x.first) + "\t" + Base64(png) + "\t" + Una(x.second.a) + "\t" + Una(x.second.b) + "\n";
+            }
+            visto = t;                           // lo que deja de verse se vuelve a mandar cuando vuelva
+            for (const auto& x : no) s += "no\t" + Una(x) + "\n";
+            if (!s.empty() && !el.Envia(s.data(), s.size())) break;
         }
+        el.Cierra();
+        std::lock_guard<std::mutex> l(mu_);
+        if (!cola_.empty()) cola_.push_back({"", Suceso::Suelta, 0});
+        pide_.clear();
+        version_ = 0;
     }
-    if (h) logo();
 }

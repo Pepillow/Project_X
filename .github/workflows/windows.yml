@@ -31,6 +31,23 @@ jobs:
         run: cmake -B build -A x64 -DFFMPEG_DIR="$env:FFMPEG_DIR"
       - name: Compilar
         run: cmake --build build --config Release
+      - name: Plugin del Stream Deck
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          npm i --no-save --silent ws @elgato/cli
+          npx streamdeck validate streamdeck/com.pepillow.projectx.sdPlugin --no-update-check
+          if ($LASTEXITCODE) { exit 1 }
+          node pruebas/streamdeck.mjs
+          if ($LASTEXITCODE) { exit 1 }
+          Write-Host '== con Project X abierto'
+          $p = Start-Process build/Release/ProjectX.exe -PassThru
+          Start-Sleep -Seconds 15
+          node pruebas/streamdeck.mjs --programa
+          $r = $LASTEXITCODE
+          Stop-Process -Id $p.Id -Force
+          exit $r
       - name: Autoprueba (renderizador por software)
         shell: pwsh
         timeout-minutes: 45
@@ -76,7 +93,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force "out/Project X" | Out-Null
           $d = "out/Project X"
-          Copy-Item build/Release/ProjectX.exe, build/Release/color.pak, build/Release/*.ttf, build/Release/*.cube $d
+          Copy-Item build/Release/ProjectX.exe, build/Release/color.pak, build/Release/*.ttf, build/Release/*.cube, build/Release/ProjectX.streamDeckPlugin $d
           Copy-Item -Recurse build/Release/ffmpeg "$d/ffmpeg"
           if (Test-Path "$env:FFMPEG_DIR/LICENSE.txt") { Copy-Item "$env:FFMPEG_DIR/LICENSE.txt" "$d/ffmpeg/LICENCIA-FFmpeg.txt" }
           Copy-Item recursos/Inter-LICENSE.txt $d

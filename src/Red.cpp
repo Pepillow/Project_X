@@ -100,6 +100,10 @@ bool Tcp::Escucha(int& puerto) {
     Prepara();
     const Zocalo s = socket(AF_INET, SOCK_STREAM, 0);
     if ((intptr_t)s == -1) return false;
+#ifndef _WIN32
+    int si = 1;
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &si, sizeof(si));  // para volver a abrir el mismo puerto al momento
+#endif
     sockaddr_in a;
     std::memset(&a, 0, sizeof(a));
     a.sin_family = AF_INET;

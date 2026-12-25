@@ -163,13 +163,17 @@ Los datos van en dos grupos, y cuantos más haya, mejor:
 
 Cada salida es un destino con su propia vista (una cámara, el multiview o un clip) y su transformación de pantalla; puede ser una salida de tarjeta, una caja LUT por red o la señal compartida con Rotato.
 
-**Montaje habitual:** la cámara entra en la tarjeta para capturarla y en la LUT box para verla con look. La salida de la LUT box va a un router (AJA Kumo o Videohub), que reparte a los monitores y al video assist. El programa no configura ese reparto. Además de la LUT box, el look puede ir a otros dispositivos.
+**Montaje habitual:** la cámara entra en la tarjeta para capturarla y en la LUT box para verla con look. La salida de la LUT box va a un router (AJA Kumo o Videohub), que reparte a los monitores y al video assist. El programa todavía no maneja ese router (ver «Router de vídeo»).
 
-**Dispositivos (propuesta, 25/12/2026; sin programar):** en el «•••» de cada cámara, una lista con lo que recibe su look, cada cosa con su IP: una LUT box, la propia cámara y monitores SmallHD. Un puente de red como BitBox, Spudnik o Set Link Nano hace de cable, así que no hay que configurarlo aquí.
+**Un aparato por entrada (25/12/2026; dibujado, sin programar):** cada entrada es una cámara con un solo aparato que recibe su look, elegido en su «•••» y con su IP: una LUT box, la propia cámara por red o un monitor SmallHD. Un puente de red como BitBox, Spudnik o Set Link Nano hace de cable, así que no hay que configurarlo aquí.
 
-**CDL en la cámara:** el programa se lo manda a la cámara por red y queda dentro del clip. Una vez grabado no se retoca: en playback sus mandos salen apagados y se dice por qué. Mientras la cámara graba no se le manda nada nuevo, y en modo privado sigue con el último look enviado. En ARRI hace falta la especificación de CAP, que da su programa de socios; en RED, el protocolo RCP2, que está en su web. Falta comprobar con una cámara en qué espacio aplica el CDL, y por tanto cómo encaja con ACES.
+**Look en la cámara:** queda dentro del clip, así que una vez grabado no se retoca: en playback sus mandos salen apagados y se dice por qué. En la ALEXA 35 hay dos formas. «CDL y LUT, en log»: el CDL viaja como CDL y el resto, en un LUT de LogC4 a LogC4; la conversión a pantalla la pone la cámara. «Todo en un LUT»: el look entero, con ACES, va como transformación de pantalla; el CDL del clip queda neutro y mientras graba no se puede cambiar. La cámara necesita un look editable, no el de fábrica. En RED solo se manda el CDL. Para ARRI hace falta la especificación de CAP, que da su programa de socios.
+
+**Lo que cuenta la cámara por red:** el Web Remote de las ARRI dice sin contraseña si está grabando, el timecode, el EI, la lente y los datos de la tarjeta. Está comprobado por terceros en una ALEXA Mini; en la 35 falta probarlo. Podría dar el trigger con cualquier tarjeta.
 
 **Monitores SmallHD:** reciben el log de la cámara y ponen el look ellos mismos con un LUT 3D, por Ethernet. No se ha encontrado su protocolo: hay que pedírselo al fabricante.
+
+**Router de vídeo (dibujado, sin programar):** Videohub y Kumo, por red. Una ventana enseña qué recibe cada destino y guarda combinaciones con nombre, como «Directo» o «Playback para el DOP», que se ponen con un clic o desde el Stream Deck.
 
 **Salidas a los monitores del DIT:** hay una entrada por cámara, pero las salidas van aparte. Pueden ser una o varias, cada una por una toma SDI o en una ventana, con su layout (por defecto, A | B), su formato y su color, SDR o HDR. El hueco de cada cámara enseña su directo, su playback o sus pruebas en privado.
 
@@ -243,7 +247,7 @@ Las cajas de hardware se reservan para donde importa no depender del ordenador o
 
 **Layouts:** como en Rotato, se crean varios (A grande, A | B, cuadrícula con referencia, etalonada junto a log) y cada uno se manda con un clic a la salida que se quiera. La interfaz solo enseña miniaturas para comprobar que entra y sale señal: la imagen se juzga en los monitores.
 
-**Stream Deck:** imprescindible. Cada botón hace una acción: privado, enviar look, grabar, captura, sin grade, elegir puesto, copiar grade entre cámaras y mandar un layout a una salida. Las mismas acciones tienen atajo de teclado. El programa lo maneja directamente por USB, sin el de Elgato, y dibuja en cada tecla cómo está cada cosa. Hay cuatro páginas: la 1 es Rodaje y la 2, Playback, y al entrar en playback pasa sola a la 2. Cada tecla se cambia en Ajustes.
+**Stream Deck:** imprescindible. Cada botón hace una acción: privado, enviar look, grabar, captura, sin grade, elegir puesto, copiar grade entre cámaras y mandar un layout a una salida. Las mismas acciones tienen atajo de teclado. Va con el programa de Elgato, mediante un plugin de Project X que convive con los demás (25/12/2026). Cada tecla enseña cómo está lo suyo, y las ruedas del modelo + mueven exposición, contraste, saturación, temperatura, tinte y cuadro a cuadro. También elige qué layout o qué cámara enseña cada salida. Todos los atajos de teclado se pueden cambiar en Ajustes.
 
 **Señal compartida con Rotato:** cada programa abre sus propias tarjetas y comparte la imagen con el otro dentro del mismo ordenador (Syphon en Mac, Spout en Windows, o memoria compartida propia en los dos), sin gastar entradas ni salidas.
 
@@ -302,6 +306,21 @@ Cada fase deja un programa usable en set, y se prueba con el equipo que haya ant
 6. **Cajas LUT y monitores:** aparato a aparato, según se consigan sus protocolos y un préstamo para probar.
 
 Después, como fase 7: **compartir proyectos entre unidades.** Un puesto por DIT, pero con la opción de pasar un proyecto con sus clips grabados al DIT de otra unidad, o unir el material de varias unidades en un mismo proyecto de forma sencilla.
+
+## Ideas para decidir (25/12/2026)
+
+- Cortinilla para comparar el directo con una referencia u otra cámara: vertical, horizontal o mezcla.
+- Guías de encuadre: varias a la vez, con preajustes, importando el XML de ARRI y el FDL de la ASC.
+- Más formas de trigger, elegidas en cada entrada: el REC de la señal, el timecode que corre (Rec Run), el nombre de clip de Sony y el Web Remote de ARRI. Y que una sola cámara pueda arrancar todas.
+- Nodos: encender y apagar, intensidad, nombre propio, guardar uno suelto (la corrección de una lente o un filtro) y enlazar entre cámaras solo ese nodo.
+- Compresión de gama de referencia en ACES 1.3, también en el AMF.
+- Etalonar varios clips a la vez, moviendo lo mismo en todos.
+- Foto: una entrada en la biblioteca con la imagen en log y su look, sin grabar vídeo.
+- Elegir el cuadro de la miniatura, marcas con nombre y color, y exportar una imagen por marca.
+- Playback con J, K y L, y otras velocidades.
+- Modo ensayo: graba con la toma marcada como ensayo y no sube el número.
+- En cada salida: quitar los datos que sobreimprime la cámara, desanamorfizar, voltear, poner datos elegidos y un LUT de calibración del monitor.
+- Guardar el montaje con un nombre y llevar todos los ajustes a otro ordenador.
 
 ## Preguntas abiertas
 
