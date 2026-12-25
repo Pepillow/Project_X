@@ -33,7 +33,7 @@ jobs:
         run: cmake --build build --config Release
       - name: Plugin del Stream Deck
         shell: pwsh
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           npm i --no-save --silent ws @elgato/cli
