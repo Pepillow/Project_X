@@ -1376,14 +1376,14 @@ int ProjectXMain(int argc, char** argv) {
              plat::RespondeBuscador({});
          }, false, [](V&, M& m) { return m.libreDisco > 0; }},
         {"elige_disco_cancela", [&](V&, M&) {}, 1274, 370, 0, -1, -1, .3, [&](V&, M& m) { pr.Di(m.pr.grabarEn == prueba && !plat::Buscando(), "si se cancela, se queda la que estaba"); m.pr.grabarEn.clear(); }},
-        {"70_buscador_real", [&](V& v, M& m) { conBuscador = 0; carpeta::CreaTodas(prueba + "/Disco de cámara"); hayReal = plat::ManejaBuscador(carpeta::Bonita(prueba + "/Disco de cámara"), 6); if (!hayReal) plat::RespondeBuscador({prueba}); }, 1274, 370, 0, -1, -1, 1, [&](V&, M& m) {
+        {"70_buscador_real", [&](V& v, M& m) { conBuscador = 0; carpeta::CreaTodas(prueba + "/Disco de cámara"); hayReal = plat::ManejaBuscador(carpeta::Bonita(std::filesystem::absolute(std::filesystem::u8path(prueba + "/Disco de cámara")).u8string()), 6); if (!hayReal) plat::RespondeBuscador({prueba}); }, 1274, 370, 0, -1, -1, 1, [&](V&, M& m) {
              const std::string e = "/Disco de cámara";
              const std::string& g = m.pr.grabarEn;
              if (hayReal) pr.Di(g.size() > e.size() && carpeta::EsCarpeta(g) && g.compare(g.size() - e.size() + 1, e.size() - 1, e.substr(1)) == 0 && !plat::Buscando(), "el buscador de carpetas de verdad se abre, se elige y se cierra: " + g);
              if (hayReal) pr.Di(conBuscador >= 3, "y mientras está abierto la pantalla sigue viva: " + std::to_string(conBuscador) + " cuadros");
              m.pr.grabarEn.clear();
          }, false, [](V&, M&) { return !plat::Buscando(); }, 60},
-        {"71_buscador_davinci", [&](V& v, M& m) { conBuscador = 0; v.ajuste = "davinci"; m.pr.ocf.clear(); hayReal = plat::ManejaBuscador(carpeta::Bonita(prueba + "/Disco de cámara"), 3); if (!hayReal) plat::RespondeBuscador({prueba}); }, 1337, 397, 0, -1, -1, 1, [&](V&, M& m) {
+        {"71_buscador_davinci", [&](V& v, M& m) { conBuscador = 0; v.ajuste = "davinci"; m.pr.ocf.clear(); hayReal = plat::ManejaBuscador(carpeta::Bonita(std::filesystem::absolute(std::filesystem::u8path(prueba + "/Disco de cámara")).u8string()), 3); if (!hayReal) plat::RespondeBuscador({prueba}); }, 1337, 397, 0, -1, -1, 1, [&](V&, M& m) {
              if (hayReal) pr.Di(!m.pr.ocf.empty() && carpeta::EsCarpeta(m.pr.ocf) && m.hayOcf && conBuscador >= 2, "también el de los originales de DaVinci, y busca dentro al momento");
          }, false, [](V&, M& m) { return !plat::Buscando() && !m.BuscandoOriginales(); }, 60},
         {"72_buscador_cancela", [&](V& v, M& m) { hayReal = plat::ManejaBuscador("", .5); if (!hayReal) plat::RespondeBuscador({}); }, 1337, 397, 0, -1, -1, 1, [&](V&, M& m) {
