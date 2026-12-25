@@ -2,7 +2,6 @@
 #include <windows.h>
 #include <objbase.h>
 #include <io.h>
-#include <commdlg.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
@@ -14,6 +13,7 @@
 #include <cstring>
 #include <cwchar>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "imgui.h"
@@ -307,62 +307,78 @@ void OpenFolder(const std::string& path) {
     ShellExecuteW(nullptr, L"open", w.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
-std::string ChooseFile(const char* title, const char* filterName, const char* ext) {
-    const auto v = ChooseFiles(title, filterName, ext, false);
-    return v.empty() ? "" : v[0];
-}
-std::vector<std::string> ChooseFiles(const char* title, const char* filterName, const char* ext, bool many) {
-    std::string pats;  // "mov;mp4" -> "*.mov;*.mp4"
-    for (size_t a = 0; a <= strlen(ext);) {
-        size_t b = std::string(ext).find(';', a);
-        if (b == std::string::npos) b = strlen(ext);
-        if (b > a) pats += (pats.empty() ? "*." : ";*.") + std::string(ext + a, ext + b);
-        a = b + 1;
-    }
-    std::wstring filter = Wide(std::string(filterName) + " (" + pats + ")");
-    filter.push_back(L'\0');
-    filter += Wide(pats);
-    filter.push_back(L'\0');
-    filter += L"Todos los archivos";
-    filter.push_back(L'\0');
-    filter += L"*.*";
-    filter.push_back(L'\0');
-    const std::wstring t = Wide(title);
-    std::vector<wchar_t> file(many ? 65536 : 1024);  // caben cientos de nombres
-    OPENFILENAMEW ofn = {};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = gHwnd;
-    ofn.lpstrFilter = filter.c_str();
-    ofn.lpstrFile = file.data();
-    ofn.nMaxFile = (DWORD)file.size();
-    ofn.lpstrTitle = t.c_str();
-    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | (many ? OFN_ALLOWMULTISELECT | OFN_EXPLORER : 0);
-    if (!GetOpenFileNameW(&ofn)) return {};
-    const std::wstring dir = file.data();
+// IFileDialog solo funciona en un hilo STA. En el principal, que es MTA, el de carpetas no llega a salir y se queda colgado
+// para siempre (comprobado en Windows el 25/12/2026). Además, en su hilo no para el directo.
+static std::vector<std::string> Elige(const Pedido& p, HWND due) {
     std::vector<std::string> r;
-    if (many) for (const wchar_t* p = file.data() + dir.size() + 1; *p; p += wcslen(p) + 1) r.push_back(Utf8((dir + (dir.back() == L'\\' ? L"" : L"\\") + p).c_str()));  // la carpeta y, detrás, los nombres
-    if (r.empty()) r.push_back(Utf8(dir.c_str()));
-    return r;
-}
-
-std::string ChooseFolder(const char* title) {
-    IFileOpenDialog* d = nullptr;
-    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return "";
+    IFileDialog* d = nullptr;
+    const bool guardar = p.que == Pedido::Guardar;
+    if (FAILED(CoCreateInstance(guardar ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return r;
     DWORD o = 0;
     d->GetOptions(&o);
-    d->SetOptions(o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
-    d->SetTitle(Wide(std::string(title)).c_str());
-    std::string out;
-    if (SUCCEEDED(d->Show(gHwnd))) {
-        IShellItem* it = nullptr;
-        if (SUCCEEDED(d->GetResult(&it))) {
-            wchar_t* p = nullptr;
-            if (SUCCEEDED(it->GetDisplayName(SIGDN_FILESYSPATH, &p))) { out = Utf8(p); CoTaskMemFree(p); }
+    o |= FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST;
+    if (p.que == Pedido::Carpeta) o |= FOS_PICKFOLDERS;
+    if (p.que == Pedido::Archivos) o |= FOS_FILEMUSTEXIST | (p.varios ? FOS_ALLOWMULTISELECT : 0);
+    if (guardar) o |= FOS_OVERWRITEPROMPT;
+    d->SetOptions(o);
+    d->SetTitle(Wide(p.titulo).c_str());
+    std::string pats;  // "mov;mp4" -> "*.mov;*.mp4"
+    for (size_t a = 0; a < p.ext.size();) {
+        const size_t b = std::min(p.ext.find(';', a), p.ext.size());
+        if (b > a) pats += (pats.empty() ? "*." : ";*.") + p.ext.substr(a, b - a);
+        a = b + 1;
+    }
+    const std::wstring nom = Wide(p.filtro + " (" + pats + ")"), pat = Wide(pats), ext = Wide(p.ext);
+    const COMDLG_FILTERSPEC f[] = {{nom.c_str(), pat.c_str()}, {L"Todos los archivos", L"*.*"}};
+    if (p.que != Pedido::Carpeta && !pats.empty()) d->SetFileTypes(guardar ? 1 : 2, f);
+    if (guardar) {
+        std::wstring n = Wide(p.nombre);
+        for (wchar_t& c : n) if (wcschr(L"\\/:*?\"<>|", c)) c = L'_';
+        d->SetFileName(n.c_str());
+        d->SetDefaultExtension(ext.c_str());
+    }
+    if (SUCCEEDED(d->Show(due))) {
+        auto pon = [&](IShellItem* it) {
+            wchar_t* w = nullptr;
+            if (SUCCEEDED(it->GetDisplayName(SIGDN_FILESYSPATH, &w))) { r.push_back(Utf8(w)); CoTaskMemFree(w); }
             it->Release();
-        }
+        };
+        IFileOpenDialog* a = nullptr;
+        IShellItemArray* v = nullptr;
+        IShellItem* it = nullptr;
+        if (p.varios && SUCCEEDED(d->QueryInterface(IID_PPV_ARGS(&a)))) {
+            DWORD n = 0;
+            if (SUCCEEDED(a->GetResults(&v))) { v->GetCount(&n); for (DWORD i = 0; i < n; ++i) if (SUCCEEDED(v->GetItemAt(i, &it))) pon(it); v->Release(); }
+            a->Release();
+        } else if (SUCCEEDED(d->GetResult(&it))) pon(it);
     }
     d->Release();
-    return out;
+    return r;
+}
+bool ManejaBuscador(const std::string& ruta, double seg) {
+    std::thread([w = Wide(ruta), seg] {
+        HWND h = nullptr;
+        for (int k = 0; k < 200 && !h; ++k) {
+            Sleep(50);
+            for (HWND q = nullptr; (q = FindWindowExW(nullptr, q, L"#32770", nullptr));) { DWORD p; GetWindowThreadProcessId(q, &p); if (p == GetCurrentProcessId() && IsWindowVisible(q)) h = q; }
+        }
+        if (!h) return;
+        Sleep((DWORD)(seg * 1000));
+        HWND e = nullptr;
+        EnumChildWindows(h, [](HWND q, LPARAM l) -> BOOL { wchar_t c[32]; GetClassNameW(q, c, 32); if (!wcscmp(c, L"Edit") && IsWindowVisible(q)) *(HWND*)l = q; return TRUE; }, (LPARAM)&e);
+        DWORD_PTR r;
+        if (e && !w.empty()) SendMessageTimeoutW(e, WM_SETTEXT, 0, (LPARAM)w.c_str(), SMTO_NORMAL, 3000, &r);
+        Sleep(200);
+        for (int k = 0; k < 5 && IsWindow(h); ++k) { if (HWND b = GetDlgItem(h, w.empty() ? IDCANCEL : IDOK)) PostMessageW(b, BM_CLICK, 0, 0); Sleep(1500); }
+    }).detach();
+    return true;
+}
+void AbreBuscador(const Pedido& p, std::function<void(std::vector<std::string>)> entrega) {
+    std::thread([p, entrega, due = gHwnd] {  // con la ventana de dueña: sale siempre delante, y ella no admite clics hasta que se cierra
+        std::vector<std::string> r;
+        if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) { r = Elige(p, due); CoUninitialize(); }
+        entrega(r);
+    }).detach();
 }
 
 bool TakeDroppedFiles(std::vector<std::string>& files, float& x, float& y) {
@@ -374,30 +390,6 @@ bool TakeDroppedFiles(std::vector<std::string>& files, float& x, float& y) {
     return true;
 }
 
-std::string ChooseSaveFile(const char* title, const char* filterName, const char* ext, const std::string& defaultName) {
-    std::wstring filter = Wide(std::string(filterName) + " (*." + ext + ")");
-    filter.push_back(L'\0');
-    filter += Wide(std::string("*.") + ext);
-    filter.push_back(L'\0');
-    filter.push_back(L'\0');
-    const std::wstring t = Wide(title), def = Wide(ext);
-    wchar_t file[1024] = L"";
-    std::wstring dn = Wide(defaultName);
-    for (wchar_t& ch : dn)
-        if (wcschr(L"\\/:*?\"<>|", ch)) ch = L'_';
-    wcsncpy_s(file, dn.c_str(), _TRUNCATE);
-    OPENFILENAMEW ofn = {};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = gHwnd;
-    ofn.lpstrFilter = filter.c_str();
-    ofn.lpstrFile = file;
-    ofn.nMaxFile = 1024;
-    ofn.lpstrTitle = t.c_str();
-    ofn.lpstrDefExt = def.c_str();
-    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    if (!GetSaveFileNameW(&ofn)) return "";
-    return Utf8(file);
-}
 
 Fonts SystemFonts() {
     Fonts f;

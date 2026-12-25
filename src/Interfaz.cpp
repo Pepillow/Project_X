@@ -1065,9 +1065,18 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         Tip(n.nombre.c_str());
         ImGui::SetCursorScreenPos(p + ImVec2(wn + P(6), 0));
         if (Boton("Buscar LUT…", b)) {
-            const std::string f = plat::ChooseFile("Buscar un LUT 3D", "LUT 3D", "cube");
-            std::string nom, err;
-            if (!f.empty()) { if (m.CargaCube(f, nom, err)) { n.nombre = nom; cambia = true; m.error.clear(); } else m.error = "No se puede cargar el LUT: " + err; }
+            plat::PideArchivo("Buscar un LUT 3D", "LUT 3D", "cube", [this, id = cam, clip = m.Cam(cam).play, i = nodo](const std::string& f) {
+                std::string nom, err;
+                if (!m.CargaCube(f, nom, err)) { m.error = "No se puede cargar el LUT: " + err; return; }
+                m.error.clear();
+                Camara& c = m.Cam(id);
+                const Look a = m.LookDe(c);
+                if (c.id != id || c.play != clip || i < 0 || i >= (int)a.nodos.size() || a.nodos[i].t != Nodo::Lut) { Avisa("LUT cargado: " + nom + ". Está en «Ya cargados»"); return; }
+                Look l = a;
+                l.nodos[i].nombre = nom;
+                const std::string no = m.Reparte(c, a, l);
+                if (!no.empty()) Avisa(no);
+            });
         }
         Rotulo("Ya cargados");
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, P(2)));
@@ -1361,8 +1370,10 @@ void Interfaz::DialogoExportar() {
         }
         fila("dv", "AMF · DaVinci workflow", &op.davinci, nota, "Después, en DaVinci: Automatically Link AMF › All Clips. Hazlo con las tarjetas ya descargadas");
         if (op.davinci && !antes) {
-            if (m.pr.ocf.empty()) { const std::string f = plat::ChooseFolder("Carpeta con los originales de cámara"); if (f.empty()) op.davinci = false; else m.pr.ocf = f; }
-            if (op.davinci) m.BuscaOriginales();
+            if (m.pr.ocf.empty()) {  // se marca cuando la elija
+                op.davinci = false;
+                plat::PideCarpeta("Carpeta con los originales de cámara", [this](const std::string& f) { m.pr.ocf = f; op.davinci = true; m.BuscaOriginales(); });
+            } else m.BuscaOriginales();
         } else if (op.davinci && !m.hayOcf && !m.BuscandoOriginales()) m.BuscaOriginales();
     }
     fila("edl", "EDL · ColorTrace", &op.edl, "", "Todos los CDL dentro de un EDL. En DaVinci, clic derecho en el timeline: ColorTrace from CDL. Si después pide un CCC, cancela", {"Uno por cámara y rollo", "Uno para todos"}, &op.edlTipo);
@@ -1380,7 +1391,7 @@ void Interfaz::DialogoExportar() {
     b.fondo = kCampo2;
     b.h = 30;
     b.w = -1;
-    if (Boton("Elegir…", b)) { const std::string f = plat::ChooseFolder("Dónde guardar"); if (!f.empty()) op.carpeta = f; }
+    if (Boton("Elegir…", b)) plat::PideCarpeta("Dónde guardar", [this](const std::string& f) { op.carpeta = f; });
     Hueco(1, 2);
     Rotulo("Nombre de los archivos", "El nombre del clip va siempre dentro del CDL y del AMF, así que se reconoce aunque el archivo se llame de otra forma");
     {
@@ -1537,10 +1548,12 @@ void Interfaz::DialogoGrupo() {
 
 // ------------------------------------------------------------------ montaje
 void Interfaz::EligeArchivo(Camara& c) {
-    const std::string f = plat::ChooseFile((std::string("Vídeo que hace de cámara ") + c.id).c_str(), "Vídeo e imagen", "mov;mp4;m4v;mxf;mkv;dpx;tif;tiff;png;jpg");
-    if (f.empty()) return;
-    if (!m.PonEntrada(c, f, false)) m.error = MediaFileName(f) + ": " + c.vivo.error;
-    else m.error.clear();
+    plat::PideArchivo(std::string("Vídeo que hace de cámara ") + c.id, "Vídeo e imagen", "mov;mp4;m4v;mxf;mkv;dpx;tif;tiff;png;jpg", [this, id = c.id](const std::string& f) {
+        Camara* q = m.Busca(id);
+        if (!q) return;
+        if (!m.PonEntrada(*q, f, false)) m.error = MediaFileName(f) + ": " + q->vivo.error;
+        else m.error.clear();
+    });
 }
 void Interfaz::Suelta(const std::vector<std::string>& a, float, float) {
     // Vídeos: uno por cámara, empezando por la elegida. Un .cube, al nodo LUT elegido
@@ -1637,7 +1650,7 @@ void Interfaz::Ficha() {
     Rotulo("Logo para los informes");
     const ImVec2 p(pl.x, ImGui::GetCursorScreenPos().y), z(wl, P(100));
     ImGui::SetCursorScreenPos(p);
-    if (ImGui::InvisibleButton("logo", z)) { const std::string f = plat::ChooseFile("Elegir el logo", "Imagen", "png;jpg;jpeg;tif;tiff"); if (!f.empty()) m.PonLogo(f); }
+    if (ImGui::InvisibleButton("logo", z)) plat::PideArchivo("Elegir el logo", "Imagen", "png;jpg;jpeg;tif;tiff", [this](const std::string& f) { m.PonLogo(f); });
     const bool enc = ImGui::IsItemHovered();
     Tip("Clic para elegirlo, o arrastra aquí una imagen. Sale en la cabecera de los informes");
     ImDrawList* d = ImGui::GetWindowDrawList();
@@ -1665,8 +1678,7 @@ void Interfaz::Ficha() {
 }
 
 void Interfaz::CargaColor(const std::vector<std::string>& entre) {
-    const auto v = plat::ChooseFiles("Cargar CDL, ALE, EDL o AMF", "CDL, ALE, EDL y AMF", "cdl;cc;ccc;ale;edl;amf");
-    if (!v.empty()) m.CargaColor(v, entre);
+    plat::PideArchivos("Cargar CDL, ALE, EDL o AMF", "CDL, ALE, EDL y AMF", "cdl;cc;ccc;ale;edl;amf", true, [this, entre](const std::vector<std::string>& v) { if (!v.empty()) m.CargaColor(v, entre); });
 }
 
 void Interfaz::VentanaProyectos() {
@@ -1727,7 +1739,7 @@ void Interfaz::VentanaProyectos() {
     } else {
         if (Boton("+ Proyecto", b)) { creando = true; nuevoNombre.clear(); m.errorProyecto.clear(); }
         b.tip = "Un proyecto que esté en otro sitio, o que te hayan pasado: elige su carpeta";
-        if (Boton("Abrir una carpeta…", b)) { const std::string f = plat::ChooseFolder("La carpeta del proyecto"); if (!f.empty()) { m.pide = {PideProyecto::Abrir, f}; elegido.clear(); } }
+        if (Boton("Abrir una carpeta…", b)) plat::PideCarpeta("La carpeta del proyecto", [this](const std::string& f) { m.pide = {PideProyecto::Abrir, f}; elegido.clear(); });
     }
     ImGui::EndDisabled();
     if (ocupado) Parrafo("Mientras se graba no se puede cambiar de proyecto.", kAmbar, 12);
@@ -1739,7 +1751,7 @@ void Interfaz::VentanaProyectos() {
     b = Bot();
     b.h = 26;
     b.pt = 12;
-    if (Boton("Cambiar…", b)) { const std::string f = plat::ChooseFolder("Dónde crear los proyectos"); if (!f.empty()) m.pide = {PideProyecto::Raiz, f}; }
+    if (Boton("Cambiar…", b)) plat::PideCarpeta("Dónde crear los proyectos", [this](const std::string& f) { m.pide = {PideProyecto::Raiz, f}; });
     ImGui::EndChild();
     ImGui::PopStyleVar();
     ImGui::SetCursorScreenPos(o + ImVec2(P(270), 0));
@@ -1819,7 +1831,7 @@ void Interfaz::Llegadas() {
     TxtCorto(carpeta::Bonita(m.Vigilada()), w - wa - P(200), kTexto, 12, false, 28);
     ImGui::SameLine(0, P(8));
     b = Bot();
-    if (Boton("Elegir…", b)) { const std::string f = plat::ChooseFolder("Carpeta vigilada"); if (!f.empty()) { m.pr.vigila = f; m.pr.leidos.clear(); } }
+    if (Boton("Elegir…", b)) plat::PideCarpeta("Carpeta vigilada", [this](const std::string& f) { m.pr.vigila = f; m.pr.leidos.clear(); });
     ImGui::SameLine();
     if (!m.pr.vigila.empty()) { if (Restablece("rv", "Volver a «Importar»", true)) { m.pr.vigila.clear(); m.pr.leidos.clear(); } ImGui::SameLine(); }
     if (Boton("Abrir##vig", b)) plat::OpenFolder(m.Vigilada());
@@ -1985,10 +1997,11 @@ void Interfaz::VentanaAjustes() {
             Bot b;
             b.h = 30;
             b.tip = "Por ejemplo, un disco más rápido o con más sitio. Dentro se hace una carpeta por día";
-            if (Boton("Elegir…", b)) { const std::string f = plat::ChooseFolder("Dónde grabar los clips"); if (!f.empty()) m.pr.grabarEn = f; }
+            if (Boton("Elegir…", b)) plat::PideCarpeta("Dónde grabar los clips", [this](const std::string& f) { m.pr.grabarEn = f; });
             if (!m.pr.grabarEn.empty()) { ImGui::SameLine(); if (Restablece("rg", "Volver a la carpeta del proyecto", true, 24, 30)) m.pr.grabarEn.clear(); }
         }
-        if (m.Reloj() - tDisco > 2) { tDisco = m.Reloj(); queda = (double)carpeta::Queda(m.CarpetaClips()); }
+        m.MideDisco();
+        const double queda = m.libreDisco;
         if (m.pr.codec && queda > 0) {
             const double hs = queda / 1e6 / m.MbS(m.pr.codec) / 3600;
             nombre("Queda en ese disco");
@@ -2090,7 +2103,7 @@ void Interfaz::VentanaAjustes() {
         Bot b;
         b.h = 30;
         b.w = -1;
-        if (Boton("Elegir…", b)) { const std::string f = plat::ChooseFolder("Carpeta con los originales de cámara"); if (!f.empty()) { m.pr.ocf = f; m.BuscaOriginales(); } }
+        if (Boton("Elegir…", b)) plat::PideCarpeta("Carpeta con los originales de cámara", [this](const std::string& f) { m.pr.ocf = f; m.BuscaOriginales(); });
         Hueco(1, 2);
         Rotulo("Solo dentro de las carpetas que se llamen", "Vacío: en todas. Sirve para no tocar las copias ni los proxies");
         if (Texto("ocfs", m.pr.ocfSub, 200, 30)) m.hayOcf = false;

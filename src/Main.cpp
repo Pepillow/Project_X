@@ -10,6 +10,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <filesystem>
 #include <vector>
 
 #include "ColorGpu.h"
@@ -706,6 +707,8 @@ int ProjectXMain(int argc, char** argv) {
     FcScale escalaAntes;
     auto acaba = [](M& m) { for (int k = 0; k < 1200 && m.CierraVideos(); ++k) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); m.Cuadro(); m.FinCuadro(); } };
     HubSimulado hub;
+    int conBuscador = 0;  // cuadros dibujados con un buscador del sistema abierto
+    bool hayReal = false;
     auto saca = [&](const DeckVisto& d, const std::string& n) {  // lo que recibe, para verlo
         for (const auto& x : d.imagen) if (FILE* f = plat::OpenFile(prueba + "/" + n + "_" + std::to_string(x.first) + (x.second[0] == 'B' ? ".bmp" : ".jpg"), "wb")) { fwrite(x.second.data(), 1, x.second.size(), f); fclose(f); }
     };
@@ -1366,6 +1369,46 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(l.size() == 3 && bien == 3, "tres seguidas son tres JPG enteros, con la escena, el plano y la toma en el nombre: " + std::to_string(l.size()));
              Look q = m.LookDe(m.Cam('A')); ResetColor(q); m.PonLook(m.Cam('A'), q);
          }},
+        // elegir carpetas: primero sin abrir nada, y después con el buscador de verdad
+        {"elige_disco", [&](V& v, M& m) { v.pantalla = V::Ajustes; v.ajuste = "grabacion"; m.pr.grabarEn.clear(); m.cadaDisco = 5; plat::RespondeBuscador({prueba}); }, 1274, 370, 0, -1, -1, 1, [&](V&, M& m) {
+             pr.Di(m.pr.grabarEn == prueba && m.CarpetaClips() == prueba && !plat::Buscando(), "«Elegir…» en la carpeta de los clips la cambia");
+             pr.Di(m.libreDisco > 0, "y se mide lo que queda en ese disco, en otro hilo: " + std::to_string((int)(m.libreDisco / 1e9)) + " GB");
+             plat::RespondeBuscador({});
+         }, false, [](V&, M& m) { return m.libreDisco > 0; }},
+        {"elige_disco_cancela", [&](V&, M&) {}, 1274, 370, 0, -1, -1, .3, [&](V&, M& m) { pr.Di(m.pr.grabarEn == prueba && !plat::Buscando(), "si se cancela, se queda la que estaba"); m.pr.grabarEn.clear(); }},
+        {"70_buscador_real", [&](V& v, M& m) { conBuscador = 0; carpeta::CreaTodas(prueba + "/Disco de cámara"); hayReal = plat::ManejaBuscador(carpeta::Bonita(prueba + "/Disco de cámara"), 6); if (!hayReal) plat::RespondeBuscador({prueba}); }, 1274, 370, 0, -1, -1, 1, [&](V&, M& m) {
+             const std::string e = "/Disco de cámara";
+             const std::string& g = m.pr.grabarEn;
+             if (hayReal) pr.Di(g.size() > e.size() && carpeta::EsCarpeta(g) && g.compare(g.size() - e.size() + 1, e.size() - 1, e.substr(1)) == 0 && !plat::Buscando(), "el buscador de carpetas de verdad se abre, se elige y se cierra: " + g);
+             if (hayReal) pr.Di(conBuscador >= 3, "y mientras está abierto la pantalla sigue viva: " + std::to_string(conBuscador) + " cuadros");
+             m.pr.grabarEn.clear();
+         }, false, [](V&, M&) { return !plat::Buscando(); }, 60},
+        {"71_buscador_davinci", [&](V& v, M& m) { conBuscador = 0; v.ajuste = "davinci"; m.pr.ocf.clear(); hayReal = plat::ManejaBuscador(carpeta::Bonita(prueba + "/Disco de cámara"), 3); if (!hayReal) plat::RespondeBuscador({prueba}); }, 1337, 397, 0, -1, -1, 1, [&](V&, M& m) {
+             if (hayReal) pr.Di(!m.pr.ocf.empty() && carpeta::EsCarpeta(m.pr.ocf) && m.hayOcf && conBuscador >= 2, "también el de los originales de DaVinci, y busca dentro al momento");
+         }, false, [](V&, M& m) { return !plat::Buscando() && !m.BuscandoOriginales(); }, 60},
+        {"72_buscador_cancela", [&](V& v, M& m) { hayReal = plat::ManejaBuscador("", .5); if (!hayReal) plat::RespondeBuscador({}); }, 1337, 397, 0, -1, -1, 1, [&](V&, M& m) {
+             if (hayReal) pr.Di(!m.pr.ocf.empty() && !plat::Buscando(), "cancelar en el de verdad no cambia nada");
+             // un disco entero se recorre en otro hilo, y otra búsqueda corta la anterior
+             const std::string a = m.pr.ocf, s = m.pr.ocfSub;
+             const auto t = std::chrono::steady_clock::now();
+             m.pr.ocfSub.clear();
+             m.pr.ocf = carpeta::Bonita("C:/");
+             m.BuscaOriginales();
+             m.pr.ocf = a;
+             m.BuscaOriginales();
+             pr.Di(std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() < .5, "buscar en un disco entero no para el programa, y elegir otro corta la búsqueda");
+             m.pr.ocfSub = s;
+             m.pr.ocf.clear();
+             m.BuscaOriginales();
+             pr.Di(!m.BuscandoOriginales(), "sin carpeta, no busca");
+#ifdef _WIN32
+             const std::string raiz = "C:\\", d = raiz + "/PruebaProjectX/Día 3";  // la raíz de un disco llega con su barra
+             carpeta::CreaTodas(d);
+             pr.Di(!carpeta::EsCarpeta(d) || (EscribeSeguro(d + "/a.txt", "x") && LeeArchivo(d + "/a.txt") == "x"), "se puede grabar eligiendo la raíz de un disco");
+             std::error_code e;
+             std::filesystem::remove_all("C:\\PruebaProjectX", e);
+#endif
+         }, false, [](V&, M&) { return !plat::Buscando(); }, 60},
         // proyectos, cada uno en su carpeta
         {"58_proyecto_nuevo", [&](V& v, M& m) { v.pantalla = V::Proyectos; m.aviso.clear(); conClips = m.pr.clips.size(); m.pide = {PideProyecto::Crear, "Anuncio: coche / prueba", true}; }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
              const std::string d = plat::DocumentsPath() + "/Project X/Anuncio coche prueba";
@@ -1417,6 +1460,8 @@ int ProjectXMain(int argc, char** argv) {
             plat::MainWindowSitio(ventana.sitio);
             guardado.Cuadro();
         } else guardado.Atiende();
+        plat::AtiendeBuscador();
+        conBuscador += plat::Buscando();
         motor.Cuadro();
         motor.Ventanas();
         plat::BeginFrame(motor.gpu);

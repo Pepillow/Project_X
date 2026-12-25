@@ -143,7 +143,7 @@ void Motor::CocinaDe(Cocina& k) {
     k.originales = originales;
 }
 void Motor::SigueExportando() {
-    if (buscaOcf_.valid() && buscaOcf_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) { ocf_ = buscaOcf_.get(); hayOcf = true; EmparejaOriginales(); }
+    if (rastreo_ && rastreo_->fin) { ocf_.swap(rastreo_->v); rastreo_.reset(); hayOcf = true; EmparejaOriginales(); }
     if (!encargo_) return;
     Encargo& e = *encargo_;
     if (!e.fin) { if (e.v.size() > 1) aviso = "Exportando: " + std::to_string(e.hechos) + " de " + std::to_string(e.v.size()); return; }
@@ -173,23 +173,29 @@ void Motor::ParaExportar() {
 void Motor::BuscaOriginales() {
     originales.clear();
     hayOcf = false;
-    if (pr.ocf.empty() || buscaOcf_.valid()) return;
-    buscaOcf_ = std::async(std::launch::async, [raiz = pr.ocf, sub = May(pr.ocfSub)] {
-        std::vector<Original> r;
+    if (rastreo_) rastreo_->para = true;  // si se elige otra carpeta a mitad, manda la nueva
+    rastreo_.reset();
+    if (pr.ocf.empty()) return;
+    rastreo_ = std::make_shared<Rastreo>();
+    std::thread([b = rastreo_, raiz = pr.ocf, sub = May(pr.ocfSub)] {
         // en orden: carpeta y si ya se está dentro de la subcarpeta buscada
         std::vector<std::pair<std::string, bool>> q = {{raiz, sub.empty() || May(raiz.substr(raiz.find_last_of("/\\") + 1)) == sub}};
-        for (size_t i = 0; i < q.size() && q.size() < 200000; ++i) {
+        for (size_t i = 0; i < q.size() && q.size() < 200000 && !b->para; ++i) {
             const auto d = q[i];
             for (const auto& c : carpeta::Lista(d.first)) {
-                if (c.carpeta) { q.push_back({d.first + "/" + c.nombre, d.second || May(c.nombre) == sub}); continue; }
+                if (c.carpeta) {
+                    if (c.enlace || c.nombre[0] == '$' || c.nombre == "System Volume Information") continue;  // un enlace puede dar vueltas sin fin; las otras son de Windows
+                    q.push_back({d.first + "/" + c.nombre, d.second || May(c.nombre) == sub});
+                    continue;
+                }
                 const size_t p = c.nombre.find_last_of('.');
-                if (d.second && p != std::string::npos && Video(May(c.nombre.substr(p)))) r.push_back({d.first, c.nombre.substr(0, p), c.nombre.substr(p)});
+                if (d.second && p != std::string::npos && Video(May(c.nombre.substr(p)))) b->v.push_back({d.first, c.nombre.substr(0, p), c.nombre.substr(p)});
             }
         }
-        return r;
-    });
+        b->fin = true;
+    }).detach();
 }
-bool Motor::BuscandoOriginales() const { return buscaOcf_.valid(); }
+bool Motor::BuscandoOriginales() const { return rastreo_ != nullptr; }
 void Motor::EmparejaOriginales() {
     originales.clear();
     std::map<std::string, const Original*> exacto;

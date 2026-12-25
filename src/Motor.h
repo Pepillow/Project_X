@@ -191,6 +191,7 @@ public:
     std::string CarpetaDia() const;                  // dentro de ella, la del día
     std::string CarpetaClips() const;                // donde se graba la imagen de las tomas SDI
     static double MbS(int codec, double fps = 25);   // lo que ocupa en HD, en megabytes por segundo
+    void MideDisco();                                // en otro hilo: un disco dormido o de red puede tardar
     double MinutosDisco();                           // para las tomas SDI que hay, todas a la vez; −1 si no se graba su imagen
     double libreDisco = -1, cadaDisco = 5;           // bytes, y cada cuánto se mira
     bool grabando = false;                           // alguna
@@ -337,14 +338,17 @@ private:
     struct Encargo;
     std::unique_ptr<Encargo> encargo_;
     std::vector<std::future<void>> capturas_;
-    std::future<unsigned long long> mideDisco_;
+    struct Medida { std::atomic<bool> fin{false}; double libre = 0; };
+    std::shared_ptr<Medida> mide_;
+    std::string dirMedida_;
     double tDisco_ = -99;
     std::string ultimaCaptura_;
     void SigueExportando();
     bool Dispon(const std::vector<PasoColor>& ps, std::string& err);
     bool Fotograma(const Clip& c, double t, int ancho, const std::vector<PasoColor>& ps, Imagen8& im, std::string& err);  // t, desde el principio del clip
     std::vector<Original> ocf_;
-    std::future<std::vector<Original>> buscaOcf_;
+    struct Rastreo { std::atomic<bool> para{false}, fin{false}; std::vector<Original> v; };
+    std::shared_ptr<Rastreo> rastreo_;               // la búsqueda de originales; la que sobra se para sola
     int PonLlegados(const Lectura& q, std::vector<Llegado>& v);  // aplica los seguros; devuelve cuántos
     void VigilaImportar();
     void Termina(const std::string& archivo);        // lo aparta cuando ya no queda nada suyo por revisar

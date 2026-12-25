@@ -16,7 +16,7 @@ void Estructura(const std::string& dir);             // crea la carpeta y las de
 
 bool Existe(const std::string& ruta);
 bool EsCarpeta(const std::string& ruta);
-struct Cosa { std::string nombre; bool carpeta = false; unsigned long long bytes = 0; long long fecha = 0; };
+struct Cosa { std::string nombre; bool carpeta = false, enlace = false; unsigned long long bytes = 0; long long fecha = 0; };
 std::vector<Cosa> Lista(const std::string& dir);     // por orden alfabético
 bool Copia(const std::string& de, const std::string& a);  // un archivo o una carpeta entera
 bool Mueve(const std::string& de, const std::string& a);
