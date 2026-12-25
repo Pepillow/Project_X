@@ -16,6 +16,7 @@
 class Interfaz {
 public:
     explicit Interfaz(Motor& m) : m(m) {}
+    void AbreMenu(const std::string& que, const std::string& id) { menu = que; menuId = id; abreMenu = true; }  // para las pruebas
     void Dibuja();  // un cuadro
     void Suelta(const std::vector<std::string>& archivos, float x, float y);  // arrastrados a la ventana
 
@@ -149,6 +150,7 @@ private:
     std::string conAtajo_[4];
     int conAtajoN_ = 0;
     void Menus();
+    void PegaNodoAqui();             // el nodo copiado, en el look de la cámara elegida
     void DialogoExportar();
     void DialogoGrupo();
     // otras

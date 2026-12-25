@@ -25,7 +25,7 @@ struct NodoColor {
     std::string salida;                // en qué salida va ("" = en todas)
     bool principal = false;            // sin ACES: el LUT que hace de ODT
     bool apagado = false;              // ni se ve ni se exporta, sin perder lo que lleva
-    double fuerza = 1;                 // curvas y LUT: cuánto de lo que hacen, de 0 a 1
+    std::string copia;                 // si se ha copiado para pegarlo en otros clips: el mismo en todos los que lo llevan
     bool EsSalida() const { return t == Nodo::Odt || principal; }
     bool Fijo() const { return t == Nodo::Idt || EsSalida(); }
     bool Apagado() const { return apagado && !Fijo(); }
@@ -61,6 +61,18 @@ int NodoEnSalida(Look& l, int nodo, const std::string& sal, const std::string& a
 std::string AnadeSalida(Look& l);
 void QuitaSalida(Look& l, const std::string& sal);
 void ResetColor(Look& l);
+std::string NombreNodo(const NodoColor& n);
+bool IgualNodo(const NodoColor& a, const NodoColor& b);                         // si hacen lo mismo
+// Copiar un nodo suelto y pegarlo en otros looks: se añade a lo que ya llevan, sin tocar lo demás
+struct NodoCopiado {
+    NodoColor n;
+    bool hay = false, despues = false, enCdl = false, aces = true;              // detrás de la ODT; entre los que se unen en el CDL
+    std::string clase;                                                          // "SDR" o "HDR" si iba solo en esa salida
+};
+enum class Pegado { Puesto, Estaba, SinSalida };
+NodoCopiado CopiaNodo(Look& l, int i);                                          // marca el de 'l', para reconocerlo después
+Pegado PegaNodo(Look& l, const NodoCopiado& c, int* donde = nullptr);
+int NodoCopia(const Look& l, const std::string& copia);                         // dónde está, o −1
 bool IgualLook(const Look& a, const Look& b);                                   // si se ven y se exportan igual
 bool TieneCurvasOLut(const Look& l);                                            // no cabe entero en un CDL
 // Cámaras enlazadas: lo que ha cambiado de 'antes' a 'ahora', llevado a otro look. Los mandos se mueven lo mismo, así que cada cámara
@@ -236,7 +248,7 @@ template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::stri
         suelta();
         PasoColor p;
         if (n.t == Nodo::Hue || n.t == Nodo::Curvas) {
-            if (vista == 0 && PasoDeCurvas(n.c, n.t == Nodo::Hue, despues, p, n.fuerza)) r.push_back(p);
+            if (vista == 0 && PasoDeCurvas(n.c, n.t == Nodo::Hue, despues, p)) r.push_back(p);
             continue;
         }
         if (n.t == Nodo::Lut) {
@@ -244,7 +256,6 @@ template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::stri
             if (k < 0) continue;
             p.tipo = PasoColor::Lut;
             p.lut = k;
-            p.escala = n.principal ? 1.f : (float)n.fuerza;
         } else {
             p.tipo = PasoColor::Transforma;
             p.id = (n.t == Nodo::Idt ? "idt/" : "odt/") + n.nombre;

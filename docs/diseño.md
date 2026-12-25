@@ -1,6 +1,6 @@
 # Programa de color en set: documento de diseño
 
-Copia del 24/12/2026
+Copia del 25/12/2026
 
 ## Objetivo y alcance
 
@@ -77,7 +77,9 @@ Las transformaciones se toman de OpenColorIO: desde la 2.5 trae configuraciones 
 
 **Un solo CDL por clip:** todos los nodos CDL seguidos se unen en uno, y la imagen se calcula con ese CDL unido. Así lo que se ve es lo que se exporta.
 
-**Apagar un nodo e intensidad (de prueba, 25/12/2026):** el punto de cada nodo lo apaga sin perder lo que lleva; apagado, ni se ve ni se exporta. Las curvas y los LUT tienen «Intensidad», de 0 a 100 %, que también va en el CLF y en el LUT. No es lo mismo que «Sin CDL», que solo cambia el monitor del DIT. Si a Edu no le convence, se quita.
+**Apagar un nodo (25/12/2026):** el punto de cada nodo lo apaga sin perder lo que lleva; apagado, ni se ve ni se exporta. No es lo mismo que «Sin CDL», que solo cambia el monitor del DIT. La intensidad por nodo se ha quitado: un LUT tiene que ser el mismo que usan el laboratorio o el data wrangler.
+
+**Copiar un nodo a varios clips (25/12/2026):** clic derecho en el nodo, «Copiar nodo»; clic derecho en los clips elegidos o en un grupo, «Pegar nodo». Se añade a lo que ya lleva cada clip, sin tocar su igualación, y un CDL se une a los demás CDL. Los clips que ya lo tienen no lo repiten: se puede cambiar o quitar en todos a la vez. La IDT, la ODT y el LUT de salida van con el look entero.
 
 AMF (el archivo de metadatos de ACES) y CLF (el formato común de LUT) son estándares de ACES: llevan a postproducción la cadena entera, no solo el CDL.
 
@@ -171,7 +173,7 @@ Cada salida es un destino con su propia vista (una cámara, el multiview o un cl
 
 **Look en la cámara:** queda dentro del clip, así que una vez grabado no se retoca: en playback sus mandos salen apagados y se dice por qué. En la ALEXA 35 hay dos formas. «CDL y LUT, en log»: el CDL viaja como CDL y el resto, en un LUT de LogC4 a LogC4; la conversión a pantalla la pone la cámara. «Todo en un LUT»: el look entero, con ACES, va como transformación de pantalla; el CDL del clip queda neutro y mientras graba no se puede cambiar. La cámara necesita un look editable, no el de fábrica. En RED solo se manda el CDL. Para ARRI hace falta la especificación de CAP, que da su programa de socios.
 
-**La cámara por red (25/12/2026; probada con cámaras simuladas):** con su IP, el programa sabe si está grabando, su nombre de clip, EI, ND, obturador, FPS y blanco, y eso arranca y para la grabación con cualquier tarjeta de vídeo. Como el aviso llega hasta un segundo tarde, se guardan siempre los últimos segundos de imagen y el clip empieza un poco antes. El orden de lo que manda es la señal SDI, luego la imagen y luego la red. ARRI, por la web que lleva dentro la cámara; RED KOMODO y V-RAPTOR, por RCP2; Sony VENICE, por su Web Remote, con usuario y contraseña y un solo programa conectado a la vez. Cualquier cámara se suelta con un botón para que entre otro programa. Una VENICE además se suelta sola al pasar a otro programa, salvo si está grabando o si el trigger armado depende de ella. FX3, FX6 y BURANO usan otro sistema de Sony, con sus condiciones de licencia, y no están.
+**La cámara por red (25/12/2026; probada con cámaras simuladas):** con su IP, el programa sabe si está grabando, su nombre de clip, EI, ND, obturador, FPS y blanco, y eso arranca y para la grabación con cualquier tarjeta de vídeo. Como el aviso llega hasta un segundo tarde, se guardan siempre los últimos segundos de imagen y el clip empieza un poco antes. El orden de lo que manda es la señal SDI, luego la imagen y luego la red. ARRI, por la web que lleva dentro la cámara; RED KOMODO y V-RAPTOR, por RCP2; Sony VENICE, por su Web Remote, con usuario y contraseña y un solo programa conectado a la vez. Todas se sueltan solas al pasar a otro programa y se conectan al volver, salvo si están grabando o si el trigger armado depende de ellas; en Ajustes › General se cambia para que sigan conectadas. También se suelta una a mano, con su botón, para usarla desde otro aparato. FX3, FX6 y BURANO usan otro sistema de Sony, con sus condiciones de licencia, y no están.
 
 **REC leído en la imagen (25/12/2026; probado con señal simulada):** si la cámara saca sus datos en la imagen, se pone un recuadro sobre donde dice si está grabando y se le enseña cómo se ve en espera y grabando. Desde ahí compara cada cuadro, así que el clip lleva los mismos cuadros que la cámara. Sirve con cualquier tarjeta. El recuadro se guarda para cada modelo de cámara, porque cada fabricante pone el REC en un sitio y a su manera: se enseña una vez y sale puesto en las demás de ese modelo.
 
@@ -331,7 +333,7 @@ Después, como fase 7: **compartir proyectos entre unidades.** Un puesto por DIT
 - La cámara por red: ARRI, RED y Sony VENICE, con trigger, datos y mandos. Falta probarla con cámaras de verdad.
 - REC leído en la imagen, para las tarjetas que no lo dan.
 - Router de vídeo que sigue a «Privado», con combinaciones.
-- Apagar un nodo e intensidad, de prueba.
+- Apagar un nodo, y copiar uno para pegarlo en varios clips.
 
 ### Lo siguiente (dibujado en el boceto)
 
@@ -341,7 +343,7 @@ Después, como fase 7: **compartir proyectos entre unidades.** Un puesto por DIT
 
 ### Por decidir
 
-- Nodos: guardar uno suelto para otro look y enlazarlo él solo entre cámaras.
+- Nodos: guardar uno suelto en Looks y enlazarlo él solo entre cámaras.
 - Etalonar varios clips a la vez, moviendo lo mismo en todos.
 - Foto: una entrada en la biblioteca con la imagen en log y su look, sin grabar vídeo.
 - Elegir el cuadro de la miniatura, marcas con nombre y color, y exportar una imagen por marca.

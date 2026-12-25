@@ -1,6 +1,7 @@
 #include "Modelo.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -249,18 +250,19 @@ void PonPipeline(Look& l, Pipe p) {
     l.nodos = v;
 }
 
-int AnadeNodo(Look& l, Nodo t) {
-    int j = (int)l.nodos.size(), cdls = 0;
-    for (int i = (int)l.nodos.size() - 1; i >= 0; --i) {
-        if (l.nodos[i].EsSalida()) j = i;
-        if (l.nodos[i].t == Nodo::Cdl) ++cdls;
-    }
-    if (t == Nodo::Cdl) {  // con los demás CDL, para que se una a ellos
+static int Sitio(const Look& l, bool cdl) {  // delante de la ODT; un CDL, con los demás CDL, para que se una a ellos
+    int j = (int)l.nodos.size();
+    for (int i = (int)l.nodos.size() - 1; i >= 0; --i) if (l.nodos[i].EsSalida()) j = i;
+    if (cdl) {
         const auto d = Destinos(l, l.salidas[0]);
         j = 0;
         for (int i = 0; i < (int)l.nodos.size(); ++i)
             if (d[i] == Destino::Cdl || l.nodos[i].t == Nodo::Idt) j = i + 1;
     }
+    return j;
+}
+int AnadeNodo(Look& l, Nodo t) {
+    const int j = Sitio(l, t == Nodo::Cdl), cdls = (int)std::count_if(l.nodos.begin(), l.nodos.end(), [](const NodoColor& n) { return n.t == Nodo::Cdl; });
     l.nodos.insert(l.nodos.begin() + j, NodoNuevo(t, t == Nodo::Cdl ? "CDL " + std::to_string(cdls + 1) : ""));
     return j;
 }
@@ -309,17 +311,60 @@ std::string AnadeSalida(Look& l) {
     return id;
 }
 
+bool IgualNodo(const NodoColor& x, const NodoColor& y) {
+    const Mandos &g = x.g, &h = y.g;
+    auto curvas = [](const NodoColor& n) { Curvas c; for (const auto& q : n.c) if (!CurvaNeutra(q.first, q.second)) c.insert(q); return c; };
+    if (x.t != y.t || curvas(x) != curvas(y) || (x.t != Nodo::Cdl && x.nombre != y.nombre) || x.Apagado() != y.Apagado()) return false;
+    if (g.exp != h.exp || g.con != h.con || g.temp != h.temp || g.tinte != h.tinte || g.sat != h.sat) return false;
+    for (int k = 0; k < 3; ++k) if (g.gain[k] != h.gain[k] || g.lift[k] != h.lift[k] || g.gamma[k] != h.gamma[k]) return false;
+    return true;
+}
 bool IgualLook(const Look& a, const Look& b) {
     if (a.p != b.p || a.Comprime() != b.Comprime() || a.salidas != b.salidas || a.nodos.size() != b.nodos.size()) return false;
-    for (size_t i = 0; i < a.nodos.size(); ++i) {
-        const NodoColor &x = a.nodos[i], &y = b.nodos[i];
-        const Mandos &g = x.g, &h = y.g;
-        auto curvas = [](const NodoColor& n) { Curvas c; for (const auto& q : n.c) if (!CurvaNeutra(q.first, q.second)) c.insert(q); return c; };
-        if (x.t != y.t || x.salida != y.salida || curvas(x) != curvas(y) || (x.t != Nodo::Cdl && x.nombre != y.nombre) || x.Apagado() != y.Apagado() || (x.t != Nodo::Cdl && x.fuerza != y.fuerza)) return false;
-        if (g.exp != h.exp || g.con != h.con || g.temp != h.temp || g.tinte != h.tinte || g.sat != h.sat) return false;
-        for (int k = 0; k < 3; ++k) if (g.gain[k] != h.gain[k] || g.lift[k] != h.lift[k] || g.gamma[k] != h.gamma[k]) return false;
-    }
+    for (size_t i = 0; i < a.nodos.size(); ++i) if (a.nodos[i].salida != b.nodos[i].salida || !IgualNodo(a.nodos[i], b.nodos[i])) return false;
     return true;
+}
+
+std::string NombreNodo(const NodoColor& n) {
+    return n.t == Nodo::Hue ? "Curvas de hue" : n.t == Nodo::Curvas ? "Curvas RGB" : n.t == Nodo::Lut ? "LUT " + (n.nombre.empty() ? std::string("sin elegir") : n.nombre) : n.nombre;
+}
+int NodoCopia(const Look& l, const std::string& copia) {
+    for (size_t i = 0; i < l.nodos.size(); ++i) if (!copia.empty() && l.nodos[i].copia == copia) return (int)i;
+    return -1;
+}
+NodoCopiado CopiaNodo(Look& l, int i) {
+    NodoCopiado r;
+    if (i < 0 || i >= (int)l.nodos.size() || l.nodos[i].Fijo()) return r;
+    NodoColor& n = l.nodos[i];
+    if (n.copia.empty()) {
+        static int van = 0;
+        n.copia = "n" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()) + "-" + std::to_string(++van);
+    }
+    r.hay = true;
+    r.n = n;
+    r.n.salida.clear();
+    r.aces = l.Aces();
+    for (int k = 0; k < i; ++k) r.despues = r.despues || l.nodos[k].EsSalida();
+    if (n.t == Nodo::Cdl) { Look q = l; q.nodos[i].apagado = false; r.enCdl = Destinos(q, n.salida.empty() ? l.salidas[0] : n.salida)[i] == Destino::Cdl; }
+    if (!n.salida.empty() && l.salidas.size() > 1) r.clase = SalidaCorta(NodoDeSalida(l, n.salida)).substr(0, 3);
+    return r;
+}
+Pegado PegaNodo(Look& l, const NodoCopiado& c, int* donde) {
+    if (NodoCopia(l, c.n.copia) >= 0) { if (donde) *donde = NodoCopia(l, c.n.copia); return Pegado::Estaba; }
+    NodoColor n = c.n;
+    if (!c.clase.empty()) {  // iba solo en SDR o solo en HDR
+        std::string sal;
+        for (const auto& s : l.salidas) if (sal.empty() && SalidaCorta(NodoDeSalida(l, s)).compare(0, 3, c.clase) == 0) sal = s;
+        if (sal.empty()) return Pegado::SinSalida;
+        if (l.salidas.size() > 1) n.salida = sal;
+    }
+    if (n.t == Nodo::Cdl && std::none_of(l.nodos.begin(), l.nodos.end(), [](const NodoColor& x) { return x.t == Nodo::Cdl && !x.g.Cero(); })) l.cdlEnAces = l.Aces();
+    n.c[kMarca] = {};
+    l.nodos.insert(l.nodos.begin() + (c.despues ? (int)l.nodos.size() : Sitio(l, c.enCdl)), n);
+    l = Ordena(l, n.salida.empty() ? l.salidas[0] : n.salida);
+    const int i = QuitaMarca(l);
+    if (donde) *donde = i;
+    return Pegado::Puesto;
 }
 
 void QuitaSalida(Look& l, const std::string& sal) {
@@ -332,7 +377,7 @@ void QuitaSalida(Look& l, const std::string& sal) {
 void ResetColor(Look& l) {
     for (auto& n : l.nodos) {
         if (n.t == Nodo::Cdl) n.g = Mandos();
-        if (n.t == Nodo::Hue || n.t == Nodo::Curvas) { n.c.clear(); n.fuerza = 1; }
+        if (n.t == Nodo::Hue || n.t == Nodo::Curvas) n.c.clear();
     }
 }
 
@@ -627,14 +672,14 @@ Look Traslada(const Look& antes, const Look& ahora, const Look& otro, bool& ente
         if (!MismaForma(antes, otro)) { entero = false; return r; }
         r = ConSuIdt(ahora, otro);
         const auto q = Parejas(ahora.nodos, otro.nodos);
-        for (size_t i = 0; i < r.nodos.size(); ++i) if (q[i] >= 0 && r.nodos[i].t != Nodo::Idt && !r.nodos[i].EsSalida()) { r.nodos[i].g = otro.nodos[q[i]].g; r.nodos[i].c = otro.nodos[q[i]].c; r.nodos[i].apagado = otro.nodos[q[i]].apagado; r.nodos[i].fuerza = otro.nodos[q[i]].fuerza; if (r.nodos[i].t == Nodo::Lut) r.nodos[i].nombre = otro.nodos[q[i]].nombre; }
+        for (size_t i = 0; i < r.nodos.size(); ++i) if (q[i] >= 0 && r.nodos[i].t != Nodo::Idt && !r.nodos[i].EsSalida()) { r.nodos[i].g = otro.nodos[q[i]].g; r.nodos[i].c = otro.nodos[q[i]].c; r.nodos[i].apagado = otro.nodos[q[i]].apagado; if (r.nodos[i].t == Nodo::Lut) r.nodos[i].nombre = otro.nodos[q[i]].nombre; }
         return r;
     }
     const auto q = Parejas(ahora.nodos, r.nodos);
     for (size_t i = 0; i < ahora.nodos.size(); ++i) {
         const NodoColor &a = antes.nodos[i], &b = ahora.nodos[i];
         const Mandos &x = a.g, &y = b.g;
-        bool toca = a.nombre != b.nombre || a.c != b.c || a.apagado != b.apagado || a.fuerza != b.fuerza || x.exp != y.exp || x.con != y.con || x.temp != y.temp || x.tinte != y.tinte || x.sat != y.sat;
+        bool toca = a.nombre != b.nombre || a.c != b.c || a.apagado != b.apagado || x.exp != y.exp || x.con != y.con || x.temp != y.temp || x.tinte != y.tinte || x.sat != y.sat;
         for (int k = 0; k < 3; ++k) toca = toca || x.gain[k] != y.gain[k] || x.lift[k] != y.lift[k] || x.gamma[k] != y.gamma[k];
         if (!toca || b.t == Nodo::Idt) continue;
         if (q[i] < 0) { entero = false; continue; }
@@ -642,7 +687,6 @@ Look Traslada(const Look& antes, const Look& ahora, const Look& otro, bool& ente
         Mandos& g = n.g;
         if (a.nombre != b.nombre) n.nombre = b.nombre;
         if (a.apagado != b.apagado) n.apagado = b.apagado;
-        if (a.fuerza != b.fuerza) n.fuerza = b.fuerza;
         for (const auto& c : b.c) { const auto j = a.c.find(c.first); if (j == a.c.end() || j->second != c.second) n.c[c.first] = c.second; }
         for (const auto& c : a.c) if (!b.c.count(c.first)) n.c.erase(c.first);
         Mueve(x.exp, y.exp, 0, false, -3, 3, g.exp);

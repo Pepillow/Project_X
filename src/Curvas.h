@@ -19,5 +19,5 @@ bool CurvaNeutra(const std::string& id, const std::vector<double>& p);
 double CurvaValor(const std::string& id, const std::vector<double>& p, double x);
 std::vector<double> CurvaVieja(const std::string& id, const std::vector<double>& v);  // de antes, con valores en sitios fijos
 // Un paso de la GPU con la curva ya tabulada. 'luz': la imagen ya está convertida para la pantalla (detrás de la ODT)
-bool PasoDeCurvas(const Curvas& c, bool hue, bool luz, PasoColor& p, double fuerza = 1);  // fuerza: cuánto de lo que hacen, de 0 a 1
+bool PasoDeCurvas(const Curvas& c, bool hue, bool luz, PasoColor& p);
 void AplicaCurvas(const PasoColor& p, float rgb[3]);                             // lo mismo que hace la GPU, en la CPU

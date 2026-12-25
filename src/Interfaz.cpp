@@ -1011,7 +1011,8 @@ void Interfaz::PanelNodos(Look& l, bool& cambia) {
             if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("nodo")) { de = *(const int*)pl->Data; aa = i; }
             ImGui::EndDragDropTarget();
         }
-        Tip("Arrastra para cambiar el orden");
+        if (enc && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) { nodo = i; menu = "nodo"; menuId = std::to_string(i); abreMenu = true; }
+        Tip(n.Fijo() ? "Arrastra para cambiar el orden" : "Arrastra para cambiar el orden. Clic derecho: copiarlo, para pegarlo en varios clips");
         const char* tipos[] = {"IDT", "CDL", "HUE", "CRV", "LUT", "ODT"};
         std::string nom = n.t == Nodo::Hue ? "Curvas de hue" : n.t == Nodo::Curvas ? "Curvas RGB" : n.nombre;
         if (n.t == Nodo::Odt) nom = n.nombre.substr(n.nombre.find(" · ") + 4);
@@ -1062,7 +1063,6 @@ void Interfaz::PanelNodos(Look& l, bool& cambia) {
                 NodoColor& q = l.nodos[i];
                 q.g = Mandos();
                 q.c.clear();
-                q.fuerza = 1;
                 if (q.t == Nodo::Lut) q.nombre.clear();
                 cambia = true;
             }
@@ -1079,10 +1079,6 @@ void Interfaz::PanelNodos(Look& l, bool& cambia) {
     if (quita >= 0) { l.nodos.erase(l.nodos.begin() + quita); nodo = -1; cambia = true; for (int i = 0; i < (int)l.nodos.size(); ++i) if (l.nodos[i].t == Nodo::Cdl) { nodo = i; break; } }
 }
 
-static void Intensidad(NodoColor& n, bool& cambia) {
-    double v = std::round(n.fuerza * 100);
-    if (BarraFila("Intensidad", v, 0, 100, 100, std::to_string(std::lround(v)) + " %", n.t == Nodo::Lut ? "Mezcla el LUT con la imagen sin él: para suavizar uno que se pasa. Con un LUT que lleva el log a pantalla no tiene sentido" : "Cuánto de lo que hacen las curvas de este nodo")) { n.fuerza = std::round(v) / 100; cambia = true; }
-}
 void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
     if (nodo < 0 || nodo >= (int)l.nodos.size()) return;
     if (l.salidas.size() > 1 && l.nodos[nodo].t != Nodo::Idt && !l.nodos[nodo].EsSalida()) {
@@ -1170,7 +1166,6 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         bool antes = false;
         for (int i : sq) { if (i == nodo) { antes = true; break; } if (l.nodos[i].EsSalida()) break; }
         if (!n.principal && l.Aces()) Parrafo(antes ? "Va antes de la ODT: el LUT tiene que estar hecho para ACEScct." : "Va después de la ODT: recibe la imagen ya convertida para la pantalla.");
-        if (!n.principal && !n.nombre.empty()) Intensidad(n, cambia);
     } else if (n.t == Nodo::Hue || n.t == Nodo::Curvas) {
         const bool hue = n.t == Nodo::Hue;
         const std::vector<std::string> ids = hue ? std::vector<std::string>{"hh", "hs", "hl", "ls", "ss"} : std::vector<std::string>{"m", "r", "g", "b"};
@@ -1187,7 +1182,6 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         const std::map<std::string, const char*> que = {{"hh", "Cambia un color por otro: arriba y abajo giran el tono, hasta 60°."}, {"hs", "Satura o desatura solo ese color."}, {"hl", "Sube o baja la luz de ese color. Los grises no se mueven."},
             {"ls", "Saturación según la luz: a la izquierda, las sombras."}, {"ss", "Saturación según lo saturado que ya esté."}, {"m", "Los tres canales a la vez."}, {"r", "Solo el rojo."}, {"g", "Solo el verde."}, {"b", "Solo el azul."}};
         Parrafo(std::string(que.at(cu)) + " Clic en la curva: punto nuevo. Doble clic en un punto: quitarlo.", kGris2, 11);
-        Intensidad(n, cambia);
     } else {
         Mandos& g = n.g;
         const bool era = g.Cero();
@@ -1304,6 +1298,19 @@ void Interfaz::PegaLook(const std::vector<std::string>& v) {
     for (const auto& x : v) m.PonLookClip(x, m.portapapeles);
 }
 
+void Interfaz::PegaNodoAqui() {
+    Camara& c = m.Cam(cam);
+    const Look antes = m.LookDe(c);
+    Look l = antes;
+    int i = nodo;
+    const Pegado p = PegaNodo(l, m.nodoCopiado, &i);
+    if (p == Pegado::SinSalida) { Avisa("Aquí no hay salida " + m.nodoCopiado.clase + ", y ese nodo solo va en ella"); return; }
+    nodo = i;
+    if (p == Pegado::Estaba) { Avisa("Ese nodo ya está"); return; }
+    const std::string no = m.Reparte(c, antes, l);
+    if (!no.empty()) Avisa(no);
+}
+
 void Interfaz::Menus() {
     if (abreMenu) { ImGui::OpenPopup("menu"); abreMenu = false; }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(P(5), P(5)));
@@ -1316,7 +1323,26 @@ void Interfaz::Menus() {
             for (const auto& r : m.AmfDe(l)) n += r.compare(r.size() - 4, 4, ".amf") == 0;
             if (n && Item(("Quitar " + std::to_string(n) + " AMF de " + (n == 1 ? "su original" : "los originales")).c_str(), true, "Borra solo los .amf y .clf que copió este programa junto a los originales de cámara")) m.QuitaAmf(l);
         };
-        if (menu == "live") {
+        auto pegaNodo = [&](const std::vector<std::string>& l) {  // el nodo copiado, en estos clips
+            if (!m.nodoCopiado.hay || l.empty()) return;
+            int estan = 0, otros = 0;
+            for (const auto& x : l) { const Look q = m.LookDeClip(x); const int i = NodoCopia(q, m.nodoCopiado.n.copia); estan += i >= 0; otros += i >= 0 && !IgualNodo(q.nodos[i], m.nodoCopiado.n); }
+            const std::string n = NombreNodo(m.nodoCopiado.n), en = l.size() == 1 ? "" : " en los " + std::to_string(l.size());
+            if (Item(("Pegar nodo" + en).c_str(), estan < (int)l.size(), ("«" + n + "». Se añade a lo que ya lleva cada clip, sin tocar lo demás").c_str())) Avisa(m.PegaNodoEn(l, Motor::Pega));
+            if (otros && Item(("Cambiar ese nodo en " + Clips(otros)).c_str(), true, "Ya lo tienen, pero no como lo has copiado ahora: lo deja igual en todos")) Avisa(m.PegaNodoEn(l, Motor::Cambia));
+            if (estan && Item(("Quitar ese nodo de " + Clips(estan)).c_str(), true, ("Quita solo «" + n + "»").c_str())) Avisa(m.PegaNodoEn(l, Motor::Quita));
+        };
+        if (menu == "nodo") {
+            Camara& c = m.Cam(cam);
+            const Look l = m.LookDe(c);
+            const int i = atoi(menuId.c_str());
+            if (i < 0 || i >= (int)l.nodos.size()) ImGui::CloseCurrentPopup();
+            else {
+                titulo("Nodo · " + NombreNodo(l.nodos[i]));
+                if (Item("Copiar nodo", !l.nodos[i].Fijo(), l.nodos[i].Fijo() ? "La IDT y la ODT van con el look entero" : "Después, clic derecho en los clips elegidos o en un grupo: «Pegar nodo»")) { nodo = i; Haz("nodo_copia"); }
+                if (m.nodoCopiado.hay && Item("Pegar nodo", NodoCopia(l, m.nodoCopiado.n.copia) < 0, ("«" + NombreNodo(m.nodoCopiado.n) + "», aquí").c_str())) PegaNodoAqui();
+            }
+        } else if (menu == "live") {
             Camara& c = m.Cam(menuId[0]);
             titulo("Directo · cámara " + menuId);
             if (Item("Configurar la entrada…", true, "Toma SDI, cámara, curva y LUT box")) entradaDe = c.id;
@@ -1360,6 +1386,7 @@ void Interfaz::Menus() {
             }
             if (std::any_of(l.begin(), l.end(), [&](const std::string& x) { return ParejaDe(x).con.size() > 1; }) && Item("Desenlazar", true, "Al reproducirlo saldrá solo, y la otra cámara seguirá en directo")) m.pr.Separa(l);
             if (Item(uno ? "Pegar look" : ("Pegar look en los " + std::to_string(l.size())).c_str(), m.hayPortapapeles)) PegaLook(l);
+            pegaNodo(l);
             if (Item("Reset color", true, "Pone el CDL y las curvas a cero. Deja IDT, LUT y ODT"))
                 for (const auto& x : l) { Look q = m.borrador.count(x) ? m.borrador[x] : m.pr.Busca(x)->look; ResetColor(q); m.PonLookClip(x, q); }
             if (Item(cargar, true, uno ? "Con un solo CDL se carga en este clip, se llame como se llame" : "Cada uno en su clip, y solo en los elegidos")) CargaColor(l);
@@ -1385,6 +1412,7 @@ void Interfaz::Menus() {
             titulo(nom);
             if (Item(("Exportar " + Clips(l.size()) + "…").c_str(), !l.empty())) Exporta(l, nom);
             if (Item(cargar, !l.empty(), "Cada uno en su clip, y solo en los de este grupo")) CargaColor(l);
+            pegaNodo(l);
             quitaAmf(l);
             if (raiz) {
                 auto g = std::find_if(m.pr.grupos.begin(), m.pr.grupos.end(), [&](const Grupo& x) { return x.id == menuId; });
@@ -2145,6 +2173,9 @@ void Interfaz::VentanaAjustes() {
             TxtFila(!x.info.active ? "Desactivada por el perfil de la tarjeta" : q.empty() ? (x.info.hasInput && x.info.hasOutput ? "Libre · entrada o salida" : x.info.hasInput ? "Libre · entrada" : "Libre · salida") : "En uso: " + q, q.empty() ? kGris : kTexto, 13, false, 30);
         }
     } else if (ajuste == "general") {
+        nombre("Cámaras por red");
+        const int sc = Segmentos("suelta", {"Se sueltan al pasar a otro programa", "Siguen conectadas"}, m.sueltaCamaras ? 0 : 1, {"Al volver a este se conectan solas. No se sueltan mientras graban ni si el trigger armado depende de ellas", "Este programa tiene la prioridad. Para dejar una a otro, «Soltar» en el «•••» de su cámara"}, 30, true, 430);
+        if (sc >= 0) m.sueltaCamaras = sc == 0;
         nombre("Gráficos");
         TxtFila(m.error.empty() ? "Funcionando" : m.error, kTexto, 13, false, 30);
         nombre("Carpeta del programa");

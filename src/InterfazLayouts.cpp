@@ -347,7 +347,7 @@ void Interfaz::SueltaCamara(const Camara& c, Aparato& a, float w, float h) {
     b.margen = 6;
     b.fondo = a.suelta ? kAzul : kCampo2;
     b.texto = a.suelta ? 0xffffff : kTexto;
-    b.tip = a.suelta ? "Vuelve a entrar en la cámara. Antes hay que salir del otro programa" : c.rec ? "Mientras graba no se suelta" : c.sola ? "Solo deja entrar a un programa a la vez: suéltala para usar otro, por ejemplo en un iPad. En este ordenador se suelta sola al pasar a otro programa, si el trigger armado no depende de ella" : "Deja la cámara a otro programa hasta que pulses «Conectar». Mientras, no llegan su REC, sus datos ni sus mandos";
+    b.tip = a.suelta ? "Vuelve a entrar en la cámara. Antes hay que salir del otro programa" : c.rec ? "Mientras graba no se suelta" : "Deja la cámara a otro programa, por ejemplo en un iPad, hasta que pulses «Conectar». En este ordenador se suelta sola al pasar a otro programa: se cambia en Ajustes › General";
     ImGui::BeginDisabled(c.rec && !a.suelta);
     if (Boton(a.suelta ? "Conectar##suelta" : "Soltar##suelta", b)) a.suelta = !a.suelta;
     ImGui::EndDisabled();

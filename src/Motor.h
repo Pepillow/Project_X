@@ -183,6 +183,11 @@ public:
     int soloId = 0;
     std::map<std::string, Look> borrador, perdido;   // looks de playback sin guardar, y los que se dejaron sin guardar
     Look portapapeles;
+    NodoCopiado nodoCopiado;                         // uno suelto, para pegarlo en otros clips
+    void CopiaNodoDe(Camara& c, int i);
+    enum QueNodo { Pega, Cambia, Quita };
+    std::string PegaNodoEn(const std::vector<std::string>& clips, QueNodo que);  // devuelve qué ha pasado
+    Look LookDeClip(const std::string& id) const;    // con lo que se esté retocando en playback
     bool hayPortapapeles = false;
 
     Camara* Busca(char id);
@@ -241,6 +246,7 @@ public:
     void RecuerdaOjo(const Camara& c);               // ya enseñado: vale para las demás de ese modelo
     void TraeOjo(Camara& c);                         // el de su modelo, si no tiene el suyo
     bool OjoDeModelo(const Camara& c) const;         // es el guardado
+    bool sueltaCamaras = true;                       // las que van por red, al pasar a otro programa
     int frente = -1;                                 // para las pruebas: 1 o 0; −1, lo que diga el sistema
     char elegida = 'A';                              // la cámara elegida en Color: manda si dos comparten monitor
     void Cruza(const std::vector<std::pair<int, int>>& v);  // destino y lo que recibe; se salta lo que ya está

@@ -299,7 +299,7 @@ std::vector<Archivo> PreparaExportar(const Proyecto& p, const std::vector<const 
         return [k, l, s, nombre](std::string& d, std::string& err) {
             const auto ps = PasosClf(l, s, k->id);
             Lut3D x;
-            if (ps.size() == 1 && ps[0].tipo == PasoColor::Lut && ps[0].escala == 1) {  // un LUT solo: sus puntos, sin pasarlo por ningún sitio
+            if (ps.size() == 1 && ps[0].tipo == PasoColor::Lut) {  // un LUT solo: sus puntos, sin pasarlo por ningún sitio
                 for (const auto& n : l.nodos) if (n.t == Nodo::Lut && k->id(n.nombre) == ps[0].lut && k->cargado(n.nombre, x)) break;
                 bool cubo = x.size > 1;
                 for (int i = 0; i < 3; ++i) cubo = cubo && x.domainMin[i] == 0 && x.domainMax[i] == 1;

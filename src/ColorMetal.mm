@@ -53,7 +53,7 @@ fragment float4 PSLut(V in [[stage_in]], texture2d<float> src [[texture(0)]], te
         else if (f.z > f.x) v = (1 - f.y) * A + (f.y - f.z) * L(a.x, b.y, a.z) + (f.z - f.x) * L(a.x, b.y, b.z) + f.x * Z;
         else                v = (1 - f.y) * A + (f.y - f.x) * L(a.x, b.y, a.z) + (f.x - f.z) * L(b.x, b.y, a.z) + f.z * Z;
     }
-    return float4(mix(g.Dmin.rgb + x / (n - 1) * (g.Dmax.rgb - g.Dmin.rgb), v, g.S.x), 1);
+    return float4(v, 1);
 }
 // Curvas (Curvas.cpp hace lo mismo en la CPU): fila 0 y 1 de la tabla
 static float4 T(texture2d<float> tab, uint fila, float x) {
@@ -167,7 +167,6 @@ public:
                     const LutT& l = luts_[p.lut];
                     pso = &lutp_;
                     c.p[3] = (float)l.n;
-                    c.s[0] = p.escala;
                     memcpy(c.dmin, l.a, 12);
                     memcpy(c.dmax, l.b, 12);
                     lt = l.t;

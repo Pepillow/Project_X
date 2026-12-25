@@ -271,6 +271,7 @@ std::string Motor::TextoMontaje() const {
     f.F({"mesas", Num(c.bolas), Num(c.aros), c.sop ? "1" : "0", "-", c.a, c.b});
     for (const auto& x : c.atajos) f.F({"atajo", x.first, x.second});
     for (const auto& o : ojos) f.F({"ojode", o.first, "1", Num(o.second.x), Num(o.second.y), Num(o.second.w), Num(o.second.h), EnHex(o.second.espera), EnHex(o.second.graba)});
+    f.F({"camaras_red", sueltaCamaras ? "1" : "0"});
     if (!router.marca.empty() || !router.comb.empty()) f.F({"router", router.marca, router.ip, router.clave});
     if (!router.fuera.empty()) { Fila v = {"rfuera"}; for (int k : router.fuera) v.push_back(std::to_string(k)); f.F(v); }
     for (const auto& x : router.comb) { Fila v = {"comb", x.nombre}; for (int k : x.ruta) v.push_back(std::to_string(k)); f.F(v); }
@@ -279,12 +280,14 @@ std::string Motor::TextoMontaje() const {
 void Motor::LeeMontaje(const std::string& t) {
     router = ConfigRouter();
     ojos.clear();
+    sueltaCamaras = true;
     auto ojo = [](const Fila& a) { Ojo o; o.on = a[2] == "1"; o.x = ANum(a, 3, .8); o.y = ANum(a, 4); o.w = ANum(a, 5, .1); o.h = ANum(a, 6, .06); o.espera = DeHex(a[7]); o.graba = DeHex(a[8]); return o; };
     std::vector<Fila> cs, ss, as;
     for (const Fila& v : LeeFilas(t)) {
         if (v[0] == "camara" && v.size() >= 13 && v[1].size() == 1 && v[1][0] >= 'A' && v[1][0] < 'A' + kMaxCams) cs.push_back(v);
         if (v[0] == "salida" && v.size() >= 7) ss.push_back(v);
         if ((v[0] == "aparato" || v[0] == "ojo") && v.size() >= 9 && !v[1].empty()) as.push_back(v);
+        if (v[0] == "camaras_red") sueltaCamaras = ATexto(v, 1, "1") == "1";
         if (v[0] == "ojode" && v.size() >= 9) ojos[v[1]] = ojo(v);
         if (v[0] == "cruce" && v.size() >= 5 && !v[1].empty()) as.push_back(v);
         if (v[0] == "router" && v.size() >= 4) { router.marca = v[1]; router.ip = v[2]; router.clave = v[3]; }
@@ -495,6 +498,47 @@ void Motor::PonLook(Camara& c, const Look& l) {
         c.look = l;
         if (!c.privado) c.enviado = l;
     } else borrador[c.play] = l;
+}
+Look Motor::LookDeClip(const std::string& id) const {
+    const auto b = borrador.find(id);
+    if (b != borrador.end()) return b->second;
+    for (const auto& k : pr.clips) if (k.id == id) return k.look;
+    return Look();
+}
+void Motor::CopiaNodoDe(Camara& c, int i) {  // la marca va en el propio look, sin que cuente como un cambio
+    if (c.play.empty()) {
+        nodoCopiado = CopiaNodo(c.look, i);
+        if (nodoCopiado.hay && c.enviado.nodos.size() == c.look.nodos.size() && c.enviado.nodos[i].t == nodoCopiado.n.t) c.enviado.nodos[i].copia = nodoCopiado.n.copia;
+    } else if (const auto b = borrador.find(c.play); b != borrador.end()) nodoCopiado = CopiaNodo(b->second, i);
+    else if (Clip* k = pr.Busca(c.play)) nodoCopiado = CopiaNodo(k->look, i);
+}
+std::string Motor::PegaNodoEn(const std::vector<std::string>& ids, QueNodo que) {
+    int hechos = 0, estaban = 0, sin = 0, otro = 0;
+    for (const auto& id : ids) {
+        if (!pr.Busca(id)) continue;
+        Look l = LookDeClip(id);
+        const int i = NodoCopia(l, nodoCopiado.n.copia);
+        if (que == Pega) {
+            const Pegado p = PegaNodo(l, nodoCopiado);
+            if (p == Pegado::Estaba) { ++estaban; continue; }
+            if (p == Pegado::SinSalida) { ++sin; continue; }
+            otro += l.Aces() != nodoCopiado.aces;
+        } else {
+            if (i < 0) continue;
+            NodoColor& n = l.nodos[i];
+            if (que == Quita) l.nodos.erase(l.nodos.begin() + i);
+            else if (IgualNodo(n, nodoCopiado.n)) continue;
+            else { n.g = nodoCopiado.n.g; n.c = nodoCopiado.n.c; n.nombre = nodoCopiado.n.nombre; n.apagado = nodoCopiado.n.apagado; }
+        }
+        PonLookClip(id, l);
+        ++hechos;
+    }
+    auto clips = [](int n) { return n == 1 ? std::string("1 clip") : std::to_string(n) + " clips"; };
+    std::string r = que == Pega ? "Nodo pegado en " + clips(hechos) : que == Cambia ? "Nodo cambiado en " + clips(hechos) : "Nodo quitado de " + clips(hechos);
+    if (estaban) r += estaban == 1 ? ". 1 ya lo tenía" : ". " + std::to_string(estaban) + " ya lo tenían";
+    if (sin) r += ". " + clips(sin) + " sin salida " + nodoCopiado.clase;
+    if (otro) r += ". En " + clips(otro) + " con otro pipeline no se verá igual";
+    return r;
 }
 void Motor::PonLookClip(const std::string& id, const Look& l) {
     for (auto* v : {&cams, &refs}) for (auto& c : *v)
@@ -1221,10 +1265,10 @@ void Motor::CuidaRed() {
     for (auto& c : cams) {
         const Aparato* a = PorRed(c);
         const int marca = MarcaRed(c.modelo);
-        // Cualquiera se puede soltar a mano. A una VENICE solo puede entrar un programa, así que además se suelta sola al pasar a otro, salvo que
-        // haga falta para no perder una toma: grabando, o con el trigger armado y sin otro sitio por el que llegue el REC
+        // Al pasar a otro programa se sueltan todas, salvo que hagan falta para no perder una toma: grabando, o con el trigger armado y sin otro
+        // sitio por el que llegue el REC. Se puede quitar en Ajustes › General, y también soltar una a mano
         c.sola = a && marca == CamaraRed::Venice;
-        const bool falta = c.rec || (armado && !(c.dato.rec >= 0 && c.recDe != Camara::Red_)), fuera = c.sola && !falta && t - tFrente_ > 1.5, suelta = a && (a->suelta || fuera);
+        const bool falta = c.rec || (armado && !(c.dato.rec >= 0 && c.recDe != Camara::Red_)), fuera = sueltaCamaras && !falta && t - tFrente_ > 1.5, suelta = a && (a->suelta || fuera);
         const std::string va = !a || a->ip.empty() || marca < 0 || suelta ? "" : std::to_string(marca) + "|" + a->ip + "|" + a->usuario + "|" + a->clave;
         if (va != c.redVa) { c.redVa = va; c.tRed = t; }
         if (c.redDe != va && (va.empty() || (t - c.tRed > 1.2 && t - c.tSuelta > (c.sola ? 5 : 0)))) {  // no se llama a cada letra que se escribe; y una VENICE tarda unos segundos en dejar entrar a otro

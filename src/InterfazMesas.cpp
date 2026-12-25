@@ -49,6 +49,8 @@ const Accion kAcciones[] = {
     {"cortina", 54, "Cámaras", "Cortinilla con una referencia", "Comparar", false, "W"},
     {"guias", 55, "Cámaras", "Guías de encuadre", "Guias", false, "G"},
     {"nodo", 56, "Color", "Apagar o encender el nodo elegido", "Nodo", false, "N"},
+    {"nodo_copia", 57, "Color", "Copiar el nodo elegido", "Copia nodo", false, ""},
+    {"nodo_pega", 58, "Color", "Pegar el nodo en los clips elegidos", "Pega nodo", false, ""},
     {"cam_sig", 60, "Cámaras", "Cámara siguiente", "Camara +", false, "C"},
 };
 const Accion* Busca(const std::string& id) { for (const auto& a : kAcciones) if (id == a.id) return &a; return nullptr; }
@@ -163,6 +165,17 @@ bool Interfaz::Haz(const std::string& id) {
     else if (id == "descarta") { if (!Pendiente(c)) return false; Descarta(c); }
     else if (id == "sincdl") c.vista = c.vista == 1 ? 0 : 1;
     else if (id == "limpio") c.vista = c.vista == 2 ? 0 : 2;
+    else if (id == "nodo_copia") {
+        const Look l = m.LookDe(c);
+        if (nodo < 0 || nodo >= (int)l.nodos.size() || l.nodos[nodo].Fijo()) return false;
+        m.CopiaNodoDe(c, nodo);
+        Avisa("Nodo copiado: " + NombreNodo(m.nodoCopiado.n) + ". Elige los clips y clic derecho › «Pegar nodo»");
+    }
+    else if (id == "nodo_pega") {  // sin ningún clip elegido, en la cámara
+        if (!m.nodoCopiado.hay) return false;
+        if (sel.empty()) PegaNodoAqui();
+        else Avisa(m.PegaNodoEn(sel, Motor::Pega));
+    }
     else if (id == "copiar") { m.portapapeles = m.LookDe(c); m.hayPortapapeles = true; Avisa("Look copiado"); }
     else if (id == "pegar") { if (!m.hayPortapapeles) return false; m.PonLookUnidas(c, m.portapapeles); nodo = -1; }
     else if (id == "reset") { const Look a = m.LookDe(c); Look l = a; ResetColor(l); const std::string no = m.Reparte(c, a, l); if (!no.empty()) Avisa(no); }
@@ -278,6 +291,8 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
     else if (id == "privado") { k.a = "Privado"; vale = c.play.empty(); if (vale && c.privado) { enciende(0x5c4a15, kAmbar); k.b = Pendiente(m.Cam(cam)) ? "Enviar" : "Activado"; } }
     else if (id == "descarta") { k.a = "Descartar"; vale = Pendiente(m.Cam(cam)); }
     else if (id == "sincdl" || id == "limpio") { k.a = id == "limpio" ? "Limpio" : "Sin CDL"; if (c.vista == (id == "limpio" ? 2 : 1)) enciende(0x5c4a15, kAmbar); }
+    else if (id == "nodo_copia") { const Look l = m.LookDe(c); k.a = "Copiar\nnodo"; vale = nodo >= 0 && nodo < (int)l.nodos.size() && !l.nodos[nodo].Fijo(); }
+    else if (id == "nodo_pega") { k.a = "Pegar\nnodo"; vale = m.nodoCopiado.hay; k.b = !vale || sel.empty() ? "" : sel.size() == 1 ? "1 clip" : std::to_string(sel.size()) + " clips"; }
     else if (id == "copiar") k.a = "Copiar\nlook";
     else if (id == "pegar") { k.a = "Pegar\nlook"; vale = m.hayPortapapeles; }
     else if (id == "reset") k.a = "Reset\ncolor";

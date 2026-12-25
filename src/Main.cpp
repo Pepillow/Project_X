@@ -134,9 +134,6 @@ void PruebaColor(Prueba& p, ColorGpu& c, const ColorPaquete& q) {
         std::vector<float> ref(log.size());
         for (int i = 0; i < n; ++i) ApplyLut(l, &log[i * 3], &ref[i * 3]);
         if (pasa(900, {x}, "LUT 3D")) Compara(p, c, 902, ref, "LUT 3D de 65 puntos, tetraédrica", 0.6, 0.2);
-        x.escala = .4f;
-        for (size_t i = 0; i < ref.size(); ++i) ref[i] = std::clamp(log[i], 0.f, 1.f) * .6f + ref[i] * .4f;
-        if (pasa(900, {x}, "LUT 3D al 40 %")) Compara(p, c, 902, ref, "el mismo LUT al 40 %", 0.6, 0.2);
         c.BorraLut(x.lut);
     } else p.Di(false, "LUT de ARRI: " + err);
     for (int d : {900, 901, 902}) c.Libera(d);
@@ -166,7 +163,7 @@ void PruebaDatos(Prueba& p) {
     const int k = MueveNodo(l, "s1", j, (int)l.nodos.size() - 1);
     p.Di(l.nodos[k].t == Nodo::Curvas && Destinos(l, "s1")[k] == Destino::SoloLut, "arrastrada detrás de la ODT, solo va al LUT");
     p.Di(MueveNodo(l, "s1", 0, 2) == 0 && l.nodos[0].t == Nodo::Idt, "la IDT no se mueve");
-    {   // nodos apagados y con menos intensidad
+    {   // nodos apagados
         Look q = pr.clips[0].look;
         q.nodos[1].g = Mandos();
         q.nodos[1].g.sat = 1.3;
@@ -187,24 +184,52 @@ void PruebaDatos(Prueba& p) {
         const auto ps = PasosDe(q, "s1", 0, lut);
         p.Di(Destinos(q, "s1")[c2] == Destino::Cdl && Destinos(q, "s1")[k1] == Destino::Nada && std::none_of(ps.begin(), ps.end(), [](const PasoColor& x) { return x.tipo == PasoColor::Rgb; }), "una curva apagada ni se ve ni corta el CDL");
         q.nodos[k1].apagado = false;
-        q.nodos[k1].fuerza = .5;
-        PasoColor a, b;
-        PasoDeCurvas(q.nodos[k1].c, false, false, a);
-        PasoDeCurvas(q.nodos[k1].c, false, false, b, .5);
-        float x[3] = {.5f, .5f, .5f}, y[3] = {.5f, .5f, .5f};
-        AplicaCurvas(a, x);
-        AplicaCurvas(b, y);
-        p.Di(std::fabs(x[0] - .7f) < 1e-3 && std::fabs(y[0] - .6f) < 1e-3, "la curva a la mitad hace la mitad: de 0.5 a " + N(y[0]));
+        q.nodos[k1].copia = "n1";
         Filas f;
         PonLook(f, q);
         Look r;
         size_t i0 = 0;
         const auto v = LeeFilas(f.s);
-        p.Di(LeeLook(v, i0, r) && IgualLook(q, r) && r.nodos[k1].fuerza == .5, "y se guarda");
+        p.Di(LeeLook(v, i0, r) && IgualLook(q, r) && r.nodos[k1].copia == "n1", "y se guarda");
         bool en;
         Look t = q;
         t.nodos[k1].apagado = true;
         p.Di(Traslada(q, t, con, en).nodos[k1].apagado && en, "con las cámaras enlazadas se apaga en todas");
+    }
+    {   // copiar un nodo suelto a clips ya igualados
+        Look de = pr.clips[0].look, a = de, b;
+        const int n = AnadeNodo(de, Nodo::Cdl);
+        de.nodos[n].g.temp = .4;
+        const NodoCopiado c = CopiaNodo(de, n);
+        for (auto& x : a.nodos) if (x.t == Nodo::Cdl) { x.g = Mandos(); x.g.exp = -.7; x.g.gain[1] = 1.1; }
+        const int curva = AnadeNodo(a, Nodo::Curvas);
+        a.nodos[curva].c["m"] = {0, 0, .5, .6, 1, 1};
+        const Look era = a;
+        int d = -1;
+        p.Di(PegaNodo(a, c, &d) == Pegado::Puesto && a.nodos.size() == era.nodos.size() + 1 && a.nodos[d].g.temp == .4 && Destinos(a, "s1")[d] == Destino::Cdl, "un nodo pegado se une a los CDL del clip");
+        bool resto = true;
+        for (size_t i = 0, k = 0; i < era.nodos.size(); ++i, ++k) { if ((int)k == d) ++k; resto = resto && IgualNodo(era.nodos[i], a.nodos[k]); }
+        const Cdl junto = CdlDelClip(a, "s1"), espera = Une(CdlDelClip(era, "s1"), MandosACdl(c.n.g, true));
+        p.Di(resto && std::fabs(junto.o[0] - espera.o[0]) < 1e-9 && std::fabs(junto.s[1] - espera.s[1]) < 1e-9, "sin tocar lo que ya llevaba, y sale en su CDL");
+        p.Di(PegaNodo(a, c) == Pegado::Estaba && a.nodos.size() == era.nodos.size() + 1, "y no se pega dos veces");
+        // detrás de la ODT, y solo en HDR
+        Look h = pr.clips[0].look;
+        const std::string sh = AnadeSalida(h);
+        int k = NodoEnSalida(h, AnadeNodo(h, Nodo::Cdl), sh, "s1");
+        const NodoCopiado soloHdr = CopiaNodo(h, k);
+        b = pr.clips[1].look;
+        const size_t cuantos = b.nodos.size();
+        p.Di(soloHdr.clase == "HDR" && PegaNodo(b, soloHdr) == Pegado::SinSalida && b.nodos.size() == cuantos, "uno que solo va en HDR no entra en un look sin HDR");
+        AnadeSalida(b);
+        p.Di(PegaNodo(b, soloHdr, &d) == Pegado::Puesto && SalidaCorta(NodoDeSalida(b, b.nodos[d].salida)).compare(0, 3, "HDR") == 0, "y en uno que la tiene, va solo en ella");
+        Look f = pr.clips[0].look;
+        k = AnadeNodo(f, Nodo::Curvas);
+        f.nodos[k].c["m"] = {0, 0, .5, .6, 1, 1};
+        k = MueveNodo(f, "s1", k, (int)f.nodos.size() - 1);
+        const NodoCopiado fin = CopiaNodo(f, k);
+        b = pr.clips[1].look;
+        p.Di(fin.despues && PegaNodo(b, fin, &d) == Pegado::Puesto && Destinos(b, "s1")[d] == Destino::SoloLut, "el que va detrás de la ODT se pega detrás");
+        p.Di(!CopiaNodo(f, 0).hay, "la IDT no se copia suelta");
     }
     const std::string h = AnadeSalida(l);
     p.Di(NumCdls(l) == 1, "con SDR y HDR el CDL es el mismo");
@@ -833,6 +858,7 @@ int ProjectXMain(int argc, char** argv) {
     std::vector<std::string> venA;
     std::unique_ptr<RouterSimulado> rou;
     Look lookA;
+    std::vector<Look> looksA;
     double tWeb = 0, duraWeb = 0;
     auto Reloj = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
     int dosImagenes = 0;
@@ -1324,7 +1350,6 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(m.cams[0].look.nodos[1].apagado && PasosDe(m.cams[0].look, "s1", 0, [](const std::string&) { return -1; }).size() == 2, "el punto apaga el nodo, y la imagen sale sin él");
              v.nodo = AnadeNodo(m.cams[0].look, Nodo::Curvas);
              m.cams[0].look.nodos[v.nodo].c["m"] = {0, 0, .3, .2, .7, .85, 1, 1};
-             m.cams[0].look.nodos[v.nodo].fuerza = .6;
          }},
         {"88_nodo_apagado", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) {
              v.Haz("nodo");
@@ -1332,6 +1357,40 @@ int ProjectXMain(int argc, char** argv) {
              v.Haz("nodo");
              pr.Di(!m.cams[0].look.nodos[v.nodo].apagado, "y lo vuelve a encender");
              m.cams[0].look = lookA; v.nodo = -1;
+         }},
+        {"93_ajuste_soltar", [](V& v, M&) { v.pantalla = V::Ajustes; v.ajuste = "general"; }, -1, -1, -1, -1, -1, .3, [](V& v, M&) { v.pantalla = V::Principal; }},
+        // ---- copiar un nodo y pegarlo en varios clips
+        {"nodo_copia", [&](V& v, M& m) {
+             lookA = m.cams[0].look;
+             Look l = m.pr.looks[0];
+             v.nodo = AnadeNodo(l, Nodo::Cdl);
+             l.nodos[v.nodo].g.temp = .4;
+             m.cams[0].look = m.cams[0].enviado = l;
+             v.Haz("nodo_copia");
+             v.sel = {"A012C004", "B008C005", "A012C006"};
+             looksA.clear();
+             for (const auto& x : v.sel) looksA.push_back(m.LookDeClip(x));
+             pr.Di(m.nodoCopiado.hay && IgualLook(m.cams[0].look, m.cams[0].enviado), "copiar un nodo no cuenta como un cambio");
+             v.nodo = 1;
+         }, 1700, 365, 1, -1, -1, .3, [&](V& v, M&) { pr.Di(v.nodo == 2, "el clic derecho en un nodo lo elige y abre su menú"); }},
+        {"91_nodo_menu_clips", [](V& v, M&) { v.AbreMenu("clip", "A012C004"); }, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) {
+             v.Haz("nodo_pega");
+             int bien = 0;
+             for (size_t i = 0; i < v.sel.size(); ++i) { const Look l = m.LookDeClip(v.sel[i]); const int k = NodoCopia(l, m.nodoCopiado.n.copia); bien += k >= 0 && l.nodos[k].g.temp == .4 && l.nodos.size() == looksA[i].nodos.size() + 1; }
+             pr.Di(bien == 3 && m.aviso.find("en 3 clips") != std::string::npos, "se pega en los clips elegidos: " + m.aviso);
+             m.cams[0].look.nodos[v.nodo].g.temp = .2;
+             v.Haz("nodo_copia");
+             const std::string ya = m.PegaNodoEn(v.sel, Motor::Pega), otra = m.PegaNodoEn(v.sel, Motor::Cambia);
+             pr.Di(ya.find("3 ya lo tenían") != std::string::npos && otra.find("en 3 clips") != std::string::npos && m.LookDeClip("A012C006").nodos[NodoCopia(m.LookDeClip("A012C006"), m.nodoCopiado.n.copia)].g.temp == .2, "si se retoca y se vuelve a copiar, se cambia en los que lo tienen: " + otra);
+         }},
+        {"92_nodo_menu_cambia", [&](V& v, M& m) { m.cams[0].look.nodos[v.nodo].g.temp = .3; v.Haz("nodo_copia"); v.AbreMenu("clip", "A012C004"); }, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) {
+             const std::string q = m.PegaNodoEn(v.sel, Motor::Quita);
+             bool igual = true;
+             for (size_t i = 0; i < v.sel.size(); ++i) { igual = igual && IgualLook(m.LookDeClip(v.sel[i]), looksA[i]); if (Clip* k = m.pr.Busca(v.sel[i])) k->look = looksA[i]; }
+             pr.Di(igual, "y se quita de todos sin tocar lo demás: " + q);
+             Pulsa(ImGuiKey_Escape);
+             m.nodoCopiado = NodoCopiado();
+             m.cams[0].look = m.cams[0].enviado = lookA; v.nodo = -1; v.sel.clear(); m.aviso.clear();
          }},
         // ---- el router de vídeo
         {"router", [&](V& v, M& m) {
@@ -1456,12 +1515,19 @@ int ProjectXMain(int argc, char** argv) {
              m.PonMando(m.Cam('C'), EstadoRed::Ei, 1600);
          }, false, [](V&, M& m) { return m.Cam('C').er.dentro; }},
         {"camara_suelta", [&](V&, M& m) { pr.Di(web->Vale("ExposureIndex") == 7, "sin activar los mandos no se toca nada"); m.frente = 0; }, -1, -1, -1, -1, -1, 2, [&](V&, M& m) {
-             pr.Di(m.Cam('C').er.dentro, "una ARRI sigue conectada al pasar a otro programa");
+             pr.Di(!m.Cam('C').er.dentro && !m.Cam('C').red && m.Cam('C').er.nota == "Soltada mientras usas otro programa", "al pasar a otro programa se sueltan todas, también una ARRI");
+             m.sueltaCamaras = false;
+             const std::string t = m.TextoMontaje();
+             pr.Di(t.find("camaras_red\t0") != std::string::npos, "se puede cambiar en Ajustes › General, y se guarda");
+         }},
+        {"camara_no_suelta", [](V&, M&) {}, -1, -1, -1, -1, -1, 2, [&](V&, M& m) {
+             pr.Di(m.Cam('C').er.dentro, "y entonces sigue conectada aunque se use otro programa");
+             m.sueltaCamaras = true;
              m.frente = -1;
              m.Cam('C').ap[1].suelta = true;
-         }},
+         }, false, [](V&, M& m) { return m.Cam('C').er.dentro; }},
         {"camara_suelta_mano", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
-             pr.Di(!m.Cam('C').red && m.Cam('C').er.nota == "Soltada para otro programa" && m.Cam('C').dato.rec < 0, "pero también se puede soltar a mano");
+             pr.Di(!m.Cam('C').red && m.Cam('C').er.nota == "Soltada para otro programa" && m.Cam('C').dato.rec < 0, "también se puede soltar a mano");
              m.Cam('C').ap[1].suelta = false;
          }},
         {"80_camara_aparatos", [&](V& v, M&) { v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, .6, {}, false, [](V&, M& m) { return m.Cam('C').er.dentro; }},
