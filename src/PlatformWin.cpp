@@ -396,6 +396,11 @@ void AbreBuscador(const Pedido& p, std::function<void(std::vector<std::string>)>
     }).detach();
 }
 
+bool AlFrente() {
+    const HWND h = GetForegroundWindow();
+    DWORD p = 0;
+    return !h || (GetWindowThreadProcessId(h, &p), p == GetCurrentProcessId());  // sin ninguna: se está cambiando de una a otra
+}
 bool TakeDroppedFiles(std::vector<std::string>& files, float& x, float& y) {
     if (gDropped.empty()) return false;
     files.swap(gDropped);

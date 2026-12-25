@@ -35,7 +35,7 @@ public:
     int Recibe(std::string& d, int ms);          // 1: un mensaje entero; 0: nada en ese tiempo; −1: se ha cortado
     void Cierra();
     bool Abierto() const { return t_.Abierta(); }
-    bool Atiende(Tcp& oye, int ms);              // el otro extremo, para las cámaras simuladas
+    bool Atiende(Tcp& oye, int ms, const std::string& cuerpo = "");  // el otro extremo, para las cámaras simuladas. Lo que contesta a una petición normal
 
 private:
     bool Trama(int op, const std::string& d);

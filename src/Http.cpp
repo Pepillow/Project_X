@@ -219,7 +219,7 @@ bool WebSocket::Conecta(const std::string& maquina, int puerto, const std::strin
     }
     return true;
 }
-bool WebSocket::Atiende(Tcp& oye, int ms) {
+bool WebSocket::Atiende(Tcp& oye, int ms, const std::string& cuerpo) {
     char d[4096];
     b_.clear();
     medio_.clear();
@@ -229,7 +229,12 @@ bool WebSocket::Atiende(Tcp& oye, int ms) {
     while ((f = b_.find("\r\n\r\n")) == std::string::npos) { const int n = t_.Recibe(d, sizeof(d), 1000); if (n <= 0) { t_.Cierra(); return false; } b_.append(d, n); }
     const std::string k = "Sec-WebSocket-Key: ";
     const size_t p = b_.find(k);
-    if (p == std::string::npos) { t_.Cierra(); return false; }
+    if (p == std::string::npos) {
+        const std::string s = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + std::to_string(cuerpo.size()) + "\r\n\r\n" + cuerpo;
+        t_.Envia(s.data(), s.size());
+        t_.Cierra();
+        return false;
+    }
     const std::string r = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + AceptaWs(b_.substr(p + k.size(), b_.find("\r\n", p) - p - k.size())) + "\r\n\r\n";
     b_.erase(0, f + 4);
     return t_.Envia(r.data(), r.size());

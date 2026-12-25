@@ -237,8 +237,9 @@ int NumeroDeCuadro(const uint8_t* p) {
 }
 
 // ------------------------------------------------------------------ cámaras por red
-CamaraWeb::CamaraWeb(bool red) : red_(red) {
-    if (red) v_ = {{"RECORD_STATE", 0}, {"ISO", 800}, {"COLOR_TEMPERATURE", 5600}, {"SENSOR_FRAME_RATE", 25000}};
+CamaraWeb::CamaraWeb(int marca) : marca_(marca) {
+    if (marca == 2) v_ = {{"REC", 0}, {"Camera.Gain.ExposureIndex.Value", 800}, {"Camera.NDFilter.Value", 1}, {"Camera.Shutter.Angle.DisplayValue", 180}, {"Camera.WhiteBalance.ColorTemperature.Value", 5600}, {"Camera.WhiteBalance.ColorTemperature.Tint.Value", 0}, {"P.Clip.Mediabox.Video.Format.FrameRate", 25}};
+    else if (marca) v_ = {{"RECORD_STATE", 0}, {"ISO", 800}, {"COLOR_TEMPERATURE", 5600}, {"SENSOR_FRAME_RATE", 25000}};
     else v_ = {{"MajorState", 7}, {"ExposureIndex", 7}, {"NDFilterPosition", 0}, {"ShutterNominal", 172.8}, {"FPSNominal", 25}, {"WBCurrentKelvin", 5600}, {"WBCurrentColorComp", 0}, {"CameraIndex", 2}};
     oye_.Escucha(puerto_);
     hilo_ = std::thread([this] { Corre(); });
@@ -308,9 +309,57 @@ void CamaraWeb::Atiende(Tcp* t) {
         if (!c->Envia(s.data(), s.size())) return;
     }
 }
+void CamaraWeb::Venice() {  // una conexión; mientras dura, no entra nadie más
+    WebSocket w;
+    if (!w.Atiende(oye_, 50, "usuario:clave")) return;
+    dentro = true;
+    long visto;
+    bool avisa = false;
+    { std::lock_guard<std::mutex> l(m_); visto = va_; }
+    auto prop = [&](const std::string& k) -> std::pair<std::string, Js> {  // con 'm_'
+        if (k == "REC") return {"Storage.Media.Recording", Js::Obj({{"media.1", "NotRecording"}, {"media.5", v_[k] ? "Recording" : "NotRecording"}})};
+        if (k == "CLIP_NAME") return {"P.Clip.Mediabox.ClipName", Js(clip_)};
+        char b[32];
+        snprintf(b, sizeof(b), k.find("ExposureIndex") != std::string::npos ? "%.0fEI" : "%g", v_[k]);
+        return {k, k.find("NDFilter") != std::string::npos ? Js::Obj({{"cam", v_[k]}}) : Js(std::string(b))};
+    };
+    std::string b, t;
+    while (!fin_) {
+        const int q = w.Recibe(t, 20);
+        if (q < 0) break;
+        if (q > 0) b += t;
+        size_t i = 0;
+        Js j;
+        while (i < b.size() && LeePack(b, i, j)) {
+            if (j.que != Js::Lista || j.h.size() < 4) continue;
+            const std::string que = j.En(2)->t;
+            const Js* p = j.En(3)->En((size_t)0);
+            Js r;
+            if (que == "Alternate.Authentication.Basic" && (!p || p->Texto("username") != "usuario" || p->Texto("password") != "clave")) { std::string s; PonPack(s, Js::Lis({1, *j.En(1), Js::Lis({403, "no"}), Js()})); w.Manda(s, false); continue; }
+            if (que == "Notify.Subscribe") avisa = true;
+            if (que == "Property.GetValue" && p) { std::lock_guard<std::mutex> l(m_); r = Js::Obj({}); for (const auto& x : v_) { const auto y = prop(x.first); if (p->Hijo(y.first)) r.Pon(y.first, y.second); } if (p->Hijo("P.Clip.Mediabox.ClipName")) r.Pon("P.Clip.Mediabox.ClipName", Js(clip_)); }
+            if (que == "Capability.GetValue") r = Js::Obj({{"Camera.Gain.ExposureIndex.Value", Js::Lis({Js::Bool(true), "", Js::Lis({"400EI", "800EI", "1600EI", "3200EI"})})}});
+            if (que == "Property.SetValue" && p) for (const auto& x : p->h) if (x.first != "Camera.NDFilter.Mode" && x.second.Valor(-1) >= 0) Pon(x.first, x.second.Valor());
+            if (que == "Button.SendKeys") Rec(!Vale("REC"));
+            std::string s;
+            PonPack(s, Js::Lis({1, *j.En(1), Js(), r}));
+            w.Manda(s, false);
+        }
+        b.erase(0, i);
+        std::string s;
+        {
+            std::lock_guard<std::mutex> l(m_);
+            for (const auto& x : n_) if (avisa && x.second > visto && (x.first == "CLIP_NAME" || v_.count(x.first))) { const auto y = prop(x.first); PonPack(s, Js::Lis({2, "Notify.Property.Value.Changed", Js::Lis({Js::Obj({{y.first, y.second}})})})); }
+            visto = va_;
+        }
+        if (!s.empty()) w.Manda(s, false);
+    }
+    dentro = false;
+}
 void CamaraWeb::Corre() {
     while (!fin_) {
-        if (!red_) {
+        if (marca_ == 2) { Venice(); continue; }
+        if (!marca_) {
             auto t = std::make_unique<Tcp>();
             if (oye_.Acepta(*t, 50)) otros_.emplace_back([this, p = t.release()] { Atiende(p); });
             continue;

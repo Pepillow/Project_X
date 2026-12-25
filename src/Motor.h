@@ -60,6 +60,7 @@ struct Senal {  // una señal abierta: la carta, un archivo o una toma
 struct Aparato {  // lo que cuelga de una cámara y va por red
     std::string t = "cb";           // cb, b1, b2, is, co: LUT boxes; cam: la propia cámara; hd: un monitor SmallHD
     std::string ip, usuario, clave, recibe = "SDR", manda = "Programa", sale = "Legal";
+    bool suelta = false;            // la cámara, soltada a mano para que entre otro programa
 };
 struct TipoAparato { const char *id, *nombre; };
 const std::vector<TipoAparato>& Aparatos();
@@ -81,7 +82,8 @@ struct Camara {
     std::vector<Aparato> ap;
     std::shared_ptr<CamaraRed> red; // la cámara, por red, si está en la lista
     std::string redDe, redVa;       // con qué está conectada, y con qué habría que conectarla
-    double tRed = 0;
+    double tRed = 0, tSuelta = -99;
+    bool sola = false;              // solo deja entrar a un programa a la vez
     EstadoRed er;
     struct Cruce { int monitor = -1, caja = -1, tarjeta = -1; } cruce;  // en el router: el monitor del DIT, y por qué entradas le llegan la LUT box y la tarjeta
     bool mandos = false;            // se puede mover la cámara desde Color. Siempre empieza apagado
@@ -153,6 +155,7 @@ struct ConfigRouter {               // del ordenador, no del proyecto
 };
 
 const std::vector<std::pair<std::string, std::vector<std::string>>>& Modelos();
+int MarcaRed(const std::string& modelo);                     // CamaraRed::Marca; −1: no se sabe conectar por red
 std::string IdtDe(const Camara& c);
 
 class Motor {
@@ -234,6 +237,11 @@ public:
     void PonMando(Camara& c, EstadoRed::Que q, double v);
     ConfigRouter router;
     EstadoRouter rou;                                // cómo está el router ahora
+    std::map<std::string, Ojo> ojos;                 // el recuadro del REC de cada modelo: cada fabricante lo escribe en un sitio
+    void RecuerdaOjo(const Camara& c);               // ya enseñado: vale para las demás de ese modelo
+    void TraeOjo(Camara& c);                         // el de su modelo, si no tiene el suyo
+    bool OjoDeModelo(const Camara& c) const;         // es el guardado
+    int frente = -1;                                 // para las pruebas: 1 o 0; −1, lo que diga el sistema
     char elegida = 'A';                              // la cámara elegida en Color: manda si dos comparten monitor
     void Cruza(const std::vector<std::pair<int, int>>& v);  // destino y lo que recibe; se salta lo que ya está
     bool Combina(const std::string& nombre);
@@ -417,6 +425,7 @@ private:
     std::shared_ptr<RouterRed> router_;
     std::string rouDe_, rouVa_;
     double tRou_ = 0;
+    double tFrente_ = 0;
     std::map<int, int> cruzado_;                     // lo último que se quiso en cada monitor
     void CuidaRed();                                 // las cámaras por red: conectar, soltar y leer cómo están
     void VuelcaRegistro();

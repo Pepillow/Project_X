@@ -114,6 +114,7 @@ private:
     void Entradas(float w, float h);
     void DialogoEntrada();
     void AparatosDe(Camara& c);
+    void SueltaCamara(const Camara& c, Aparato& a, float w, float h);
     void MandosDeCamara(Camara& c);
     void Layouts(float w, float h);
     void Lienzo(LayoutConfig& l);

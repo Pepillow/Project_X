@@ -339,12 +339,25 @@ void Interfaz::VentanaDatos() {
     CierraDialogo();
 }
 
+void Interfaz::SueltaCamara(const Camara& c, Aparato& a, float w, float h) {
+    Bot b;
+    b.w = w;
+    b.h = h;
+    b.pt = 12;
+    b.margen = 6;
+    b.fondo = a.suelta ? kAzul : kCampo2;
+    b.texto = a.suelta ? 0xffffff : kTexto;
+    b.tip = a.suelta ? "Vuelve a entrar en la cámara. Antes hay que salir del otro programa" : c.rec ? "Mientras graba no se suelta" : c.sola ? "Solo deja entrar a un programa a la vez: suéltala para usar otro, por ejemplo en un iPad. En este ordenador se suelta sola al pasar a otro programa, si el trigger armado no depende de ella" : "Deja la cámara a otro programa hasta que pulses «Conectar». Mientras, no llegan su REC, sus datos ni sus mandos";
+    ImGui::BeginDisabled(c.rec && !a.suelta);
+    if (Boton(a.suelta ? "Conectar##suelta" : "Soltar##suelta", b)) a.suelta = !a.suelta;
+    ImGui::EndDisabled();
+}
 // Lo que cuelga de la cámara por red, y el REC leído en la imagen
 void Interfaz::AparatosDe(Camara& c) {
     const float w = ImGui::GetContentRegionAvail().x;
     if (c.vivo.sdi) {
         Ojo& o = c.ojo;
-        Casilla("ojo", "Leer el REC en la imagen", o.on, "Un trigger para las tarjetas que no dejan leer el de la señal. La cámara tiene que sacar sus datos en la imagen: arrastra arriba un recuadro alrededor de donde pone si está grabando");
+        if (Casilla("ojo", "Leer el REC en la imagen", o.on, "Un trigger para las tarjetas que no dejan leer el de la señal. La cámara tiene que sacar sus datos en la imagen: arrastra arriba un recuadro alrededor de donde pone si está grabando. Se guarda para cada modelo de cámara") && o.on && o.graba.empty()) m.TraeOjo(c);
         if (o.on) {
             const ImVec2 p = ImGui::GetCursorScreenPos(), z(P(150), P(62));
             ImDrawList* d = ImGui::GetWindowDrawList();
@@ -363,11 +376,11 @@ void Interfaz::AparatosDe(Camara& c) {
             ImGui::BeginDisabled(ve.empty());
             b.borde = o.espera.empty() ? 0xd9a93a : 0x3a3e42;
             b.tip = "Con la cámara en espera, púlsalo: guarda cómo se ve el recuadro";
-            if (Boton("Así, en espera", b)) o.espera = ve;
+            if (Boton("Así, en espera", b)) { o.espera = ve; m.RecuerdaOjo(c); }
             ImGui::SameLine();
             b.borde = o.graba.empty() && !o.espera.empty() ? 0xd9a93a : 0x3a3e42;
             b.tip = "Pon la cámara a grabar y púlsalo";
-            if (Boton("Así, grabando", b)) o.graba = ve;
+            if (Boton("Así, grabando", b)) { o.graba = ve; m.RecuerdaOjo(c); }
             ImGui::EndDisabled();
             const int r = c.graba ? c.graba->OjoDice() : -1;
             const double dif = Distancia(o.espera, o.graba);
@@ -375,6 +388,7 @@ void Interfaz::AparatosDe(Camara& c) {
             else if (o.graba.empty()) TxtFila("Ahora ponla a grabar y pulsa el segundo", kGris, 12, false, 22);
             else if (dif <= 3) TxtFila("Se ven iguales: ajusta el recuadro", kAmbar, 12, false, 22);
             else TxtFila(r < 0 ? "No se reconoce" : r ? "● Grabando" : "En espera", r < 0 ? kAmbar : r ? 0xff6b5c : 0x6fd38f, 12, false, 22);
+            if (m.OjoDeModelo(c)) { ImGui::SameLine(0, P(10)); TxtFila("Guardado para la " + c.modelo, kGris, 12, false, 22); Tip("Al activarlo en otra cámara de este modelo ya sale puesto. Si cambias lo que la cámara saca en la imagen, hay que enseñárselo otra vez"); }
             ImGui::EndGroup();
         }
     }
@@ -396,12 +410,14 @@ void Interfaz::AparatosDe(Camara& c) {
             Tarjeta tj("ap", 0x26292c, 8);
             std::string nom;
             for (const auto& x : Aparatos()) if (a.t == x.id) nom = x.nombre;
-            const bool cam_ = a.t == "cam", ven = c.modelo.find("VENICE") == 0;
+            const bool cam_ = a.t == "cam", ven = MarcaRed(c.modelo) == CamaraRed::Venice;
             TxtFila(nom, kTexto, 13, false, 22);
             ImGui::SameLine(0, P(10));
             const std::string e = a.ip.empty() ? "Falta la IP" : !cam_ ? "Se guarda, pero aún no se conecta" : c.er.dentro ? c.er.modelo.empty() ? "Conectada" : "Conectada · " + c.er.modelo : c.er.nota.empty() ? "Conectando…" : c.er.nota;
-            TxtCorto(e, ImGui::GetContentRegionAvail().x - P(28), cam_ && c.er.dentro ? 0x6fd38f : kAmbar, 12, false, 22);
-            Derecha(P(22));
+            const bool solt = cam_ && !a.ip.empty() && MarcaRed(c.modelo) >= 0;
+            TxtCorto(e, ImGui::GetContentRegionAvail().x - P(solt ? 118 : 28), cam_ && c.er.dentro ? 0x6fd38f : kAmbar, 12, false, 22);
+            Derecha(P(solt ? 112 : 22));
+            if (solt) { SueltaCamara(c, a, 82, 22); ImGui::SameLine(0, P(8)); }
             if (Equis("x", "Quitar", 22, 22)) fuera = (int)i;
             const float wt = ImGui::GetContentRegionAvail().x / S;
             auto texto = [&](const char* id, const char* r, std::string& v, float an, const char* pista, const char* tip = nullptr, bool tapa = false) {
@@ -505,7 +521,7 @@ void Interfaz::DialogoEntrada() {
         return r;
     };
     int r = campo("mod", "Cámara", c->modelo, mods, wd, "Lo pones tú: la señal muchas veces no trae metadatos");
-    if (r >= 0) { c->modelo = mods[r]; c->curva = Modelos()[r].second[0]; im = r; idt(); }
+    if (r >= 0) { c->modelo = mods[r]; c->curva = Modelos()[r].second[0]; im = r; idt(); if (c->ojo.on) m.TraeOjo(*c); }
     r = campo("cur", "Curva y gamut", c->curva, Modelos()[im].second, wd * .64f);
     if (r >= 0) { c->curva = Modelos()[im].second[r]; idt(); }
     ImGui::SameLine();

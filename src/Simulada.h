@@ -23,22 +23,24 @@ void SimulaCamara(const std::string& id, const CamaraSimulada& c);
 // Cada cuadro lleva escrito su número en gris, arriba a la izquierda (de 100 en 100). Aquí, el del primero en REC y el del primero ya fuera
 void RecSimulado(const std::string& id, uint64_t& ini, uint64_t& fin, std::string& tc);
 int NumeroDeCuadro(const uint8_t* v210);
-// Una cámara en la red: la web de una ARRI, con la forma de la de una ALEXA Mini de verdad, o el RCP2 de una RED
+// Una cámara en la red: la web de una ARRI, con la forma de la de una ALEXA Mini de verdad, el RCP2 de una RED o la web de una VENICE
 class CamaraWeb {
 public:
-    explicit CamaraWeb(bool red);
+    explicit CamaraWeb(int marca);             // CamaraRed::Marca
     ~CamaraWeb();
     int Puerto() const { return puerto_; }
     void Pon(const std::string& k, double v);  // como si se tocara en la cámara
     double Vale(const std::string& k);
-    void Rec(bool si) { Pon(red_ ? "RECORD_STATE" : "MajorState", red_ ? si : si ? 5 : 7); }
+    void Rec(bool si) { Pon(marca_ == 2 ? "REC" : marca_ ? "RECORD_STATE" : "MajorState", marca_ ? si : si ? 5 : 7); }
+    std::atomic<bool> dentro{false};           // VENICE: hay alguien conectado
     void Clip(const std::string& c);
 
 private:
     void Corre();
     void Atiende(Tcp* t);
     std::string Var(const std::string& k);
-    bool red_;
+    void Venice();
+    int marca_;
     int puerto_ = 0;
     std::mutex m_;
     std::map<std::string, double> v_;

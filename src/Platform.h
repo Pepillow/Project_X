@@ -40,6 +40,7 @@ void PideCarpeta(const std::string& titulo, std::function<void(const std::string
 void PideGuardar(const std::string& titulo, const char* filtro, const char* ext, const std::string& nombre, std::function<void(const std::string&)> f);
 bool Buscando();
 void AtiendeBuscador();                     // una vez por cuadro
+bool AlFrente();                            // false si se está usando otro programa
 void RespondeBuscador(const std::vector<std::string>& r);  // autoprueba: lo que contesta el próximo, sin abrirlo
 bool ManejaBuscador(const std::string& ruta, double seg);   // autoprueba: espera al de verdad, lo deja abierto ese tiempo, escribe la ruta y acepta. False: aquí no se puede
 void AbreBuscador(const Pedido& p, std::function<void(std::vector<std::string>)> entrega);  // el de cada sistema

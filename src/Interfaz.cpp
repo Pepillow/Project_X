@@ -887,7 +887,7 @@ void Interfaz::PanelColor() {
     PanelNodos(l, cambia);
     PanelNodoElegido(l, cambia);
     if (cambia) { const std::string no = m.Reparte(c, antes, l); if (!no.empty()) Avisa(no); }
-    if (c.red && c.play.empty()) MandosDeCamara(c);
+    if (c.play.empty() && !EsRef(c.id)) if (const Aparato* a = m.PorRed(c); a && !a->ip.empty()) MandosDeCamara(c);
     ImGui::PopStyleVar();
     ImGui::EndChild();
 }
@@ -906,7 +906,7 @@ void Interfaz::MandosDeCamara(Camara& c) {
     ImGui::SameLine();
     const float bw = 116;
     TxtCorto(!e.dentro ? e.nota : e.dato.rec == 1 ? "grabando" : "conectada", ImGui::GetContentRegionAvail().x - P(bw + 8), e.dentro ? e.dato.rec == 1 ? 0xff6b5c : 0x6fd38f : kAmbar, 11, false, 26);
-    if (!e.dentro) { c.mandos = false; return; }
+    if (!e.dentro) { c.mandos = false; if (Aparato* a = m.PorRed(c); a && a->suelta) { Derecha(P(bw)); SueltaCamara(c, *a, bw, 26); } return; }
     Derecha(P(bw));
     Bot b;
     b.h = 26;

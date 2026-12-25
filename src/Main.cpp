@@ -830,6 +830,7 @@ int ProjectXMain(int argc, char** argv) {
     bool hayReal = false;
     PluginSimulado plugin;
     std::unique_ptr<CamaraWeb> web;
+    std::vector<std::string> venA;
     std::unique_ptr<RouterSimulado> rou;
     Look lookA;
     double tWeb = 0, duraWeb = 0;
@@ -1391,12 +1392,57 @@ int ProjectXMain(int argc, char** argv) {
              v.cam = 'A';
          }, false, [&](V&, M& m) { return m.rou.dentro && m.rou.ruta[4] == 3 && m.rou.ruta[3] == 6; }},
         {"router_suelta", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V&, M& m) { pr.Di(!m.rou.dentro, "al quitarlo se suelta"); rou.reset(); }},
+        // ---- una VENICE: solo deja entrar a uno, así que se suelta al pasar a otro programa
+        {"venice", [&](V& v, M& m) {
+             web = std::make_unique<CamaraWeb>(CamaraRed::Venice);
+             Camara& c = m.cams[0];
+             venA = {c.modelo, c.curva, c.ei};
+             c.modelo = "VENICE 2"; c.curva = "S-Log3 · S-Gamut3.Cine";
+             c.ap = {{"cam", "127.0.0.1:" + std::to_string(web->Puerto()), "admin", "la que sea"}};
+             m.frente = 1; m.armado = false; v.cam = 'A';
+         }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             Camara& c = m.cams[0];
+             pr.Di(c.er.dentro && c.dato.brand == "SONY" && c.dato.rec == 0 && c.dato.d["ei"] == "800" && c.dato.d["obt"] == "180°" && c.dato.clip == "A004C012_261225_R1AB", "una VENICE contesta por red: " + (c.er.dentro ? "EI " + c.dato.d["ei"] + ", " + c.dato.clip : c.er.nota));
+             c.mandos = true;
+             m.PonMando(c, EstadoRed::Ei, 1600); m.PonMando(c, EstadoRed::Nd, .6);
+         }, false, [](V&, M& m) { return m.cams[0].er.dentro; }},
+        {"venice_fuera", [&](V&, M&) {}, -1, -1, -1, -1, -1, .6, [&](V&, M& m) {
+             pr.Di(web->Vale("Camera.Gain.ExposureIndex.Value") == 1600 && web->Vale("Camera.NDFilter.Value") == 4, "con sus mandos");
+             m.frente = 0;
+         }, false, [&](V&, M&) { return web->Vale("Camera.NDFilter.Value") == 4; }},
+        {"venice_suelta", [](V&, M&) {}, -1, -1, -1, -1, -1, 1.6, [&](V&, M& m) {
+             pr.Di(!web->dentro && !m.cams[0].red && !m.cams[0].er.dentro, "al pasar a otro programa se suelta: " + m.cams[0].er.nota);
+             m.armado = true;
+         }, false, [&](V&, M&) { return !web->dentro; }},
+        {"venice_trigger", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             pr.Di(web->dentro && m.cams[0].er.dentro, "con el trigger armado y sin otro REC, sigue conectada aunque se use otro programa");
+             m.armado = false; m.frente = 1;
+             m.cams[0].ap[0].suelta = true;
+             v.entradaDe = 'A';
+         }, false, [&](V&, M& m) { return m.cams[0].er.dentro; }},
+        {"90_venice_soltada", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             pr.Di(!web->dentro && m.cams[0].er.nota == "Soltada para otro programa" && m.TextoMontaje().find("\tLegal\t1") != std::string::npos, "«Soltar» la deja libre, y se recuerda");
+             m.cams[0].ap[0].suelta = false;
+             v.entradaDe = 0;
+         }, false, [&](V&, M&) { return !web->dentro; }},
+        {"venice_vuelve", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V&, M& m) {
+             Camara& c = m.cams[0];
+             pr.Di(web->dentro && c.er.dentro, "«Conectar» vuelve a entrar");
+             c.ap.clear();
+             c.modelo = venA[0]; c.curva = venA[1]; c.ei = venA[2];
+             m.frente = -1;
+             Camara x;
+             x.curva = "S-Log3 · S-Gamut3.Cine";
+             auto fc = [&](const char* mo) { x.modelo = mo; const InputConfig in = x.Entrada(); return std::string(FcCameras(in.curve)[in.camera].name); };
+             pr.Di(fc("FX3") == "Sony FX3" && fc("VENICE") == "Sony VENICE / VENICE 2 6K" && fc("VENICE 2") == "Sony VENICE 2 8K" && fc("BURANO") == "Sony BURANO", "el False Color sabe qué cámara es cada modelo");
+         }, false, [](V&, M& m) { return m.cams[0].er.dentro; }},
+        {"venice_fin", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V&, M&) { web.reset(); }},
         // ---- la cámara por red y el REC leído en la imagen, con una tarjeta que no lo deja leer
         {"camara_por_red", [&](V& v, M& m) {
              SimulaCamara("sim:1", {});
              Camara* c = m.AnadeCamara();
              m.PonEntrada(*c, "sim:1", true);
-             web = std::make_unique<CamaraWeb>(false);
+             web = std::make_unique<CamaraWeb>(CamaraRed::Arri);
              c->ap.push_back({"co", "172.16.10.4"});
              c->ap.push_back({"cam", "127.0.0.1:" + std::to_string(web->Puerto())});
              v.cam = 'C'; v.nodo = -1; m.armado = false;
@@ -1409,7 +1455,16 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(c.dato.d.count("ei") && c.dato.d.at("ei") == "800" && c.dato.d.at("obt") == "172.8°" && c.dato.d.at("nd") == "Clear" && c.dato.clip == "A004C012_261225_R1AB", "con sus datos");
              m.PonMando(m.Cam('C'), EstadoRed::Ei, 1600);
          }, false, [](V&, M& m) { return m.Cam('C').er.dentro; }},
-        {"80_camara_aparatos", [&](V& v, M& m) { pr.Di(web->Vale("ExposureIndex") == 7, "sin activar los mandos no se toca nada"); v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, .6},
+        {"camara_suelta", [&](V&, M& m) { pr.Di(web->Vale("ExposureIndex") == 7, "sin activar los mandos no se toca nada"); m.frente = 0; }, -1, -1, -1, -1, -1, 2, [&](V&, M& m) {
+             pr.Di(m.Cam('C').er.dentro, "una ARRI sigue conectada al pasar a otro programa");
+             m.frente = -1;
+             m.Cam('C').ap[1].suelta = true;
+         }},
+        {"camara_suelta_mano", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             pr.Di(!m.Cam('C').red && m.Cam('C').er.nota == "Soltada para otro programa" && m.Cam('C').dato.rec < 0, "pero también se puede soltar a mano");
+             m.Cam('C').ap[1].suelta = false;
+         }},
+        {"80_camara_aparatos", [&](V& v, M&) { v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, .6, {}, false, [](V&, M& m) { return m.Cam('C').er.dentro; }},
         {"81_camara_mandos", [&](V& v, M& m) {
              v.entradaDe = 0;
              Camara& c = m.Cam('C');
@@ -1437,7 +1492,7 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(!c.sinVideo && c.Dur() > duraWeb && c.Dur() < Reloj() - tWeb + 2, "y no se pierde el principio: la cámara ha grabado " + N(duraWeb) + " s, y el clip dura " + N(c.Dur()));
              m.Cam('C').modelo = "V-RAPTOR"; m.Cam('C').curva = "Log3G10 · RWG";
              web.reset();
-             web = std::make_unique<CamaraWeb>(true);
+             web = std::make_unique<CamaraWeb>(CamaraRed::Red);
              m.Cam('C').ap[1].ip = "127.0.0.1:" + std::to_string(web->Puerto());
          }, false, [](V&, M& m) { return !m.grabando; }},
         {"83_camara_red_raptor", [](V&, M&) {}, -1, -1, -1, -1, -1, 1.5, [&](V&, M& m) {
@@ -1473,6 +1528,13 @@ int ProjectXMain(int argc, char** argv) {
         {"86_ojo_graba", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
              Camara& c = m.Cam('C');
              c.ojo.graba = c.graba->OjoAhora();
+             m.RecuerdaOjo(c);
+             Camara otra, distinta;
+             distinta.modelo = "V-RAPTOR";
+             m.TraeOjo(otra);
+             m.TraeOjo(distinta);
+             pr.Di(otra.ojo == c.ojo && m.OjoDeModelo(otra) && distinta.ojo.on && distinta.ojo.graba.empty() && !m.OjoDeModelo(distinta), "el recuadro vale para las demás cámaras de ese modelo, y no para las otras");
+             pr.Di(m.TextoMontaje().find("ojode\tALEXA 35\t1\t") != std::string::npos, "y se guarda");
              m.armado = false;
          }},
         {"87_ojo_listo", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
@@ -1504,6 +1566,7 @@ int ProjectXMain(int argc, char** argv) {
              d.reset();
              SimulaCamara("sim:1", {});
              m.armado = false; m.error.clear(); m.aviso.clear();
+             m.ojos.clear();
              while (m.pr.clips.size() > conClips) m.Elimina({m.pr.clips[0].id}, false);
              m.QuitaCamara('C');
          }, false, [](V&, M& m) { return !m.grabando; }},

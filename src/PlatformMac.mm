@@ -218,6 +218,7 @@ void AbreBuscador(const Pedido& p, std::function<void(std::vector<std::string>)>
     }
 }
 
+bool AlFrente() { return [NSApp isActive]; }
 bool TakeDroppedFiles(std::vector<std::string>& files, float& x, float& y) {
     if (gDropped.empty()) return false;
     files.swap(gDropped);
