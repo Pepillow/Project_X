@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const AQUI = path.dirname(fileURLToPath(import.meta.url)), PLUGIN = path.join(AQUI, '..', 'streamdeck', 'com.pepillow.projectx.sdPlugin');
 const deVerdad = process.argv.includes('--programa'), PUERTO = 51823;
 const espera = ms => new Promise(r => setTimeout(r, ms));
+const hasta = async (f, ms) => { for (let t = 0; t < ms && !f(); t += 50) await espera(50); return f(); };  // sin tarjeta gráfica, Project X va a pocos cuadros por segundo
 let mal = 0;
 const di = (si, t) => { console.log((si ? 'bien  ' : 'MAL   ') + t); if (!si) ++mal; };
 
@@ -39,18 +40,21 @@ di(recibe[0]?.event === 'registerPlugin' && recibe[0]?.uuid === 'UUID-PLUGIN', '
 aparece('grabacion', 'c1');
 aparece('color', 'c2', 'privado');
 aparece('rueda', 'c3', 'rueda:exp', true);
-await espera(deVerdad ? 1500 : 500);
+await espera(500);
 di(ultima('setSettings', 'c1')?.payload.id === 'grabar', 'una tecla recién puesta ya hace algo: Grabar');
 if (deVerdad) {
-  const f = c => ultima('setImage', c)?.payload.image ?? '';
-  di(f('c1').startsWith('data:image/png;base64,') && f('c2').startsWith('data:image/png;base64,') && f('c1') !== f('c2'), 'las teclas llegan dibujadas por Project X');
-  di(ultima('setFeedback', 'c3')?.payload.title === 'Exposición', 'y la rueda, con su valor: ' + JSON.stringify(ultima('setFeedback', 'c3')?.payload));
+  const f = c => ultima('setImage', c)?.payload.image ?? '', png = c => f(c).startsWith('data:image/png;base64,'), v = () => ultima('setFeedback', 'c3')?.payload.value;
+  di(await hasta(() => png('c1') && png('c2') && f('c1') !== f('c2'), 60000), 'las teclas llegan dibujadas por Project X');
+  di(await hasta(() => ultima('setFeedback', 'c3')?.payload.title === 'Exposición' && v() === '0,00', 5000), 'y la rueda, con su valor: ' + v());
   const a = f('c2');
-  tecla('keyDown', 'c2'); await espera(80); tecla('keyUp', 'c2'); await espera(600);
-  di(f('c2') !== a, 'al pulsar «Privado», su tecla cambia');
-  tecla('dialRotate', 'c3', { ticks: 4, pressed: false }); await espera(500);
-  di(/0,20/.test(ultima('setFeedback', 'c3').payload.value), 'al girar la rueda, sube la exposición: ' + ultima('setFeedback', 'c3').payload.value);
-  tecla('dialDown', 'c3'); tecla('dialUp', 'c3'); await espera(300); tecla('keyDown', 'c2'); tecla('keyUp', 'c2'); await espera(300);
+  tecla('keyDown', 'c2'); await espera(80); tecla('keyUp', 'c2');
+  di(await hasta(() => f('c2') !== a, 5000), 'al pulsar «Privado», su tecla cambia');
+  tecla('dialRotate', 'c3', { ticks: 4, pressed: false });
+  di(await hasta(() => v() === '+0,20', 5000), 'al girar la rueda, sube la exposición: ' + v());
+  tecla('dialDown', 'c3'); tecla('dialUp', 'c3');
+  di(await hasta(() => v() === '0,00', 5000), 'y al pulsarla, vuelve a cero');
+  tecla('keyDown', 'c2'); tecla('keyUp', 'c2');
+  di(await hasta(() => f('c2') === a, 5000), '«Privado» otra vez, y la tecla queda como estaba');
   manda({ event: 'propertyInspectorDidAppear', action: 'x', context: 'c1', device: 'D' }); await espera(300);
   const l = ultima('sendToPropertyInspector', 'c1')?.payload.lista ?? [];
   di(l.length > 40 && l.some(x => x.tipo === 'salida') && l.every(x => x.id && x.nombre), 'el panel ofrece ' + l.length + ' acciones');
