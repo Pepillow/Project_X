@@ -163,7 +163,13 @@ Los datos van en dos grupos, y cuantos más haya, mejor:
 
 Cada salida es un destino con su propia vista (una cámara, el multiview o un clip) y su transformación de pantalla; puede ser una salida de tarjeta, una caja LUT por red o la señal compartida con Rotato.
 
-**Montaje habitual:** la cámara entra en la tarjeta para capturarla y en la LUT box para verla con look. La salida de la LUT box va a un router (AJA Kumo o Videohub), que reparte a los monitores y al video assist. El programa no configura ese reparto.
+**Montaje habitual:** la cámara entra en la tarjeta para capturarla y en la LUT box para verla con look. La salida de la LUT box va a un router (AJA Kumo o Videohub), que reparte a los monitores y al video assist. El programa no configura ese reparto. Además de la LUT box, el look puede ir a otros dispositivos.
+
+**Dispositivos (propuesta, 25/12/2026; sin programar):** en el «•••» de cada cámara, una lista con lo que recibe su look, cada cosa con su IP: una LUT box, la propia cámara y monitores SmallHD. Un puente de red como BitBox, Spudnik o Set Link Nano hace de cable, así que no hay que configurarlo aquí.
+
+**CDL en la cámara:** el programa se lo manda a la cámara por red y queda dentro del clip. Una vez grabado no se retoca: en playback sus mandos salen apagados y se dice por qué. Mientras la cámara graba no se le manda nada nuevo, y en modo privado sigue con el último look enviado. En ARRI hace falta la especificación de CAP, que da su programa de socios; en RED, el protocolo RCP2, que está en su web. Falta comprobar con una cámara en qué espacio aplica el CDL, y por tanto cómo encaja con ACES.
+
+**Monitores SmallHD:** reciben el log de la cámara y ponen el look ellos mismos con un LUT 3D, por Ethernet. No se ha encontrado su protocolo: hay que pedírselo al fabricante.
 
 **Salidas a los monitores del DIT:** hay una entrada por cámara, pero las salidas van aparte. Pueden ser una o varias, cada una por una toma SDI o en una ventana, con su layout (por defecto, A | B), su formato y su color, SDR o HDR. El hueco de cada cámara enseña su directo, su playback o sus pruebas en privado.
 
@@ -280,7 +286,7 @@ Los ajustes van en dos niveles: los del **proyecto** (cámaras, modo de etalonaj
 
 **Reparto:** la raya entre la biblioteca y los layouts se arrastra. En pantallas estrechas, capas y salidas comparten columna. Las barras de desplazamiento son casi del color del fondo.
 
-**Todo lo de una cámara en un sitio:** el botón «•••» de cada entrada abre su toma SDI, modelo, curva, EI, rango y LUT box. Los ajustes del programa y los proyectos se abren en una ventana centrada, encima de la pantalla.
+**Todo lo de una cámara en un sitio:** el botón «•••» de cada entrada abre su toma SDI, modelo, curva, EI, rango y dispositivos. Los ajustes del programa y los proyectos se abren en una ventana centrada, encima de la pantalla.
 
 El boceto de esta pantalla se aprobó el 23 de diciembre de 2026 y el programa ya la sigue.
 
