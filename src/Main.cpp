@@ -11,6 +11,7 @@
 #include <string>
 #include <thread>
 #include <filesystem>
+#include <fstream>
 #include <vector>
 
 #include "ColorGpu.h"
@@ -100,6 +101,18 @@ void PruebaColor(Prueba& p, ColorGpu& c, const ColorPaquete& q) {
             lento = std::max(lento, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
             if (ok) Compara(p, c, 902, q.Floats("ref/" + id), id, 1.0, 0.35);
         }
+    {
+        const auto antes = q.Floats("ref/gama/antes"), desp = q.Floats("ref/lmt/gama");
+        const int m = (int)antes.size() / 3;
+        double toca = 0;
+        for (size_t i = 0; i < antes.size(); ++i) toca = std::max(toca, (double)std::fabs(antes[i] - desp[i]));
+        c.Sube(antes.data(), m, 1, 903);
+        err.clear();
+        const bool ok = c.Procesa(c.Textura(903), m, 1, {tr("lmt/gama")}, 902, err);
+        p.Di(ok && toca > .02, "la compresión de gama se aplica" + (err.empty() ? std::string() : ": " + err));
+        if (ok) Compara(p, c, 902, desp, "compresión de gama de referencia de ACES 1.3", 1.0, 0.35);
+        c.Libera(903);
+    }
     p.Di(true, "la transformación más lenta de preparar tarda " + N(lento) + " s");
     for (int i = 0; i < 2; ++i) {
         const auto g = q.Floats("ref/cdl" + std::to_string(i));
@@ -290,6 +303,13 @@ void PruebaCurvas(Prueba& p, ColorGpu& g) {
     p.Di(std::fabs(d[0] - .4f) < 1e-5 && std::fabs(d[2] - .4f) < 1e-5, "los grises no se mueven con Hue vs Lum");
 }
 
+// Como el del manual de la cámara: cada borde, medido desde su lado
+const char* kXmlArri = "<?xml version=\"1.0\"?>\n<framelines>\n<camera><type>ALEXA 35</type><hres>4608</hres><vres>2592</vres></camera>\n<!-- 2.39 -->\n"
+    "<line><left>0</left><right>0</right><top>0.12809</top><width>4</width><color>user</color></line><line><left>0</left><right>0</right><bottom>0.12809</bottom><width>4</width><color>user</color></line>"
+    "<line><top>0.12809</top><bottom>0.12809</bottom><left>0</left><width>4</width></line><line><top>0.12809</top><bottom>0.12809</bottom><right>0</right><width>4</width></line>\n"
+    "<line><left>0.05</left><right>0.05</right><top>0.05</top><width>4</width></line><line><left>0.05</left><right>0.05</right><bottom>0.05</bottom><width>4</width></line>"
+    "<line><top>0.05</top><bottom>0.05</bottom><left>0.05</left><width>4</width></line><line><top>0.05</top><bottom>0.05</bottom><right>0.05</right><width>4</width></line>\n</framelines>\n";
+
 void PruebaAnc(Prueba& p) {
     fprintf(p.f, "\n== Datos auxiliares de la señal SDI (con paquetes hechos según los documentos de ARRI y RED)\n");
     auto lee = [](const CamaraSimulada& c, double seg = .4) {
@@ -370,6 +390,45 @@ void PruebaEnlaces(Prueba& p) {
 }
 
 void PruebaLlegan(Prueba& p) {
+    fprintf(p.f, "\n== Guías de encuadre\n");
+    {
+        const std::string dir = plat::ConfigPath("");
+        auto cerca = [](const double a[4], double x, double y, double w, double h) { return std::fabs(a[0] - x) + std::fabs(a[1] - y) + std::fabs(a[2] - w) + std::fabs(a[3] - h) < 2e-4; };
+        Guia g;
+        double c[4];
+        CajaDeGuia(g, 16 / 9., c);
+        bool ok = cerca(c, 0, (1 - 16 / 9. / 2.39) / 2, 1, 16 / 9. / 2.39);
+        g.prop = 9 / 16.; g.escala = 50; g.x = 10;
+        CajaDeGuia(g, 16 / 9., c);
+        ok = ok && cerca(c, .6 - 81 / 256. / 4, .25, 81 / 256. / 2, .5);
+        g = Guia(); g.lienzo = 4608 / 3164.;  // Open Gate: la imagen llega con bandas a los lados
+        CajaDeGuia(g, 16 / 9., c);
+        const double lw = g.lienzo / (16 / 9.);
+        ok = ok && cerca(c, (1 - lw) / 2, (1 - g.lienzo / 2.39) / 2, lw, g.lienzo / 2.39);
+        p.Di(ok, "2,39 en 16:9, 9:16 a la mitad y desplazada, y 2,39 dentro de un Open Gate");
+        p.Di(std::fabs(LeeProporcion("2,39") - 2.39) < 1e-9 && std::fabs(LeeProporcion("21:9") - 21 / 9.) < 1e-9 && std::fabs(LeeProporcion(" 2.2 : 1 ") - 2.2) < 1e-9 && !LeeProporcion("hola") && !LeeProporcion("2:") && !LeeProporcion("0") && !LeeProporcion("99") &&
+             TextoProporcion(16 / 9.) == "16:9" && TextoProporcion(2.39) == "2,39:1", "las proporciones se escriben de varias formas");
+        std::vector<Guia> v;
+        std::string e;
+        auto lee = [&](const std::string& n, const std::string& d) { v.clear(); e.clear(); EscribeSeguro(dir + n, d); return LeeGuias(dir + n, v, e); };
+        ok = lee("g.xml", kXmlArri) && v.size() == 1 && v[0].lineas.size() == 32 && std::fabs(v[0].lienzo - 16 / 9.) < 1e-6;
+        if (ok) CajaDeGuia(v[0], 16 / 9., c);
+        p.Di(ok && cerca(c, 0, .05, 1, .9) && std::fabs(v[0].lineas[1] - .12809) < 1e-9 && std::fabs(v[0].lineas[5] - (1 - .12809)) < 1e-9, "un XML de ARRI: cada línea, medida desde su lado" + (e.empty() ? "" : ": " + e));
+        const std::string fdl = "{\"uuid\":\"x\",\"version\":{\"major\":2,\"minor\":0},\"framing_intents\":[{\"label\":\"2.39 cine \\u00f1\",\"id\":\"i1\",\"aspect_ratio\":{\"width\":239,\"height\":100},\"protection\":0.0}],"
+            "\"contexts\":[{\"label\":\"ALEXA 35\",\"canvases\":[{\"label\":\"Open Gate\",\"id\":\"c\",\"dimensions\":{\"width\":4608,\"height\":3164},\"anamorphic_squeeze\":1.0,\"framing_decisions\":"
+            "[{\"id\":\"c-i1\",\"framing_intent_id\":\"i1\",\"dimensions\":{\"width\":4147.2,\"height\":1735.2},\"anchor_point\":{\"x\":230.4,\"y\":714.4}}]}]}]}";
+        ok = lee("g.fdl", fdl) && v.size() == 1 && v[0].nombre == "2.39 cine ñ" && std::fabs(v[0].lienzo - 4608 / 3164.) < 1e-6;
+        if (ok) CajaDeGuia(v[0], 4608 / 3164., c);
+        p.Di(ok && cerca(c, .05, 714.4 / 3164, .9, 1735.2 / 3164), "un FDL de la ASC, con el nombre de su encuadre" + (e.empty() ? "" : ": " + e));
+        int cuela = 0;
+        for (size_t n = 0; n < fdl.size(); n += 13) cuela += lee("g.fdl", fdl.substr(0, n));
+        for (size_t n = 0; n < std::string(kXmlArri).size() - 14; n += 13) cuela += lee("g.xml", std::string(kXmlArri).substr(0, n));
+        p.Di(!cuela && !lee("g.xml", "<a><b>1</b></a>") && !lee("g.fdl", "{}"), "a medias, o si es otra cosa, no se cargan");
+        Proyecto a = ProyectoDePrueba(), b;
+        a.guias.v.push_back(Guia()); a.guias.v.back().nombre = "con\ttabulador"; a.guias.v.back().lineas = {0, .1, 1, .1}; a.guias.v.back().segura = 90; a.guias.grosor = 3; a.guias.sombra = .25; a.guias.centro = true;
+        p.Di(LeeProyecto(TextoProyecto(a), b) && TextoProyecto(b) == TextoProyecto(a) && b.guias.v.size() == 2 && b.guias.v[1].lineas == a.guias.v[1].lineas && b.guias.centro, "se guardan con el proyecto");
+        for (const char* n : {"g.xml", "g.fdl"}) std::remove((dir + n).c_str());
+    }
     fprintf(p.f, "\n== CDL, ALE, EDL y AMF que llegan\n");
     Proyecto x = ProyectoDePrueba();
     const std::string dir = plat::ConfigPath("");
@@ -387,6 +446,22 @@ void PruebaLlegan(Prueba& p) {
     std::string nota;
     const std::string amf = TextoAmf(a, "s1", nota);
     p.Di(lee("v.amf", amf, v) && v.size() == 1 && v[0].amf && v[0].Nombre() == a.id && v[0].idt == a.look.nodos[0].nombre && v[0].odt == NodoDeSalida(a.look, "s1")->nombre && v[0].pipe == Pipe::Aces2 && v[0].nota.empty() && IgualCdl(v[0].cdl, k, 1e-6), "y un AMF, con su IDT y su ODT" + (nota.empty() ? std::string() : ": " + nota));
+    {
+        Clip z = a;
+        PonPipeline(z.look, Pipe::Aces13);
+        const auto sin = TextoAmf(z, "s1", nota);
+        const size_t np = PasosDe(z.look, "s1", 0, [](const std::string&) { return 0; }).size();
+        z.look.gama = true;
+        const auto ps = PasosDe(z.look, "s1", 0, [](const std::string&) { return 0; });
+        const std::string con = TextoAmf(z, "s1", nota);
+        const std::string rgc = "LMT.Academy.ReferenceGamutCompress.a1.v1.0";
+        p.Di(ps.size() == np + 1 && ps[1].id == "lmt/gama" && sin.find(rgc) == std::string::npos && con.find(rgc) != std::string::npos && con.find(rgc) < con.find("ASC_SOP"), "ACES 1.3: la compresión de gama va detrás de la IDT, en la imagen y en el AMF");
+        Look w;
+        p.Di(lee("v.amf", con, v) && v[0].gama && v[0].nota.empty() && (PonColor(w = z.look, v[0], {}), w.Comprime()) && lee("v.amf", sin, v) && !v[0].gama && (PonColor(w, v[0], {}), !w.Comprime()), "y al leerlo vuelve a ponerse, o a quitarse si no la lleva" + (v.empty() ? std::string() : " " + v[0].nota));
+        PonPipeline(z.look, Pipe::Aces2);
+        p.Di(!z.look.Comprime() && TextoAmf(z, "s1", nota).find(rgc) == std::string::npos, "en ACES 2.0 no se pone: ya va dentro de su ODT");
+        { std::ofstream f(std::filesystem::path(dir) / "gama13.amf", std::ios::binary); f << con; }
+    }
     int cuela = 0;
     for (size_t n = 0; n < amf.size() - 3; n += 97) cuela += lee("v.amf", amf.substr(0, n), v);
     p.Di(!cuela, "un AMF a medias no se carga");
@@ -698,6 +773,7 @@ int ProjectXMain(int argc, char** argv) {
     using V = Interfaz;
     using M = Motor;
     double tInicio = 0, dop = 0, mio = 0;
+    SalidaSimulada corteA, corteB;  // la cámara sola, y con la cortinilla
     std::vector<std::string> arrastrados;
     size_t conClips = 0;
     Look antesDeCargar;
@@ -938,6 +1014,94 @@ int ProjectXMain(int argc, char** argv) {
              l.vista = 2; l.fcAfterLut = true;
          }},
         {"35_escala_log", [](V&, M&) {}, -1, -1, -1, -1, -1, 0, [&](V&, M& m) { SyncSubLayers(m.cfg.layouts.back()); pr.Di(m.cfg.layouts.back().layers[1].vista == 2 && m.cfg.layouts.back().layers[1].fcAfterLut, "y la leyenda la sigue"); m.cfg.layouts.pop_back(); }},
+        // ---- cortinilla y guías, medidas en la salida SDI; la otra salida, «siempre en directo», enseña la cámara sin nada
+        {"73_cortinilla", [&](V& v, M& m) {
+             for (int i = 0; i < 2; ++i) { Camara& c = m.cams[i]; m.PonEntrada(c, "", false); c.vista = 0; c.privado = c.unida = false; c.look = m.pr.looks.back(); if (i) c.look.nodos[1].g.exp = -2.5; c.enviado = c.look; }
+             LayoutConfig l;
+             l.name = "Corte";
+             l.layers = {LayerConfig()};
+             l.layers[0].id = 1;
+             m.cfg.layouts.push_back(l);
+             v.layout = (int)m.cfg.layouts.size() - 1; v.capa = 0; v.cam = 'A'; v.pantalla = V::Principal;
+             m.salidas[0].toma = "sim:2"; m.salidas[0].layout = "Corte"; m.salidas[0].directo = false; m.salidas[0].reinicia = true;
+             Salida& s = m.AnadeSalida();
+             s.toma = "sim:3"; s.layout = "Corte"; s.directo = true;
+             pr.Di(v.Haz("cortina") && m.cams[0].cortina && m.cams[0].con == 'B', "la cortinilla se pone con su atajo; sin referencias, con la otra cámara");
+         }, -1, -1, -1, -1, -1, 3, [&](V&, M& m) {
+             corteA = UltimoCuadro("sim:3"); corteB = UltimoCuadro("sim:2");
+             int izq = 0, der = 1023;
+             if (corteA.w == 1920 && corteB.w == 1920)
+                 for (int y = 330; y < 1000; y += 61) for (int x = 30; x < 1900; x += 53) { const int k = Y210(corteA.datos, corteA.fila, x, y) - Y210(corteB.datos, corteB.fila, x, y); if (x < 950) izq = std::max(izq, std::abs(k)); else if (x > 970 && Y210(corteA.datos, corteA.fila, x, y) > 300) der = std::min(der, k); }
+             pr.Di(corteA.w && izq <= 1 && der > 40 && der < 1023, "vertical: a la izquierda, la misma cámara (" + std::to_string(izq) + "); a la derecha, la otra (al menos " + std::to_string(der) + " de diferencia). El «siempre en directo» no la enseña");
+         }},
+        {"cortinilla_arrastra", [](V&, M&) {}, 789, 850, 0, 694, 850, 0, [&](V&, M& m) {
+             const LayerConfig& l = m.cfg.layouts.back().layers[0];
+             pr.Di(std::fabs(m.cams[0].cortePos - .32) < .02 && l.cell[0] == 0 && l.cell[2] == 1, "la división se arrastra en la imagen, y la capa no se mueve: " + N(m.cams[0].cortePos));
+             m.cams[0].corte = 1; m.cams[0].cortePos = .75;
+         }},
+        {"cortinilla_h", [](V&, M&) {}, -1, -1, -1, -1, -1, 2, [&](V&, M& m) {
+             const SalidaSimulada b = UltimoCuadro("sim:2");
+             int arr = 0, aba = 1023;
+             if (b.w == 1920) for (int x = 30; x < 1900; x += 53) { arr = std::max(arr, std::abs(Y210(corteA.datos, corteA.fila, x, 700) - Y210(b.datos, b.fila, x, 700))); aba = std::min(aba, Y210(corteA.datos, corteA.fila, x, 1000) - Y210(b.datos, b.fila, x, 1000)); }
+             pr.Di(b.w && arr <= 1 && aba > 40, "horizontal, al 75 %: encima la misma y debajo la otra");
+             m.cams[0].corte = 2; m.cams[0].cortePos = .5;
+         }},
+        {"74_cortinilla_mezcla", [](V&, M&) {}, -1, -1, -1, -1, -1, 2, [&](V& v, M& m) {
+             const SalidaSimulada b = UltimoCuadro("sim:2");
+             double peor = 0;
+             if (b.w == 1920) for (int y = 330; y < 1000; y += 61) for (int x = 980; x < 1900; x += 53) peor = std::max(peor, std::fabs((Y210(corteA.datos, corteA.fila, x, y) + Y210(corteB.datos, corteB.fila, x, y)) / 2.0 - Y210(b.datos, b.fila, x, y)));
+             pr.Di(b.w && peor <= 1.5, "mezcla al 50 %: la media de las dos, con " + N(peor) + " sobre 1023 de error");
+             Filas f("sesion");
+             m.PonSesion(f);
+             m.cams[0].cortina = false; m.cams[0].con = 0; m.cams[0].corte = 0; m.cams[0].cortePos = .1;
+             m.LeeSesion(LeeFilas(f.Fin()));
+             pr.Di(m.cams[0].cortina && m.cams[0].con == 'B' && m.cams[0].corte == 2 && m.cams[0].cortePos == .5, "la cortinilla se recuerda al volver a abrir");
+             m.cams[0].corte = 0;
+             m.CargaRef('1', "A012C002");
+         }},
+        {"75_cortinilla_ref", [&](V& v, M&) { v.Haz("cortina"); v.Haz("cortina"); }, -1, -1, -1, -1, -1, 1.5, [&](V& v, M& m) {
+             pr.Di(m.cams[0].cortina && m.cams[0].con == 'B', "al volver a ponerla, sigue con la última que se usó");
+             pr.Di(v.PonCortina(m.cams[0], '1') && v.PonCortina(m.refs[0], 'B') && !v.PonCortina(m.cams[0], 'A') && m.cams[0].con == '1', "vale para una referencia, y desde una referencia; con ella misma, no");
+             m.refs[0].cortina = false;
+             m.cams[0].cortina = false;
+             m.cfg.layouts.back().layers[0].guias = true;
+             m.pr.guias = GuiasDeFabrica();
+             m.pr.guias.sombra = .5;
+         }},
+        {"76_guias", [](V&, M&) {}, -1, -1, -1, -1, -1, 2, [&](V& v, M& m) {
+             const SalidaSimulada b = UltimoCuadro("sim:2");
+             int linea = 0, junto = 0, fuera = 0;
+             if (b.w == 1920) for (int x = 40; x < 1880; x += 41) {
+                 auto a = [&](int y) { return Y210(corteA.datos, corteA.fila, x, y); };
+                 auto g = [&](int y) { return Y210(b.datos, b.fila, x, y); };
+                 for (int y : {138, 139}) linea = std::max(linea, std::abs(g(y) - (int)std::lround(a(y) * .1 + 940 * .9)));
+                 junto = std::max(junto, std::abs(g(141) - a(141)));
+                 fuera = std::max(fuera, std::abs(g(60) - (int)std::lround(64 + (a(60) - 64) * .5)));
+             }
+             pr.Di(b.w && linea <= 2 && junto <= 1 && fuera <= 2, "2,39:1 en HD: la línea en su sitio, por dentro limpio y por fuera a la mitad (" + std::to_string(linea) + ", " + std::to_string(junto) + " y " + std::to_string(fuera) + " sobre 1023)");
+             m.QuitaSalida(1);
+             m.salidas[0].toma.clear(); m.salidas[0].reinicia = true;
+             m.pr.guias.v.push_back({"Redes", true, 9 / 16., 0, 100, 0, 0, 90, 1, {}});
+             m.pr.guias.centro = true;
+             v.capa = 0;
+         }},
+        {"77_guias_dos", [](V&, M&) {}, -1, -1, -1, -1, -1, .5},
+        {"78_guias_ventana", [](V& v, M& m) { v.AbreGuias(0); v.guiaEd = 1; }, -1, -1, -1, -1, -1, .5, [&](V& v, M&) {
+             EscribeSeguro(prueba + "/2.39 y 1.78.xml", kXmlArri);
+             v.ImportaGuias(prueba + "/2.39 y 1.78.xml");
+         }},
+        {"79_guias_importada", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
+             pr.Di(m.pr.guias.v.size() == 3 && v.guiaEd == 2 && m.pr.guias.v[2].nombre == "2.39 y 1.78" && m.pr.guias.v[2].lineas.size() == 32, "se importan las de ARRI");
+         }},
+        {"guias_fin", [&](V& v, M& m) {
+             v.pantalla = V::Principal; m.pr.guias = GuiasDeFabrica(); v.Haz("guias");
+             pr.Di(!m.cfg.layouts.back().layers[0].guias, "y su atajo las quita y las pone");
+             m.cfg.layouts.pop_back(); v.layout = 0; v.capa = -1; m.salidas[0].layout = m.cfg.layouts[0].name; m.aviso.clear();
+             while (!m.refs.empty()) m.QuitaRef(m.refs[0].id);
+             for (auto& c : m.cams) { c.con = 0; c.cortina = false; c.look = m.pr.looks.back(); c.enviado = c.look; }
+             if (!video.empty()) m.PonEntrada(m.cams[0], video, false);
+             if (!video2.empty()) m.PonEntrada(m.cams[1], video2, false);
+         }},
         // ---- cámaras enlazadas y restablecer
         {"36_enlazadas", [&](V& v, M& m) { v.layout = 0; v.capa = -1; v.cam = 'A'; v.nodo = -1; for (int i = 0; i < 2; ++i) { m.cams[i].look = m.pr.looks[0]; m.cams[i].enviado = m.cams[i].look; m.cams[i].unida = true; } m.cams[1].look.nodos[1].g.exp = .4; m.cams[1].enviado = m.cams[1].look; }},
         {"enlazadas_mueve", [](V&, M&) {}, 1731, 570, 0, 1759, 570, 0, [&](V&, M& m) {
@@ -1290,7 +1454,7 @@ int ProjectXMain(int argc, char** argv) {
              pr.Di(v.deck->Version() == 1 && plugin.png.size() == 8 && !plugin.mal && plugin.png["grabar"].compare(0, 11, "iVBORw0KGgo") == 0 && plugin.png["cam:A"] != plugin.png["cam:B"], "el plugin del Stream Deck recibe sus teclas, ya dibujadas: " + std::to_string(plugin.png.size()));
              int sal = 0, cam = 0, rue = 0;
              for (const auto& x : plugin.lista) { sal += !x.compare(0, 7, "salida\x1f"); cam += !x.compare(0, 7, "camara\x1f"); rue += !x.compare(0, 6, "rueda\x1f"); }
-             pr.Di(plugin.listas == 1 && sal == (int)(m.salidas.size() * (m.cfg.layouts.size() + m.cams.size() + m.refs.size() + 3)) && cam >= 5 && rue == 7, "y la lista de lo que se puede elegir, una sola vez: " + std::to_string(plugin.lista.size()) + " acciones, " + std::to_string(sal) + " de salidas");
+             pr.Di(plugin.listas == 1 && sal == (int)(m.salidas.size() * (m.cfg.layouts.size() + m.cams.size() + m.refs.size() + 3)) && cam >= 7 && rue == 8, "y la lista de lo que se puede elegir, una sola vez: " + std::to_string(plugin.lista.size()) + " acciones, " + std::to_string(sal) + " de salidas");
              pr.Di(plugin.texto["rueda:exp"].compare(0, 12, "Exposición|") == 0 || plugin.texto["rueda:exp"].find("Exposici") == 0, "las ruedas llevan su nombre y su valor: " + plugin.texto["rueda:exp"]);
              if (FILE* f = plat::OpenFile(prueba + "/deck_teclas.txt", "wb")) { for (const auto& x : plugin.png) fprintf(f, "%s\t%s\n", x.first.c_str(), x.second.c_str()); fclose(f); }
              dosImagenes = plugin.imagenes;

@@ -6,12 +6,16 @@
 #include <string>
 #include <vector>
 
+#include "Guias.h"
 #include "nucleo/Compositor.h"
 #include "nucleo/Config.h"
 
 struct FuenteCapa {
     int slot = -1;       // en el compositor
     InputConfig in;      // curva y EI de esa imagen (Rec 709 si ya está convertida para la pantalla)
+    int con = -1;        // cortinilla: la entrada con la que se compara, −1 ninguna
+    int corte = 0;       // 0 vertical, 1 horizontal, 2 mezcla
+    float pos = .5f;
 };
 // La imagen de una entrada: vista 0 con look, 1 sin CDL, 2 limpia. 'cruda' = siempre la señal de la cámara. False sin señal.
 using PideFuente = std::function<bool(int input, int vista, bool cruda, FuenteCapa& f)>;
@@ -19,7 +23,7 @@ using PideFuente = std::function<bool(int input, int vista, bool cruda, FuenteCa
 class PintorCapas {
 public:
     explicit PintorCapas(Compositor& c) : c_(c) {}
-    std::vector<LayerDraw> Capas(const std::vector<LayerConfig>& layers, const AppConfig& cfg, const PideFuente& pide, int w, int h, bool scopesHd);
+    std::vector<LayerDraw> Capas(const std::vector<LayerConfig>& layers, const AppConfig& cfg, const PideFuente& pide, int w, int h, bool scopesHd, const Guias* guias = nullptr, bool hdr = false, double guiaMin = 1);
     void Recoge();       // de vez en cuando: suelta leyendas, retículas y false color sin uso
     std::string NotaFc(int input, const std::string& escala, const InputConfig& in) const;
 

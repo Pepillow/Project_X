@@ -702,4 +702,7 @@ fragment float4 PSGamut(VOut in [[stage_in]], texture2d<float, access::read> src
     if (stripe && any(c < -0.002)) return float4(0, 0.45, 1, 1);
     return float4(c, 1);
 }
+
+// ---------------------------------------------------------------- relleno de un color (ver Shaders.h)
+fragment float4 PSFill(VOut in [[stage_in]], constant float4& fill [[buffer(0)]]) { return float4(fill.rgb * fill.a, fill.a); }
 )MSL";

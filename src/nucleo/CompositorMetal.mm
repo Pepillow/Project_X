@@ -123,7 +123,8 @@ private:
     // La imagen de la capa: la entrada, con LUT y/o falso color, y con el aviso de gamut si se pide (nil = la entrada)
     id<MTLTexture> LayerSource(id<MTLCommandBuffer> cb, const LayerDraw& l);
     std::map<std::tuple<int, int, int>, Graded> gamut_;
-    id<MTLRenderPipelineState> psGamut_;
+    id<MTLRenderPipelineState> psGamut_, psFill_, psLayerMix_, psScaleVMix_;
+    id<MTLRenderPipelineState> Mezcla(NSString* fn, MTLBlendFactor capa, MTLBlendFactor fondo, std::string& err);
     static void Draw(id<MTLRenderCommandEncoder> e, id<MTLRenderPipelineState> p, int vw, int vh);
     void ComposeLayers(id<MTLCommandBuffer> cb, const std::vector<LayerDraw>& layers, id<MTLTexture> target, int W, int H);
     // Scopes: acumulación (una textura por scope del fotograma) y su dibujo encima de la composición
@@ -182,6 +183,23 @@ id<MTLRenderPipelineState> CompositorMetal::Pipeline(NSString* fn, MTLPixelForma
     return p;
 }
 
+// Como Pipeline, mezclándose con lo que ya hay en la composición
+id<MTLRenderPipelineState> CompositorMetal::Mezcla(NSString* fn, MTLBlendFactor capa, MTLBlendFactor fondo, std::string& err) {
+    MTLRenderPipelineDescriptor* d = [MTLRenderPipelineDescriptor new];
+    d.vertexFunction = [lib_ newFunctionWithName:@"VSMain"];
+    d.fragmentFunction = [lib_ newFunctionWithName:fn];
+    d.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA16Float;
+    d.colorAttachments[0].blendingEnabled = YES;
+    d.colorAttachments[0].sourceRGBBlendFactor = capa;
+    d.colorAttachments[0].destinationRGBBlendFactor = fondo;
+    d.colorAttachments[0].sourceAlphaBlendFactor = MTLBlendFactorZero;
+    d.colorAttachments[0].destinationAlphaBlendFactor = MTLBlendFactorOne;
+    NSError* e = nil;
+    id<MTLRenderPipelineState> p = [dev_ newRenderPipelineStateWithDescriptor:d error:&e];
+    if (!p) err = std::string("error creando ") + fn.UTF8String + ": " + (e ? e.localizedDescription.UTF8String : "?");
+    return p;
+}
+
 bool CompositorMetal::Init(std::string& err) {
     dev_ = MTLCreateSystemDefaultDevice();
     if (!dev_) { err = "este Mac no tiene una GPU con Metal"; return false; }
@@ -206,6 +224,8 @@ bool CompositorMetal::Init(std::string& err) {
         !(psScaleV_ = Pipeline(@"PSScaleV", F16, err)) || !(psEncode_ = Pipeline(@"PSEncode", MTLPixelFormatRGBA8Unorm, err)) ||
         !(psEncodeV210_ = Pipeline(@"PSEncodeV210", MTLPixelFormatRGB10A2Unorm, err)) ||
         !(psPreview_ = Pipeline(@"PSPreview", MTLPixelFormatRGBA8Unorm, err)) ||
+        !(psFill_ = Mezcla(@"PSFill", MTLBlendFactorOne, MTLBlendFactorOneMinusSourceAlpha, err)) || !(psLayerMix_ = Mezcla(@"PSLayer", MTLBlendFactorBlendColor, MTLBlendFactorOneMinusBlendColor, err)) ||
+        !(psScaleVMix_ = Mezcla(@"PSScaleV", MTLBlendFactorBlendColor, MTLBlendFactorOneMinusBlendColor, err)) ||
         !(psPreviewBGRA_ = Pipeline(@"PSPreview", MTLPixelFormatBGRA8Unorm, err)) || !(psGamut_ = Pipeline(@"PSGamut", F16, err)))
         return false;
     {   // scopes: puntos sumando (aditivo) y la traza encima de la composición (premultiplicado)
@@ -579,6 +599,23 @@ void CompositorMetal::ComposeLayers(id<MTLCommandBuffer> cb, const std::vector<L
     };
     int scopeK = 0;
     for (const LayerDraw& l : layers) {
+        float zona[4] = {l.dest[0], l.dest[1], l.dest[2], l.dest[3]};
+        if (l.corte[2] > 0) {
+            const float x1 = std::min(l.dest[0] + l.dest[2], l.corte[0] + l.corte[2]), y1 = std::min(l.dest[1] + l.dest[3], l.corte[1] + l.corte[3]);
+            zona[0] = std::max(l.dest[0], l.corte[0]); zona[1] = std::max(l.dest[1], l.corte[1]);
+            zona[2] = x1 - zona[0]; zona[3] = y1 - zona[1];
+            if (zona[2] <= 0 || zona[3] <= 0) continue;
+        }
+        if (l.relleno[3] > 0) {
+            const MTLScissorRect rf = Clip(zona, W, H);
+            if (rf.width == 0 || rf.height == 0) continue;
+            id<MTLRenderCommandEncoder> ef = compPass();
+            [ef setFragmentBytes:l.relleno length:sizeof(l.relleno) atIndex:0];
+            [ef setScissorRect:rf];
+            Draw(ef, psFill_, W, H);
+            [ef endEncoding];
+            continue;
+        }
         if (!HasInput(l.slot)) continue;
         const InputTex& t = inputs_[l.slot];
         id<MTLTexture> src = t.rgb;
@@ -590,7 +627,7 @@ void CompositorMetal::ComposeLayers(id<MTLCommandBuffer> cb, const std::vector<L
             DrawScope(cb, l, src, t.w, t.h, target, W, H, scopeK++, cleared);
             continue;
         }
-        const MTLScissorRect r = Clip(l.dest, W, H);
+        const MTLScissorRect r = Clip(zona, W, H);
         if (r.width == 0 || r.height == 0) continue;
         const bool swap = l.rotation == 90 || l.rotation == 270;
         const int destS = (int)(swap ? l.dest[3] : l.dest[2]), destT = (int)(swap ? l.dest[2] : l.dest[3]);
@@ -622,7 +659,8 @@ void CompositorMetal::ComposeLayers(id<MTLCommandBuffer> cb, const std::vector<L
             [ev setFragmentTexture:mid_ atIndex:0];
             [ev setFragmentBytes:&sc length:sizeof(sc) atIndex:0];
             [ev setScissorRect:r];
-            Draw(ev, psScaleV_, W, H);
+            if (l.mezcla < 1) [ev setBlendColorRed:l.mezcla green:l.mezcla blue:l.mezcla alpha:1];
+            Draw(ev, l.mezcla < 1 ? psScaleVMix_ : psScaleV_, W, H);
             [ev endEncoding];
             continue;
         }
@@ -640,7 +678,8 @@ void CompositorMetal::ComposeLayers(id<MTLCommandBuffer> cb, const std::vector<L
         [e setFragmentTexture:src atIndex:0];
         [e setFragmentBytes:&c length:sizeof(c) atIndex:0];
         [e setScissorRect:r];
-        Draw(e, psLayer_, W, H);
+        if (l.mezcla < 1) [e setBlendColorRed:l.mezcla green:l.mezcla blue:l.mezcla alpha:1];
+        Draw(e, l.mezcla < 1 ? psLayerMix_ : psLayer_, W, H);
         [e endEncoding];
     }
     if (!cleared) [compPass() endEncoding];  // sin capas: negro

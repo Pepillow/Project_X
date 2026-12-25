@@ -165,15 +165,19 @@ Cada salida es un destino con su propia vista (una cámara, el multiview o un cl
 
 **Montaje habitual:** la cámara entra en la tarjeta para capturarla y en la LUT box para verla con look. La salida de la LUT box va a un router (AJA Kumo o Videohub), que reparte a los monitores y al video assist. El programa todavía no maneja ese router (ver «Router de vídeo»).
 
-**Un aparato por entrada (25/12/2026; dibujado, sin programar):** cada entrada es una cámara con un solo aparato que recibe su look, elegido en su «•••» y con su IP: una LUT box, la propia cámara por red o un monitor SmallHD. Un puente de red como BitBox, Spudnik o Set Link Nano hace de cable, así que no hay que configurarlo aquí.
+**Varios aparatos por cámara (25/12/2026; dibujado, sin programar):** en el «•••» de cada entrada va una lista de aparatos, cada uno con su IP: LUT boxes, la propia cámara por red y monitores SmallHD. Todos reciben el look de esa cámara, y cada uno elige si el SDR o el HDR. Enlazar cámaras es otra cosa: cada una tiene su look y se mueve lo mismo en las dos. Un puente de red como BitBox, Spudnik o Set Link Nano hace de cable, así que no hay que configurarlo aquí.
 
 **Look en la cámara:** queda dentro del clip, así que una vez grabado no se retoca: en playback sus mandos salen apagados y se dice por qué. En la ALEXA 35 hay dos formas. «CDL y LUT, en log»: el CDL viaja como CDL y el resto, en un LUT de LogC4 a LogC4; la conversión a pantalla la pone la cámara. «Todo en un LUT»: el look entero, con ACES, va como transformación de pantalla; el CDL del clip queda neutro y mientras graba no se puede cambiar. La cámara necesita un look editable, no el de fábrica. En RED solo se manda el CDL. Para ARRI hace falta la especificación de CAP, que da su programa de socios.
 
-**Lo que cuenta la cámara por red:** el Web Remote de las ARRI dice sin contraseña si está grabando, el timecode, el EI, la lente y los datos de la tarjeta. Está comprobado por terceros en una ALEXA Mini; en la 35 falta probarlo. Podría dar el trigger con cualquier tarjeta.
+**La cámara por red (dibujada, sin programar):** el Web Remote de las ARRI dice sin contraseña si está grabando, el timecode, el EI, la lente y los datos de la tarjeta. Da el trigger con cualquier tarjeta de vídeo. Está comprobado por terceros en una ALEXA Mini; en la 35 falta probarlo.
+
+**Mandos de cámara (dibujados, sin programar):** en la columna de Color, abajo, con EI, ND, obturador, FPS, balance de blancos y tinte. Solo salen si la cámara está puesta por red, y hay que activarlos con un botón, porque cambian la cámara de verdad. Primero ARRI; Blackmagic, RED y Sony tienen cada una su protocolo.
+
+**Nombre del clip leído en la imagen (dibujado, sin programar):** si la señal llega sin él, se pone un recuadro sobre el nombre que sobreimprime la cámara y el programa lo lee, en el propio ordenador y sin internet. Hace falta que la salida que se graba lleve esos datos encima, y entonces quedan también en el vídeo grabado.
 
 **Monitores SmallHD:** reciben el log de la cámara y ponen el look ellos mismos con un LUT 3D, por Ethernet. No se ha encontrado su protocolo: hay que pedírselo al fabricante.
 
-**Router de vídeo (dibujado, sin programar):** Videohub y Kumo, por red. Una ventana enseña qué recibe cada destino y guarda combinaciones con nombre, como «Directo» o «Playback para el DOP», que se ponen con un clic o desde el Stream Deck.
+**Router de vídeo (dibujado, sin programar):** Videohub y Kumo, por red. Una ventana enseña qué recibe cada destino y guarda combinaciones con nombre, que se ponen con un clic o desde el Stream Deck. Solo hace falta cuando los monitores cuelgan de las LUT boxes; si cuelgan de la tarjeta, ya se elige en cada salida. Queda para después.
 
 **Salidas a los monitores del DIT:** hay una entrada por cámara, pero las salidas van aparte. Pueden ser una o varias, cada una por una toma SDI o en una ventana, con su layout (por defecto, A | B), su formato y su color, SDR o HDR. El hueco de cada cámara enseña su directo, su playback o sus pruebas en privado.
 
@@ -191,6 +195,10 @@ Cada salida es un destino con su propia vista (una cámara, el multiview o un cl
 
 **Referencias en los layouts:** clic derecho en un clip lo carga como Ref 1, Ref 2…; también se arrastra a Entradas, o encima de una referencia para cambiarla. Se pone en cualquier layout, como una cámara más, para igualar sin salir del directo.
 
+**Cortinilla:** compara una cámara con una referencia u otra cámara, en el mismo sitio y con el mismo recorte; también una referencia con otra. Vertical, horizontal o mezcla, y la división se arrastra en la imagen. Se pone con la tecla W, con clic derecho en la capa o desde el Stream Deck. El monitor «siempre en directo» no la enseña.
+
+**Guías de encuadre:** varias a la vez, por proyecto, y cada capa dice si las enseña (tecla G). De cada una se elige la proporción, el tamaño, la posición, el color y la zona segura; para todas, el grosor, cuánto se oscurece lo de fuera y una cruz en el centro. Se importan del XML de ARRI y del FDL de la ASC.
+
 **Monitor siempre en directo:** cada salida puede enseñar lo mismo que ve el DIT o seguir siempre la cámara con el último look enviado. Así el DOP no ve los playbacks ni las pruebas en privado.
 
 **Configuración de cámara:** el modelo, la curva y el EI los pone el DIT, porque la señal muchas veces no trae metadatos. En ACES, la IDT sale sola de esos datos. Si la señal trae metadatos, el programa los confirma o avisa de que no cuadran.
@@ -200,6 +208,8 @@ Cada salida es un destino con su propia vista (una cámara, el multiview o un cl
 **Mandos de color:** hay dos juegos sobre el mismo CDL. Primero sale lift, gamma y gain, que es también lo que mueven las mesas de color; el otro, «Ajustes», tiene exposición, contraste, temperatura, tinte y saturación. En los ajustes del programa se puede elegir slope, offset y power. Los colores están donde en las ruedas de DaVinci, con el rojo arriba, un poco a la izquierda, y las bolas de la mesa se mueven igual. En la Ripple, el botón A da la segunda función (los aros pasan a exposición, contraste y saturación; la primera bola, a temperatura y tinte) y el B cambia de cámara; los dos se pueden cambiar. El programa lo convierte a slope, offset y power sin perder precisión. Se pueden añadir nodos de CDL, curvas o LUT.
 
 **Cámaras enlazadas:** con la cadena puesta en dos o más cámaras, lo que se mueve en una se mueve igual en las demás, y cada una conserva su diferencia. Restablecer o pegar un look las deja iguales.
+
+**Compresión de gama:** en ACES 1.3, una casilla en el nodo IDT activa la compresión de gama de referencia de la Academia, para neones y LED muy saturados. Va en el AMF. En ACES 2.0 no hace falta: ya va dentro de la ODT.
 
 **Modos de vista:** con look, sin CDL (solo el paso a Rec 709 o el LUT) y limpio (la señal log). Cambian el monitor del DIT, nunca la LUT box.
 
@@ -307,13 +317,24 @@ Cada fase deja un programa usable en set, y se prueba con el equipo que haya ant
 
 Después, como fase 7: **compartir proyectos entre unidades.** Un puesto por DIT, pero con la opción de pasar un proyecto con sus clips grabados al DIT de otra unidad, o unir el material de varias unidades en un mismo proyecto de forma sencilla.
 
-## Ideas para decidir (25/12/2026)
+## Ideas: qué se hace y qué falta (25/12/2026)
 
-- Cortinilla para comparar el directo con una referencia u otra cámara: vertical, horizontal o mezcla.
-- Guías de encuadre: varias a la vez, con preajustes, importando el XML de ARRI y el FDL de la ASC.
-- Más formas de trigger, elegidas en cada entrada: el REC de la señal, el timecode que corre (Rec Run), el nombre de clip de Sony y el Web Remote de ARRI. Y que una sola cámara pueda arrancar todas.
-- Nodos: encender y apagar, intensidad, nombre propio, guardar uno suelto (la corrección de una lente o un filtro) y enlazar entre cámaras solo ese nodo.
+### Hecho
+
+- Cortinilla para comparar con una referencia u otra cámara.
+- Guías de encuadre, con importación de ARRI y del FDL de la ASC.
 - Compresión de gama de referencia en ACES 1.3, también en el AMF.
+
+### Lo siguiente (dibujado en el boceto)
+
+- La cámara ARRI por red: trigger, datos y mandos de cámara.
+- Leer el nombre del clip en la imagen.
+- Varios aparatos por cámara, cuando haya LUT boxes para probar.
+- Que una sola cámara pueda arrancar la grabación de todas.
+
+### Por decidir
+
+- Nodos: encender y apagar uno sin borrarlo, aplicarlo al 60 % en vez de entero, guardarlo suelto para otro look y enlazarlo él solo entre cámaras.
 - Etalonar varios clips a la vez, moviendo lo mismo en todos.
 - Foto: una entrada en la biblioteca con la imagen en log y su look, sin grabar vídeo.
 - Elegir el cuadro de la miniatura, marcas con nombre y color, y exportar una imagen por marca.
@@ -321,6 +342,18 @@ Después, como fase 7: **compartir proyectos entre unidades.** Un puesto por DIT
 - Modo ensayo: graba con la toma marcada como ensayo y no sube el número.
 - En cada salida: quitar los datos que sobreimprime la cámara, desanamorfizar, voltear, poner datos elegidos y un LUT de calibración del monitor.
 - Guardar el montaje con un nombre y llevar todos los ajustes a otro ordenador.
+- Medir el retraso de la tarjeta, con un cable de una salida a una entrada.
+
+### Más adelante
+
+- Streaming.
+- Croma, con una captura, un JPG o un clip como fondo o como primer plano, para ver cómo quedaría.
+- Superponer una captura o un clip con opacidad sobre el directo, para casar un plano ya rodado, preparar una transición o un salto, o juntar dos planos en uno. La mezcla de la cortinilla es el primer paso.
+- Router de vídeo.
+
+### No
+
+- Trigger por timecode que corre (Rec Run): en set no se usa.
 
 ## Preguntas abiertas
 

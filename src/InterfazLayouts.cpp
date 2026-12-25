@@ -567,6 +567,11 @@ void Interfaz::MenuClic(LayoutConfig& L) {
             if (m.refs.empty()) Item("Un clip: arrástralo aquí desde la biblioteca", false);
             ImGui::EndMenu();
         }
+        if (o >= 0 && !L.layers[o].kind) {
+            Camara* c = m.Busca(IdDe(L.layers[o].input));
+            if (c && ImGui::BeginMenu("Comparar con")) { MenuCortina(*c); ImGui::EndMenu(); }
+            if (Item("Guías de encuadre", true, ConAtajo("", "guias"), L.layers[o].guias)) L.layers[o].guias = !L.layers[o].guias;
+        }
     }
     if (ImGui::BeginMenu("Nueva capa")) {
         MenuCapa(L, ctx[0], ctx[1]);
@@ -808,6 +813,7 @@ void Interfaz::Lienzo(LayoutConfig& L) {
     const ImVec2 av(caja.x - P(20), caja.y - P(20) - P(22));
     if (!t || ow < 1 || av.x < 20 || av.y < 20) return;
     const float e = std::min(av.x / ow, av.y / oh);
+    m.escalaEditor = e;
     const ImVec2 z(std::floor(ow * e), std::floor(oh * e)), p0(std::floor(caja0.x + (caja.x - z.x) / 2), std::floor(caja0.y + P(10) + (av.y - z.y) / 2));
     d->AddImage((ImTextureID)(intptr_t)t, p0, p0 + z);
     d->AddRect(p0 - ImVec2(1, 1), p0 + z + ImVec2(1, 1), C(0x3a3e42));
@@ -816,7 +822,7 @@ void Interfaz::Lienzo(LayoutConfig& L) {
     std::string trae;
     bool suelta = false;
     if (ImGui::BeginDragDropTarget()) { trae = ClipEncima(suelta, true); ImGui::EndDragDropTarget(); }
-    const bool enc = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+    bool enc = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
     bool clic = ImGui::IsItemClicked(ImGuiMouseButton_Left);
     const ImVec2 mo = ImGui::GetIO().MousePos;
     d->PushClipRect(p0, p0 + z, true);
@@ -828,6 +834,41 @@ void Interfaz::Lienzo(LayoutConfig& L) {
     };
     // cuentagotas (Alt) y marcadores
     const auto vis = SoloCapa(L.layers, m.soloId);
+    {  // cortinilla: la división se arrastra en la imagen
+        static int coge = 0;  // la capa que se ha cogido
+        if (!ImGui::IsMouseDown(0)) coge = 0;
+        LayerPlacement pl;
+        for (int o : DrawOrder(vis)) {
+            const LayerConfig& l = vis[o];
+            Camara* c = l.kind || l.hidden ? nullptr : m.Busca(IdDe(l.input));
+            int w = 0, h = 0;
+            if (!c || !Comparando(*c) || !m.TamanoEntrada(NumDe(c->con), w, h) || !sitio(l, pl)) continue;
+            const ImVec2 a = p0 + ImVec2(pl.dest[0], pl.dest[1]) * e, b = a + ImVec2(pl.dest[2], pl.dest[3]) * e;
+            const std::string otra = NombreDe(c->con) + (c->corte == 2 ? " · " + std::to_string((int)std::lround(c->cortePos * 100)) + " %" : "");
+            const ImVec2 ts = ImGui::CalcTextSize(otra.c_str()), t(b.x - ts.x - P(16), b.y - ts.y - P(14));
+            d->AddRectFilled(t, t + ts + ImVec2(P(10), P(6)), IM_COL32(0, 0, 0, 170), P(3));
+            d->AddText(t + ImVec2(P(5), P(3)), C(0xc9a4ff), otra.c_str());
+            if (c->corte == 2) continue;
+            const bool hz = c->corte == 1;
+            const float q = std::floor(hz ? a.y + (b.y - a.y) * (float)c->cortePos : a.x + (b.x - a.x) * (float)c->cortePos);
+            const ImVec2 l0 = hz ? ImVec2(a.x, q) : ImVec2(q, a.y), l1 = hz ? ImVec2(b.x, q) : ImVec2(q, b.y), me = (l0 + l1) * .5f;
+            const bool cerca = enc && !ImGui::GetIO().KeyAlt && mo.x >= a.x - P(7) && mo.x <= b.x + P(7) && mo.y >= a.y && mo.y <= b.y && std::fabs(hz ? mo.y - q : mo.x - q) < P(7);
+            if (cerca && clic && !coge) coge = l.id;
+            if (coge == l.id) {
+                c->cortePos = std::clamp(hz ? (mo.y - a.y) / (b.y - a.y) : (mo.x - a.x) / (b.x - a.x), 0.f, 1.f);
+                act = enc = clic = false;
+            }
+            if (cerca || coge == l.id) {
+                ImGui::SetMouseCursor(hz ? ImGuiMouseCursor_ResizeNS : ImGuiMouseCursor_ResizeEW);
+                if (cerca && ImGui::IsMouseDoubleClicked(0)) { c->cortePos = .5; coge = 0; }
+                enc = false;
+            }
+            d->AddLine(l0, l1, IM_COL32(0, 0, 0, 160), P(3));
+            d->AddLine(l0, l1, IM_COL32_WHITE, P(1));
+            d->AddCircleFilled(me, P(8), IM_COL32(0, 0, 0, 200));
+            d->AddCircleFilled(me, P(6.5f), cerca || coge == l.id ? C(0xc9a4ff) : IM_COL32_WHITE);
+        }
+    }
     {
         const bool todo = ImGui::GetIO().KeyShift;
         auto cruz = [&](ImVec2 c, ImU32 col) {
@@ -1200,6 +1241,9 @@ void Interfaz::CapaElegida(LayoutConfig& L) {
             const std::string nota = m.NotaFc(l);
             if (!nota.empty()) Parrafo(nota, kAmbar, 11);
         }
+        if (Camara* c = m.Busca(IdDe(l.input))) OpcionesCortina(*c);
+        Casilla("gu", "Guías de encuadre", l.guias, ConAtajo("Las que estén puestas en la lista del proyecto", "guias"));
+        if (l.guias) { Bot g; g.h = 26; g.pt = 12; g.tip = "Proporciones, tamaño, color y zona segura, o importarlas de ARRI o de un FDL"; if (Boton("Cambiar las guías…", g)) AbreGuias(l.input); }
         Casilla("ga", "Avisar fuera de rango", l.gamut, "Raya en magenta lo que pasa del 100 % y en azul lo que baja del 0 %");
     }
     TxtFila("Girar", kGris, 12, false, 26);
@@ -1532,6 +1576,7 @@ void Interfaz::BarraMenus(float alto) {
                 if (Item("Datos de la señal SDI…")) { pantalla = Datos; if (!m.Busca(datosDe) || !m.Cam(datosDe).vivo.sdi) for (const auto& c2 : m.cams) if (c2.vivo.sdi) { datosDe = c2.id; break; } }
                 ImGui::Separator();
                 if (Item(("Captura de " + NombreDe(cam)).c_str(), true, ConAtajo("La imagen de su hueco, tal como se ve, en un JPG de la carpeta Capturas del proyecto", "captura"))) Haz("captura");
+                if (Item("Guías de encuadre…")) AbreGuias(m.Cam(cam).N());
                 if (Item("Escalas de False Color…")) AbreEscalas(m.cfg.fcDefaultStops, m.Cam(cam).N(), -1);
                 Item("LUT boxes…", false, "Aún no");
                 Item("Router de vídeo…", false, "Aún no");

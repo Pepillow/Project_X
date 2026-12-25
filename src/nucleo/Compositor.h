@@ -51,6 +51,9 @@ struct LayerDraw {
     // capa, y se dibuja en 'dest'.
     ScopeDraw scope;
     bool gamut = false;    // rayas sobre lo que se sale de 0-100 % (después del LUT o del falso color)
+    float corte[4] = {0, 0, 0, 0};    // solo se dibuja esta zona de la salida, en píxeles (ancho 0 = toda la capa): la cortinilla
+    float mezcla = 1;                 // opacidad sobre lo que ya hay
+    float relleno[4] = {0, 0, 0, 0};  // con alfa > 0 no es una imagen: 'dest' se pinta de este color (guías de encuadre)
 };
 
 struct RenderOptions {

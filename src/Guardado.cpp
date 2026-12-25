@@ -68,6 +68,7 @@ void PonLook(Filas& f, const Look& l) {
     Fila v = {"look", kPipes[(int)l.p], l.cdlEnAces ? "1" : "0", l.nombre};
     v.insert(v.end(), l.salidas.begin(), l.salidas.end());
     f.F(v);
+    if (l.gama) f.F({"gama"});
     for (const auto& n : l.nodos) {
         const Mandos& g = n.g;
         Fila q = {"nodo", kNodos[(int)n.t], n.nombre, n.salida, n.principal ? "1" : "0", Num(g.exp), Num(g.con), Num(g.temp), Num(g.tinte), Num(g.sat)};
@@ -90,7 +91,8 @@ bool LeeLook(const std::vector<Fila>& f, size_t& i, Look& l) {
     if (f[i].size() > 4) l.salidas.assign(f[i].begin() + 4, f[i].end());
     for (; i + 1 < f.size(); ++i) {
         const Fila& q = f[i + 1];
-        if (q[0] == "nodo") {
+        if (q[0] == "gama") l.gama = true;
+        else if (q[0] == "nodo") {
             const int t = Cual(kNodos, ATexto(q, 1));
             if (t < 0) continue;
             NodoColor n;
@@ -174,6 +176,13 @@ std::string TextoProyecto(const Proyecto& p) {
     f.F({"vigila", carpeta::Relativa(p.vigila), std::to_string(p.alCargar)});
     for (const auto& q : p.leidos) f.F({"leido", q.first, q.second});
     f.F({"originales", carpeta::Relativa(p.ocf), p.ocfSub, std::to_string(p.ocfHdr)});
+    f.F({"guias", Num(p.guias.grosor), Num(p.guias.sombra), p.guias.centro ? "1" : "0"});
+    for (const auto& g : p.guias.v) {
+        Fila v = {"guia", g.nombre, g.on ? "1" : "0", std::to_string(g.color)};
+        for (double x : {g.prop, g.lienzo, g.escala, g.x, g.y, g.segura}) v.push_back(Num(x));
+        for (double x : g.lineas) v.push_back(Num(x));
+        f.F(v);
+    }
     for (const auto& q : p.amfCopiados) f.F({"amfcopiado", q.first, q.second});
     for (const auto& q : p.llegados) {
         const ColorLeido& c = q.c;
@@ -184,6 +193,7 @@ std::string TextoProyecto(const Proyecto& p) {
         lista("llegan", c.nombres);
         lista("llegac", c.clf);
         lista("llegap", q.posibles);
+        if (c.gama) f.F({"llegag", "1"});
         if (!q.antes.nodos.empty()) PonLook(f, q.antes);
     }
     return f.Fin();
@@ -222,6 +232,15 @@ bool LeeProyecto(const std::string& t, Proyecto& p) {
         } else if (k == "vigila") { r.vigila = carpeta::Absoluta(a); r.alCargar = std::clamp(AInt(q, 2), 0, 2); }
         else if (k == "leido" && q.size() > 2) r.leidos[a] = q[2];
         else if (k == "originales") { r.ocf = carpeta::Absoluta(a); r.ocfSub = ATexto(q, 2); r.ocfHdr = AInt(q, 3) == 1; }
+        else if (k == "guias" && q.size() > 3) { r.guias.v.clear(); r.guias.grosor = std::clamp(ANum(q, 1, 2), 1.0, 8.0); r.guias.sombra = std::clamp(ANum(q, 2), 0.0, 1.0); r.guias.centro = q[3] == "1"; }
+        else if (k == "guia" && q.size() > 9) {
+            Guia g;
+            g.nombre = a; g.on = q[2] == "1"; g.color = std::clamp(AInt(q, 3), 0, 5);
+            g.prop = std::clamp(ANum(q, 4, 2.39), .1, 10.0); g.lienzo = std::max(0.0, ANum(q, 5)); g.escala = std::clamp(ANum(q, 6, 100), 5.0, 200.0);
+            g.x = std::clamp(ANum(q, 7), -100.0, 100.0); g.y = std::clamp(ANum(q, 8), -100.0, 100.0); g.segura = std::clamp(ANum(q, 9), 0.0, 100.0);
+            for (size_t n = 10; n + 3 < q.size() && g.lineas.size() < 4 * 256; n += 4) for (size_t w = n; w < n + 4; ++w) g.lineas.push_back(ANum(q, w));
+            r.guias.v.push_back(g);
+        }
         else if (k == "amfcopiado" && q.size() > 2) r.amfCopiados[a] = q[2];
         else if (k == "llega" && q.size() > 23) {
             Llegado l;
@@ -231,6 +250,7 @@ bool LeeProyecto(const std::string& t, Proyecto& p) {
             for (int n = 0; n < 3; ++n) { c.cdl.s[n] = ANum(q, 15 + n, 1); c.cdl.o[n] = ANum(q, 18 + n); c.cdl.p[n] = ANum(q, 21 + n, 1); }
             for (; i + 1 < f.size(); ++i) {
                 const Fila& w = f[i + 1];
+                if (w[0] == "llegag") { c.gama = true; continue; }
                 std::vector<std::string>* d = w[0] == "llegan" ? &c.nombres : w[0] == "llegac" ? &c.clf : w[0] == "llegap" ? &l.posibles : nullptr;
                 if (!d) break;
                 for (size_t n = 1; n < w.size(); ++n) d->push_back(carpeta::Absoluta(w[n]));

@@ -24,8 +24,13 @@ public:
     void OtroProyecto();             // se ha abierto otro: fuera lo que era del anterior
     plat::Sitio sitio;               // de la ventana principal
 
-    enum Pantalla { Principal, Proyectos, Ajustes, Datos, Escalas } pantalla = Principal;
+    enum Pantalla { Principal, Proyectos, Ajustes, Datos, Escalas, Encuadre } pantalla = Principal;
     void AbreEscalas(const std::string& escala, int camara, int capaId);  // la ventana de escalas de False Color
+    void AbreGuias(int entrada);     // la de guías de encuadre
+    void ImportaGuias(const std::string& archivo);
+    int guiaEd = 0;
+    bool Comparando(const Camara& c) const;         // con la cortinilla puesta
+    bool PonCortina(Camara& c, char con = 0);       // con esa cámara o referencia; 0, la última, o la primera referencia
     std::string escEd, escDice, escLayout;  // la que se cambia; de qué layout es la capa que la abrió
     int escCam = 0, escCapa = -1, tramo = -1, escArr = 0;
     char datosDe = 0;                // la cámara de la ventana de datos SDI
@@ -157,6 +162,13 @@ private:
     std::string notaDatos, marcaDatos;
     void VentanaEscalas();           // las de False Color (InterfazEscalas.cpp)
     void EligeEscala(const std::string& id);
+    void VentanaGuias();             // las de encuadre, y la cortinilla (InterfazGuias.cpp)
+    int guiaCam = 0, guiaTxtDe = -1;
+    double guiaTxtP = 0;
+    std::string guiaDice, guiaTxt;
+    std::vector<char> ParaComparar(const Camara& c) const;
+    void MenuCortina(Camara& c);
+    void OpcionesCortina(Camara& c);
     void BarraEscala(FcScale& s, const InputConfig& in, float alto);
     void EligeArchivo(Camara& c);
     void Imagen(void* t, int w, int h, ImVec2 a, ImVec2 b, float radio = 0);

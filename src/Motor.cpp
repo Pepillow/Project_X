@@ -351,16 +351,18 @@ void Motor::DatosDePrueba() {
     guardaYa = true;
 }
 void Motor::PonSesion(Filas& f) const {
+    auto cortina = [&](const Camara& c) { if (c.con) f.F({"cortinilla", std::string(1, c.id), std::string(1, c.con), c.cortina ? "1" : "0", std::to_string(c.corte), Num(c.cortePos)}); };
     f.F({"trigger", armado ? "1" : "0"});
     for (const auto& c : cams) {
         f.F({"cam", std::string(1, c.id), std::to_string(c.vista), c.privado ? "1" : "0", c.unida ? "1" : "0"});
+        cortina(c);
         f.F({"directo"}); ::PonLook(f, c.look);
         f.F({"enviado"}); ::PonLook(f, c.enviado);
     }
     std::map<std::string, Look> b = borrador;
     b.insert(perdido.begin(), perdido.end());
     for (const auto& x : b) { f.F({"singuardar", x.first}); ::PonLook(f, x.second); }
-    for (const auto& r : refs) { const auto t = tr_.find(r.id); f.F({"ref", std::string(1, r.id), r.play, Num(t == tr_.end() ? 0 : t->second.t), std::to_string(r.vista)}); }
+    for (const auto& r : refs) { const auto t = tr_.find(r.id); f.F({"ref", std::string(1, r.id), r.play, Num(t == tr_.end() ? 0 : t->second.t), std::to_string(r.vista)}); cortina(r); }
     for (const auto& k : cams) if (k.rec) { bool corto; PonClip(f, "encurso", HazClip(k, corto)); }  // si se corta a mitad, el clip no se pierde: se queda hasta aquí
 }
 std::string Motor::LeeSesion(const std::vector<Fila>& f) {
@@ -375,6 +377,8 @@ std::string Motor::LeeSesion(const std::vector<Fila>& f) {
             if (c) { c->vista = std::clamp((int)ANum(q, 2), 0, 2); c->privado = q[3] == "1"; c->unida = ATexto(q, 4) == "1"; }
         } else if (q[0] == "ref" && q.size() > 3 && q[1].size() == 1 && EsRef(q[1][0]) && q[1][0] < '1' + kMaxRefs) {
             if (CargaRef(q[1][0], q[2], ANum(q, 3))) Busca(q[1][0])->vista = std::clamp((int)ANum(q, 4), 0, 2);
+        } else if (q[0] == "cortinilla" && q.size() > 5 && q[1].size() == 1 && q[2].size() == 1) {
+            if (Camara* k = Busca(q[1][0])) { k->con = q[2][0]; k->cortina = q[3] == "1"; k->corte = std::clamp((int)ANum(q, 4), 0, 2); k->cortePos = std::clamp(ANum(q, 5, .5), 0.0, 1.0); }
         } else if (q[0] == "directo" || q[0] == "enviado" || q[0] == "singuardar") {
             Look l;
             if (i + 1 >= f.size() || !LeeLook(f, ++i, l) || l.nodos.empty()) continue;
@@ -943,6 +947,9 @@ void Motor::Publica() {
             const bool ref = EsRef(c.id);
             k.n = c.N();
             k.vista = c.vista;
+            k.con = c.cortina && c.con && c.con != c.id && Busca(c.con) ? NumDe(c.con) : -1;
+            k.corte = c.corte;
+            k.cortePos = (float)c.cortePos;
             k.play = !c.play.empty();
             k.full = c.entra == "Full";
             if (k.play) if (const Clip* cl = DeClip(c.play)) k.fullClip = cl->full;
@@ -977,6 +984,7 @@ void Motor::Publica() {
             }
             f->cams.push_back(std::move(k));
         }
+    f->guias = pr.guias;
     f->cfg.layouts = cfg.layouts;
     f->cfg.scalePresets = cfg.scalePresets;
     f->cfg.fcScales = cfg.fcScales;
@@ -1043,7 +1051,7 @@ int Motor::Imagen(const Foto& f, int n, int vista, const std::string& rango, Cua
     hecho_[d] = clave;
     return d;
 }
-std::vector<LayerDraw> Motor::Capas(const Foto& f, const std::string& layout, const std::string& rango, int w, int h, bool hd, bool directo, bool& r2020) {
+std::vector<LayerDraw> Motor::Capas(const Foto& f, const std::string& layout, const std::string& rango, int w, int h, bool hd, bool directo, bool& r2020, double guiaMin) {
     r2020 = false;
     LayoutConfig solo;                           // «=A»: esa cámara (o referencia) a toda la salida, sin layout
     if (SoloDe(layout)) { LayerConfig c; c.id = 1; c.input = NumDe(SoloDe(layout)); solo.name = layout; solo.layers = {c}; }
@@ -1056,11 +1064,14 @@ std::vector<LayerDraw> Motor::Capas(const Foto& f, const std::string& layout, co
                 o.slot = Imagen(f, input, vista, rango, directo ? Directo : Normal, cruda, &r2020, &conv);
                 if (o.slot < 0) return false;
                 for (const auto& c : f.cams)
-                    if (c.n == input) { o.in = c.in; o.in.fullLevels = false; }  // la ranura ya está en 0..1
+                    if (c.n == input) {
+                        o.in = c.in; o.in.fullLevels = false;  // la ranura ya está en 0..1
+                        if (!directo) { o.con = c.con; o.corte = c.corte; o.pos = c.cortePos; }  // el monitor del DOP no enseña comparaciones
+                    }
                 if (conv) o.in = EnRec709(o.in);
                 return true;
             };
-            return pintor_->Capas(SoloCapa(l.layers, f.soloLayout == layout ? f.soloId : 0), f.cfg, pide, w, h, hd);
+            return pintor_->Capas(SoloCapa(l.layers, f.soloLayout == layout ? f.soloId : 0), f.cfg, pide, w, h, hd, &f.guias, rango.find("HDR") == 0, guiaMin);
         }
     return {};
 }
@@ -1093,7 +1104,7 @@ void* Motor::Editor(const std::string& layout, int& w, int& h) {
     comp_->SelectOutput(kEditor);
     if (!f || !comp_->SetOutputSize(w, h, true, e)) return nullptr;
     RenderOptions o;
-    comp_->Render(Capas(*f, layout, rango, w, h, false, false, o.rec2020), o, nullptr, 0);
+    comp_->Render(Capas(*f, layout, rango, w, h, false, false, o.rec2020, 1.6 / std::clamp(escalaEditor, .05, 2.0)), o, nullptr, 0);
     void* t = comp_->AcquireOutputTexture();
     if (t) prestadas_.push_back(t);
     return t;

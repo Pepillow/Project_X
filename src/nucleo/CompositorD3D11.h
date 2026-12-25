@@ -122,6 +122,8 @@ private:
     ID3D11ShaderResourceView* LayerSource(const LayerDraw& l);
     std::map<std::tuple<int, int, int>, Graded> gamut_;  // (entrada, LUT, falso color) -> con el aviso de gamut
     ID3D11PixelShader* psGamut_ = nullptr;
+    ID3D11PixelShader* psFill_ = nullptr;  // relleno de un color (guías de encuadre)
+    ID3D11Buffer* cbFill_ = nullptr;
     void ComposeLayers(const std::vector<LayerDraw>& layers, ID3D11RenderTargetView* rtv, int W, int H);
     // Scopes: acumulación (una textura por scope del fotograma) y su dibujo encima de la composición
     struct Accum {
@@ -138,6 +140,7 @@ private:
     ID3D11Buffer* cbScope_ = nullptr;
     ID3D11BlendState* blendAdd_ = nullptr;
     ID3D11BlendState* blendPremul_ = nullptr;
+    ID3D11BlendState* blendMix_ = nullptr;  // con la opacidad de la capa
     // Picos del Waveform: textura de 2 x 1 por scope (máximos y 1 - mínimos), con mezcla MAX
     std::vector<Accum> peaks_;      // picos del Waveform, 2 x 1 por scope
     std::vector<Accum> peaksWide_;  // los mismos repartidos en 128 x 64 (ver VSScopePeaks)

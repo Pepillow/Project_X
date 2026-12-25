@@ -46,6 +46,8 @@ const Accion kAcciones[] = {
     {"con-", 51, "Color", "Contraste −0,02", "Contra -", true, ""},
     {"sat+", 52, "Color", "Saturación +0,02", "Satur +", true, ""},
     {"sat-", 53, "Color", "Saturación −0,02", "Satur -", true, ""},
+    {"cortina", 54, "Cámaras", "Cortinilla con una referencia", "Comparar", false, "W"},
+    {"guias", 55, "Cámaras", "Guías de encuadre", "Guias", false, "G"},
     {"cam_sig", 60, "Cámaras", "Cámara siguiente", "Camara +", false, "C"},
 };
 const Accion* Busca(const std::string& id) { for (const auto& a : kAcciones) if (id == a.id) return &a; return nullptr; }
@@ -167,6 +169,14 @@ bool Interfaz::Haz(const std::string& id) {
     else if (id == "exp+" || id == "exp-") { const double d = id == "exp+" ? .1 : -.1; Mueve([&](Mandos& q) { MueveMando(q, MExp, d, false); if (std::fabs(q.exp) < 1e-9) q.exp = 0; }); }
     else if (id == "con+" || id == "con-") { const double d = id == "con+" ? .02 : -.02; Mueve([&](Mandos& q) { MueveMando(q, MCon, d, false); if (std::fabs(q.con - 1) < 1e-9) q.con = 1; }); }
     else if (id == "sat+" || id == "sat-") { const double d = id == "sat+" ? .02 : -.02; Mueve([&](Mandos& q) { MueveMando(q, MSat, d, false); if (std::fabs(q.sat - 1) < 1e-9) q.sat = 1; }); }
+    else if (id == "cortina") { if (Comparando(c)) c.cortina = false; else if (!PonCortina(c)) return false; }
+    else if (id == "guias") {
+        LayoutConfig* l = LayoutAhora();
+        int n = 0, con = 0;
+        for (const auto& k : l->layers) if (!k.kind && k.input == c.N()) { ++n; con += k.guias; }
+        if (!n) return false;
+        for (auto& k : l->layers) if (!k.kind && k.input == c.N()) k.guias = con < n;
+    }
     else if (id == "cam_sig") {
         size_t i = 0;
         while (i < m.cams.size() && m.cams[i].id != cam) ++i;
@@ -195,7 +205,7 @@ bool Interfaz::Haz(const std::string& id) {
         }
     } else if (Con(id, "rueda:", x)) {  // pulsar una rueda: restablece lo suyo
         const int que = MandoDe(x);
-        if (que < 0) return Haz(x == "cuadro" ? "pausa" : "marca");
+        if (que < 0) return Haz(x == "cuadro" ? "pausa" : x == "cortina" ? "cortina" : "marca");
         Mueve([&](Mandos& q) { CeroMando(q, que, m.mesas.sop); });
     }
     else if (Con(id, "layout:", x)) {  // layout:salida|layout
@@ -212,6 +222,7 @@ void Interfaz::Gira(const std::string& id, int pasos) {
     if (!Con(id, "rueda:", x) || !pasos) return;
     const int que = MandoDe(x);
     if (que >= 0) { const double d = pasos * (que == MExp ? .05 : que == MCon || que == MSat ? .01 : .02); Mueve([&](Mandos& q) { MueveMando(q, que, d, m.mesas.sop); }); return; }
+    if (x == "cortina") { Camara& c = m.Cam(cam); if (Comparando(c) || PonCortina(c)) c.cortePos = std::clamp(c.cortePos + pasos * .02, 0.0, 1.0); return; }
     const char g = Linea();
     if (!m.Tr(g)) return;
     if (x == "cuadro") m.Paso(g, pasos);
@@ -261,6 +272,12 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
     else if (id == "pegar") { k.a = "Pegar\nlook"; vale = m.hayPortapapeles; }
     else if (id == "reset") k.a = "Reset\ncolor";
     else if (id == "enlaza") { k.a = "Enlazar"; vale = !ref && m.cams.size() > 1; if (!ref) k.b = std::string("Cámara ") + c.id; if (vale && c.unida) enciende(0x5c4a15, kAmbar); }
+    else if (id == "cortina") { const bool on = Comparando(c); k.a = "Cortinilla"; vale = on || !ParaComparar(c).empty(); if (on) { enciende(0x4a3a66); k.b = NombreDe(c.con); } }
+    else if (id == "guias") {
+        k.a = "Guías";
+        vale = false;
+        if (!m.cfg.layouts.empty()) for (const auto& q : m.cfg.layouts[std::clamp(layout, 0, (int)m.cfg.layouts.size() - 1)].layers) if (!q.kind && q.input == c.N()) { vale = true; if (q.guias) enciende(kAzul); }
+    }
     else if (id == "cam_sig") { k.a = "Cámara"; k.b = ref ? NombreDe(c.id) : std::string(1, c.id); }
     else if (id.size() == 4 && (id[3] == '+' || id[3] == '-')) {  // exp, con y sat
         const std::string q = id.substr(0, 3);
@@ -297,7 +314,8 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
             const double v = ValorMando(i < 0 ? Mandos() : l.nodos[i].g, que, m.mesas.sop, cero);
             k.a = que == MExp ? "Exposición" : que == MCon ? "Contraste" : que == MSat ? "Saturación" : que == MTemp ? "Temperatura" : "Tinte";
             k.b = que == MCon || que == MSat ? ConComa(v, 2) : Signo(v, 2);
-        } else { k.a = x == "cuadro" ? "Cuadro" : "Marcas"; vale = t; k.b = t ? MinSeg(t->t) : ""; }
+        } else if (x == "cortina") { k.a = "Cortinilla"; const bool on = Comparando(c); vale = on || !ParaComparar(c).empty(); k.b = on ? std::to_string((int)std::lround(c.cortePos * 100)) + " %" : ""; }
+        else { k.a = x == "cuadro" ? "Cuadro" : "Marcas"; vale = t; k.b = t ? MinSeg(t->t) : ""; }
     } else if (Con(id, "ve:", x) || Con(id, "layout+:", x) || Con(id, "vivo:", x) || Con(id, "hdr:", x)) {
         const int s = atoi(x.c_str());
         vale = s >= 0 && s < (int)m.salidas.size();
@@ -427,8 +445,8 @@ void Interfaz::Mesas() {
                 const std::string g = q ? q->grupo : "";
                 v.push_back({g == "Grabación" ? "grabacion" : g == "Playback" ? "playback" : g == "Color" ? "color" : q || Con(a.first, "cam:", x) || Con(a.first, "rec:", x) || Con(a.first, "trae:", x) ? "camara" : "salida", titulo, a.first, a.second});
             }
-            const std::pair<const char*, const char*> r[] = {{"exp", "Exposición"}, {"con", "Contraste"}, {"sat", "Saturación"}, {"temp", "Temperatura"}, {"tinte", "Tinte"}, {"cuadro", "Cuadro a cuadro"}, {"marca", "De marca en marca"}};
-            for (const auto& y : r) v.push_back({"rueda", MandoDe(y.first) >= 0 ? "Color" : "Playback", std::string("rueda:") + y.first, y.second});
+            const std::pair<const char*, const char*> r[] = {{"exp", "Exposición"}, {"con", "Contraste"}, {"sat", "Saturación"}, {"temp", "Temperatura"}, {"tinte", "Tinte"}, {"cuadro", "Cuadro a cuadro"}, {"marca", "De marca en marca"}, {"cortina", "Cortinilla"}};
+            for (const auto& y : r) v.push_back({"rueda", MandoDe(y.first) >= 0 ? "Color" : y.first == std::string("cortina") ? "Cámaras" : "Playback", std::string("rueda:") + y.first, y.second});
             deck->Lista(v);
         }
         for (const auto& s : deck->Toma()) {
@@ -496,7 +514,7 @@ std::string Interfaz::AtajoDe(const std::string& id) const {
 const char* Interfaz::ConAtajo(const std::string& texto, const std::string& id, bool boton) {
     const std::string a = AtajoDe(id);
     std::string& s = conAtajo_[conAtajoN_ = (conAtajoN_ + 1) % 4];
-    s = a.empty() ? texto : texto + (boton ? "  ·  " : ". Atajo: ") + Bonito(a);
+    s = a.empty() ? texto : texto.empty() ? Bonito(a) : texto + (boton ? "  ·  " : ". Atajo: ") + Bonito(a);
     return s.c_str();
 }
 

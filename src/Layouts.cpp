@@ -175,7 +175,7 @@ LayerDraw PintorCapas::Scope(const ScopeConfig& sc, int slot, int sw, int sh, co
     return d;
 }
 
-std::vector<LayerDraw> PintorCapas::Capas(const std::vector<LayerConfig>& layers, const AppConfig& cfg, const PideFuente& pide, int ow, int oh, bool hd) {
+std::vector<LayerDraw> PintorCapas::Capas(const std::vector<LayerConfig>& layers, const AppConfig& cfg, const PideFuente& pide, int ow, int oh, bool hd, const Guias* guias, bool hdr, double guiaMin) {
     std::vector<LayerDraw> r;
     for (int li : DrawOrder(layers)) {
         const LayerConfig& l = layers[li];
@@ -205,24 +205,58 @@ std::vector<LayerDraw> PintorCapas::Capas(const std::vector<LayerConfig>& layers
         } else if (!pide(l.input, l.vista, !l.fc.empty() && !l.fcAfterLut, f)) continue;
         c_.InputSize(f.slot, sw, sh);
         if (!sw || !PlaceLayer(l, InputConfig(), sw, sh, ow, oh, pl)) continue;
-        LayerDraw d = {};
-        d.slot = f.slot;
-        d.lut = d.fc = -1;
-        d.scope.type = -1;
-        memcpy(d.dest, pl.dest, sizeof(d.dest));
-        memcpy(d.crop, pl.crop, sizeof(d.crop));
-        d.kscale[0] = pl.kscale[0];
-        d.kscale[1] = pl.kscale[1];
-        d.rotation = pl.rotation;
-        const ScaleSettings s = ResolveScale(cfg, l, pl.zoom);
-        d.scaler = s.scaler;
-        d.antiRing = s.antiRing;
-        d.sharpen = l.kind == 1 ? 0.0f : s.sharpen;
-        if (l.kind == 0) {
-            d.gamut = l.gamut;
-            if (!l.fc.empty()) d.fc = Fc(cfg, l.input, f.in, EscalaFc(cfg, l, f.in));
+        auto imagen = [&](const LayerConfig& c, const FuenteCapa& q, const LayerPlacement& p) {
+            LayerDraw d = {};
+            d.slot = q.slot;
+            d.lut = d.fc = -1;
+            d.scope.type = -1;
+            memcpy(d.dest, p.dest, sizeof(d.dest));
+            memcpy(d.crop, p.crop, sizeof(d.crop));
+            d.kscale[0] = p.kscale[0];
+            d.kscale[1] = p.kscale[1];
+            d.rotation = p.rotation;
+            const ScaleSettings s = ResolveScale(cfg, c, p.zoom);
+            d.scaler = s.scaler;
+            d.antiRing = s.antiRing;
+            d.sharpen = c.kind == 1 ? 0.0f : s.sharpen;
+            if (c.kind == 0) {
+                d.gamut = c.gamut;
+                if (!c.fc.empty()) d.fc = Fc(cfg, c.input, q.in, EscalaFc(cfg, c, q.in));
+            }
+            return d;
+        };
+        r.push_back(imagen(l, f, pl));
+        if (l.kind) continue;
+        if (f.con >= 0 && f.con != l.input) {  // cortinilla: la otra imagen, en el mismo sitio y con el mismo recorte. Sin señal, no hay
+            LayerConfig c = l;
+            c.input = f.con;
+            if (c.cropMode == 2) { c.cropMode = 1; c.crop[0] /= sw; c.crop[2] /= sw; c.crop[1] /= sh; c.crop[3] /= sh; }
+            FuenteCapa q;
+            int w = 0, h = 0;
+            LayerPlacement p;
+            if (pide(c.input, c.vista, !c.fc.empty() && !c.fcAfterLut, q) && (c_.InputSize(q.slot, w, h), w) && PlaceLayer(c, InputConfig(), w, h, ow, oh, p)) {
+                LayerDraw d = imagen(c, q, p);
+                if (f.corte == 2) d.mezcla = std::clamp(f.pos, 0.f, 1.f);
+                else {
+                    const int e = f.corte == 1 ? 1 : 0;
+                    float z[4] = {pl.dest[0], pl.dest[1], pl.dest[2], pl.dest[3]};
+                    const float t = std::round(z[2 + e] * std::clamp(f.pos, 0.f, 1.f));
+                    z[e] += t;
+                    z[2 + e] -= t;
+                    LayerDraw n = {};  // si no mide lo mismo, que no asome la de debajo
+                    n.slot = n.lut = n.fc = -1;
+                    n.scope.type = -1;
+                    memcpy(n.dest, z, sizeof(z));
+                    n.relleno[3] = 1;
+                    memcpy(d.corte, z, sizeof(z));
+                    if (z[2 + e] >= 1) r.push_back(n);
+                    else d.mezcla = 0;
+                }
+                if (d.mezcla > 0) r.push_back(d);
+            }
         }
-        r.push_back(d);
+        if (l.guias && guias)
+            for (const auto& d : DibujaGuias(*guias, pl, sw, sh, oh, hdr, guiaMin)) r.push_back(d);
     }
     return r;
 }

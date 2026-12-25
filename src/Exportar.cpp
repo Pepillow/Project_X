@@ -207,7 +207,9 @@ std::string TextoAmf(const Clip& c, const std::string& salida, std::string& nota
            "</aces:clipName>\n    <aces:file>" + n + (original ? Xml(original->ext) : ExtensionDe(c)) + "</aces:file>\n  </aces:clipId>\n  <aces:pipeline>\n    <aces:pipelineInfo>\n" + info("      ") +
            "      <aces:systemVersion>\n        <aces:majorVersion>" + (v1 ? "1" : "2") + "</aces:majorVersion>\n        <aces:minorVersion>" + (v1 ? "3" : "0") + "</aces:minorVersion>\n        <aces:patchVersion>0</aces:patchVersion>\n"
            "      </aces:systemVersion>\n    </aces:pipelineInfo>\n    <aces:inputTransform applied=\"false\">\n      <aces:transformId>" + T + AmfDeIdt(in->nombre, c.look.p) + "</aces:transformId>\n"
-           "    </aces:inputTransform>\n    <aces:lookTransform applied=\"false\">\n      <aces:description>CDL</aces:description>\n      <aces:cdlWorkingSpace>\n        <aces:toCdlWorkingSpace>\n"
+           "    </aces:inputTransform>\n" +
+           (c.look.Comprime() ? "    <aces:lookTransform applied=\"false\">\n      <aces:description>Reference Gamut Compression</aces:description>\n      <aces:transformId>" + T + kGamaAmf + "</aces:transformId>\n    </aces:lookTransform>\n" : std::string()) +
+           "    <aces:lookTransform applied=\"false\">\n      <aces:description>CDL</aces:description>\n      <aces:cdlWorkingSpace>\n        <aces:toCdlWorkingSpace>\n"
            "          <aces:transformId>" + T + cct[0] + "</aces:transformId>\n        </aces:toCdlWorkingSpace>\n        <aces:fromCdlWorkingSpace>\n"
            "          <aces:transformId>" + T + cct[1] + "</aces:transformId>\n        </aces:fromCdlWorkingSpace>\n      </aces:cdlWorkingSpace>\n"
            "      <cdl:ASC_SOP>\n        <cdl:Slope>" + Tres(k.s) + "</cdl:Slope>\n        <cdl:Offset>" + Tres(k.o) + "</cdl:Offset>\n        <cdl:Power>" + Tres(k.p) +

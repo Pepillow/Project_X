@@ -185,6 +185,7 @@ template <size_t N> std::string DeAmf(const Ident (&t)[N], const std::string& id
 
 const char* AmfDeOdt(const std::string& odt) { for (const auto& x : kOdtAmf) if (odt == x.nuestro) return x.v2 ? x.v2 : x.v1; return nullptr; }
 std::string OdtDeAmf(const std::string& id) { return DeAmf(kOdtAmf, id); }
+const char* const kGamaAmf = "LMT.Academy.ReferenceGamutCompress.a1.v1.0";
 const char* AmfDeIdt(const std::string& idt, Pipe p) { for (const auto& x : kIdtAmf) if (idt == x.nuestro) return p == Pipe::Aces13 ? x.v1 : x.v2; return nullptr; }
 std::string IdtDeAmf(const std::string& id) {
     const std::string r = DeAmf(kIdtAmf, id);
@@ -347,6 +348,7 @@ bool LeeAmf(const Nx& r, const std::string& ruta, ColorLeido& x, std::string& er
             if (x.clf.empty()) x.cdl = Une(x.cdl, c);
             else x.nota += (x.nota.empty() ? "" : "; ") + std::string("lleva otro CDL detrás del CLF, que no se ha cargado");
         } else if (const Nx* f = l->Hijo("file")) x.clf.push_back(Carpeta(ruta) + Base(Recorta(f->t)));
+        else if (Nucleo(ident(l.get())) == Nucleo(kGamaAmf)) x.gama = true;
         else x.nota += (x.nota.empty() ? "" : "; ") + std::string("lleva un look que no es ni CDL ni CLF");
     }
     return true;
@@ -522,6 +524,7 @@ void PonColor(Look& l, const ColorLeido& c, const std::vector<std::string>& luts
     if (c.amf) {
         if (l.p != c.pipe) PonPipeline(l, c.pipe);
         l.cdlEnAces = true;
+        l.gama = c.gama;
         std::vector<NodoColor> v;
         for (const auto& n : l.nodos) if (n.t == Nodo::Idt) { v.push_back(n); break; }
         if (v.empty()) v.push_back(NodoNuevo(Nodo::Idt, kIdt[0]));
@@ -561,4 +564,138 @@ void PonColor(Look& l, const ColorLeido& c, const std::vector<std::string>& luts
     }
     l.nodos = v;
     if (!puesto) l.nodos[AnadeNodo(l, Nodo::Cdl)].g = CdlAMandos(c.cdl);
+}
+
+// ------------------------------------------------------------------ guías de encuadre
+namespace {
+// JSON: lo justo para un FDL
+struct Js {
+    enum { Nada, Num, Txt, Lista, Objeto } que = Nada;
+    double n = 0;
+    std::string t;
+    std::vector<std::pair<std::string, Js>> h;  // en una lista, sin nombre
+    const Js* Hijo(const char* k) const { for (const auto& x : h) if (x.first == k) return &x.second; return nullptr; }
+    double Numero(const char* k, double no = 0) const { const Js* x = Hijo(k); return x && x->que == Num ? x->n : no; }
+    std::string Texto(const char* k) const { const Js* x = Hijo(k); return x && x->que == Txt ? x->t : ""; }
+};
+bool LeeJs(const std::string& s, size_t& i, Js& r, int nivel = 0) {
+    auto blanco = [&] { while (i < s.size() && (unsigned char)s[i] <= ' ') ++i; };
+    auto cadena = [&](std::string& o) {
+        if (i >= s.size() || s[i] != '"') return false;
+        for (++i; i < s.size() && s[i] != '"'; ++i) {
+            if (s[i] != '\\') { o += s[i]; continue; }
+            if (++i >= s.size()) return false;
+            if (s[i] == 'u') {
+                if (i + 4 >= s.size()) return false;
+                const unsigned u = (unsigned)std::strtoul(s.substr(i + 1, 4).c_str(), nullptr, 16);
+                i += 4;
+                if (u < 0x80) o += (char)u;
+                else if (u < 0x800) { o += (char)(0xC0 | u >> 6); o += (char)(0x80 | (u & 63)); }
+                else { o += (char)(0xE0 | u >> 12); o += (char)(0x80 | (u >> 6 & 63)); o += (char)(0x80 | (u & 63)); }
+            } else o += s[i] == 'n' ? '\n' : s[i] == 't' ? '\t' : s[i] == 'r' ? '\r' : s[i] == 'b' || s[i] == 'f' ? ' ' : s[i];
+        }
+        return i < s.size() && s[i++] == '"';
+    };
+    if (nivel > 32) return false;
+    blanco();
+    if (i >= s.size()) return false;
+    if (s[i] == '"') { r.que = Js::Txt; return cadena(r.t); }
+    if (s[i] == '{' || s[i] == '[') {
+        const bool ob = s[i] == '{';
+        const char fin = ob ? '}' : ']';
+        r.que = ob ? Js::Objeto : Js::Lista;
+        ++i;
+        blanco();
+        if (i < s.size() && s[i] == fin) { ++i; return true; }
+        for (;;) {
+            std::pair<std::string, Js> x;
+            blanco();
+            if (ob) { if (!cadena(x.first)) return false; blanco(); if (i >= s.size() || s[i++] != ':') return false; }
+            if (!LeeJs(s, i, x.second, nivel + 1)) return false;
+            r.h.push_back(std::move(x));
+            blanco();
+            if (i >= s.size()) return false;
+            if (s[i] == fin) { ++i; return true; }
+            if (s[i++] != ',') return false;
+        }
+    }
+    for (const char* p : {"true", "false", "null"}) if (!s.compare(i, strlen(p), p)) { i += strlen(p); r.n = p[0] == 't'; return true; }
+    char* f = nullptr;
+    r.n = std::strtod(s.c_str() + i, &f);
+    if (f == s.c_str() + i) return false;
+    r.que = Js::Num;
+    i = f - s.c_str();
+    return true;
+}
+void Recuadro(std::vector<double>& v, double x, double y, double w, double h) {
+    for (double n : {x, y, x + w, y, x, y + h, x + w, y + h, x, y, x, y + h, x + w, y, x + w, y + h}) v.push_back(n);
+}
+}  // namespace
+
+bool LeeGuias(const std::string& ruta, std::vector<Guia>& v, std::string& err) {
+    const std::string t = TextoDe(LeeArchivo(ruta)), nombre = [&] { const std::string b = Base(ruta); const size_t p = b.rfind('.'); return b.substr(0, p); }();
+    std::vector<Guia> r;
+    size_t i = 0;
+    while (i < t.size() && (unsigned char)t[i] <= ' ') ++i;
+    if (i >= t.size()) { err = "no se puede leer"; return false; }
+    if (t[i] == '{') {  // FDL de la ASC: cada encuadre, en píxeles desde la esquina de su lienzo
+        Js j;
+        if (!LeeJs(t, i, j) || !j.Hijo("contexts")) { err = "está cortado o no es un FDL"; return false; }
+        std::map<std::string, std::string> intencion;
+        if (const Js* q = j.Hijo("framing_intents")) for (const auto& x : q->h) intencion[x.second.Texto("id")] = x.second.Texto("label");
+        size_t lienzos = 0;
+        for (const auto& c : j.Hijo("contexts")->h) if (const Js* q = c.second.Hijo("canvases")) lienzos += q->h.size();
+        for (const auto& c : j.Hijo("contexts")->h) {
+            const Js* q = c.second.Hijo("canvases");
+            if (!q) continue;
+            for (const auto& z : q->h) {
+                const Js *d = z.second.Hijo("dimensions"), *e = z.second.Hijo("framing_decisions");
+                const double w = d ? d->Numero("width") : 0, h = d ? d->Numero("height") : 0;
+                if (!(w > 0) || !(h > 0) || !e) continue;
+                for (const auto& f : e->h) {
+                    const Js *a = f.second.Hijo("anchor_point"), *b = f.second.Hijo("dimensions");
+                    if (!b || !(b->Numero("width") > 0) || !(b->Numero("height") > 0)) continue;
+                    Guia g;
+                    g.nombre = f.second.Texto("label");
+                    if (g.nombre.empty()) g.nombre = intencion[f.second.Texto("framing_intent_id")];
+                    if (g.nombre.empty()) g.nombre = nombre;
+                    if (lienzos > 1 && !z.second.Texto("label").empty()) g.nombre += " · " + z.second.Texto("label");
+                    g.lienzo = w * std::max(.1, z.second.Numero("anamorphic_squeeze", 1)) / h;
+                    Recuadro(g.lineas, (a ? a->Numero("x") : 0) / w, (a ? a->Numero("y") : 0) / h, b->Numero("width") / w, b->Numero("height") / h);
+                    r.push_back(g);
+                }
+            }
+        }
+        if (r.empty()) { err = "no lleva ningún encuadre"; return false; }
+    } else {  // XML de ARRI: líneas sueltas, cada borde medido desde su lado de la imagen, de 0 a 1
+        const auto x = LeeXml(t);
+        const Nx* f = x ? x->Busca("framelines") : nullptr;
+        if (!f) { err = x ? "no es un XML de guías de ARRI" : "está cortado o no es un XML"; return false; }
+        std::vector<const Nx*> l;
+        f->Todos("line", l);
+        Guia g;
+        g.nombre = nombre;
+        for (const Nx* n : l) {
+            double b[4];
+            bool hay[4];
+            const char* k[] = {"left", "top", "right", "bottom"};
+            for (int q = 0; q < 4; ++q) {
+                const Nx* h = n->Hijo(k[q]);
+                const auto num = h ? Numeros(h->t) : std::vector<double>();
+                hay[q] = !num.empty() && num[0] >= 0 && num[0] <= 1;
+                b[q] = hay[q] ? num[0] : 0;
+            }
+            if (hay[0] && hay[2] && hay[1] != hay[3]) { const double y = hay[1] ? b[1] : 1 - b[3]; for (double q : {b[0], y, 1 - b[2], y}) g.lineas.push_back(q); }
+            else if (hay[1] && hay[3] && hay[0] != hay[2]) { const double q0 = hay[0] ? b[0] : 1 - b[2]; for (double q : {q0, b[1], q0, 1 - b[3]}) g.lineas.push_back(q); }
+        }
+        if (g.lineas.empty()) { err = "no lleva ninguna línea que se entienda"; return false; }
+        if (const Nx* c = f->Busca("camera")) {
+            const Nx *w = c->Hijo("hres"), *h = c->Hijo("vres");
+            const auto a = w ? Numeros(w->t) : std::vector<double>(), b = h ? Numeros(h->t) : std::vector<double>();
+            if (!a.empty() && !b.empty() && a[0] > 0 && b[0] > 0) g.lienzo = a[0] / b[0];
+        }
+        r.push_back(g);
+    }
+    v = r;
+    return true;
 }

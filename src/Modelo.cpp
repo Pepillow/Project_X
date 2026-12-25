@@ -310,7 +310,7 @@ std::string AnadeSalida(Look& l) {
 }
 
 bool IgualLook(const Look& a, const Look& b) {
-    if (a.p != b.p || a.salidas != b.salidas || a.nodos.size() != b.nodos.size()) return false;
+    if (a.p != b.p || a.Comprime() != b.Comprime() || a.salidas != b.salidas || a.nodos.size() != b.nodos.size()) return false;
     for (size_t i = 0; i < a.nodos.size(); ++i) {
         const NodoColor &x = a.nodos[i], &y = b.nodos[i];
         const Mandos &g = x.g, &h = y.g;
@@ -603,7 +603,7 @@ std::vector<int> Parejas(const std::vector<NodoColor>& a, const std::vector<Nodo
     return r;
 }
 bool MismaForma(const Look& a, const Look& b) {
-    if (a.p != b.p || a.salidas != b.salidas || a.nodos.size() != b.nodos.size()) return false;
+    if (a.p != b.p || a.Comprime() != b.Comprime() || a.salidas != b.salidas || a.nodos.size() != b.nodos.size()) return false;
     for (size_t i = 0; i < a.nodos.size(); ++i)
         if (a.nodos[i].t != b.nodos[i].t || a.nodos[i].salida != b.nodos[i].salida || a.nodos[i].principal != b.nodos[i].principal || (a.nodos[i].t == Nodo::Cdl && a.nodos[i].nombre != b.nodos[i].nombre)) return false;
     return true;

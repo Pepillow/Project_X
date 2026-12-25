@@ -744,4 +744,8 @@ float4 PSGamut(float4 pos : SV_Position) : SV_Target {
     if (stripe && any(c < -0.002)) return float4(0, 0.45, 1, 1);
     return float4(c, 1);
 }
+
+// ---------------------------------------------------------------- relleno de un color (guías de encuadre), con alfa premultiplicado
+cbuffer FillCB : register(b0) { float4 gFill; };
+float4 PSFill(float4 pos : SV_Position) : SV_Target { return float4(gFill.rgb * gFill.a, gFill.a); }
 )HLSL";

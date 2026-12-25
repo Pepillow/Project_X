@@ -52,7 +52,7 @@ if(CON_TARJETAS)
 endif()
 
 set(FUENTES
-    src/Main.cpp src/Interfaz.cpp src/InterfazLayouts.cpp src/InterfazTiempo.cpp src/InterfazEscalas.cpp src/InterfazMesas.cpp src/Tangent.cpp src/StreamDeck.cpp src/Red.cpp src/Buscador.cpp src/Ui.cpp src/Motor.cpp src/Playback.cpp src/Curvas.cpp src/Layouts.cpp src/Simulada.cpp src/Guardado.cpp src/Carpeta.cpp src/Importar.cpp src/Carga.cpp src/Modelo.cpp src/Exportar.cpp src/Informe.cpp src/Cocina.cpp src/Grabadora.cpp src/Planos.cpp src/ColorPaquete.cpp
+    src/Main.cpp src/Interfaz.cpp src/InterfazLayouts.cpp src/InterfazTiempo.cpp src/InterfazEscalas.cpp src/InterfazMesas.cpp src/Tangent.cpp src/StreamDeck.cpp src/Red.cpp src/Buscador.cpp src/Ui.cpp src/Motor.cpp src/Playback.cpp src/Curvas.cpp src/Layouts.cpp src/Guias.cpp src/InterfazGuias.cpp src/Simulada.cpp src/Guardado.cpp src/Carpeta.cpp src/Importar.cpp src/Carga.cpp src/Modelo.cpp src/Exportar.cpp src/Informe.cpp src/Cocina.cpp src/Grabadora.cpp src/Planos.cpp src/ColorPaquete.cpp
     # Piezas que vienen de Rotato (ver src/nucleo/LEEME.md)
     src/nucleo/Config.cpp src/nucleo/Anc.cpp src/nucleo/VideoIO.cpp src/nucleo/Lut.cpp src/nucleo/FalseColor.cpp src/nucleo/Scopes.cpp src/nucleo/FileInput.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp ${TARJETAS})

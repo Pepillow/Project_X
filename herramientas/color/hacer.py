@@ -105,6 +105,15 @@ for n, (c, disp, view) in ODT.items():
     shaders("odt/" + n, p)
     bloque("ref/odt/" + n, cpu(p, cct).tobytes())
     odts.append(n)
+# Compresión de gama de referencia de ACES 1.3, de ACEScct a ACEScct; se prueba con colores más saturados que los demás
+gama = C1.getProcessor(o.LookTransform(src="ACEScct", dst="ACEScct", looks="ACES 1.3 Reference Gamut Compression"))
+shaders("lmt/gama", gama)
+sat = cct.copy()
+for f in (1.2, 1.5, 1.9, 2.4):  # hasta donde el color sigue siendo creíble: muy por debajo de cero no hay cámara que lo dé
+    x = cpu(C2.getProcessor("ARRI LogC4", "ACEScct"), (log.mean(1, keepdims=True) + (log - log.mean(1, keepdims=True)) * f).clip(0, 1))
+    sat = np.where((x.min(1) > -.3)[:, None], x, sat).astype(np.float32)
+bloque("ref/gama/antes", sat.tobytes())
+bloque("ref/lmt/gama", cpu(gama, sat).tobytes())
 bloque("idts", "\n".join(idts))
 bloque("odts", "\n".join(odts))
 G = [([1.08, 1.0, .94], [.01, 0., -.012], [1.05, 1.0, .97], .9), ([1.3, 1.1, .8], [-.08, -.04, .03], [1.1, 1.05, .95], 1.2)]

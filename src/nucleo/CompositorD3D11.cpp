@@ -58,7 +58,7 @@ CompositorD3D11::~CompositorD3D11() {
     }
     SafeRelease(psPeaksReduce_);
     for (auto& [k, gr] : gamut_) gr.Release();
-    SafeRelease(psGamut_);
+    SafeRelease(psGamut_); SafeRelease(psFill_); SafeRelease(cbFill_); SafeRelease(blendMix_);
     SafeRelease(vsPeaks_); SafeRelease(blendMax_);
     SafeRelease(vsScope_); SafeRelease(psScopePts_); SafeRelease(psScopeShow_); SafeRelease(cbScope_);
     SafeRelease(blendAdd_); SafeRelease(blendPremul_);
@@ -176,6 +176,11 @@ bool CompositorD3D11::Init(std::string& err) {
         ID3DBlob* bgm = nullptr;
         if (!Compile("PSGamut", "ps_5_0", &bgm, err)) return false;
         dev_->CreatePixelShader(bgm->GetBufferPointer(), bgm->GetBufferSize(), nullptr, &psGamut_);
+        ID3DBlob* bfi = nullptr;
+        if (!Compile("PSFill", "ps_5_0", &bfi, err)) return false;
+        dev_->CreatePixelShader(bfi->GetBufferPointer(), bfi->GetBufferSize(), nullptr, &psFill_);
+        bfi->Release();
+        cbFill_ = MakeCB(dev_, 16);
         SafeRelease(bgm);
         dev_->CreateVertexShader(bsv->GetBufferPointer(), bsv->GetBufferSize(), nullptr, &vsScope_);
         dev_->CreatePixelShader(bsp->GetBufferPointer(), bsp->GetBufferSize(), nullptr, &psScopePts_);
@@ -196,6 +201,9 @@ bool CompositorD3D11::Init(std::string& err) {
         bdsc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
         bdsc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
         dev_->CreateBlendState(&bdsc, &blendPremul_);
+        bdsc.RenderTarget[0].SrcBlend = D3D11_BLEND_BLEND_FACTOR;     // mezcla: capa * k + fondo * (1 - k)
+        bdsc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_BLEND_FACTOR;
+        dev_->CreateBlendState(&bdsc, &blendMix_);
         D3D11_BLEND_DESC bmx = {};
         bmx.RenderTarget[0].BlendEnable = TRUE;
         bmx.RenderTarget[0].SrcBlend = bmx.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
@@ -204,7 +212,7 @@ bool CompositorD3D11::Init(std::string& err) {
         bmx.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_MAX;
         bmx.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
         dev_->CreateBlendState(&bmx, &blendMax_);
-        if (!vsScope_ || !psScopePts_ || !psScopeShow_ || !cbScope_ || !blendAdd_ || !blendPremul_ || !vsPeaks_ || !blendMax_) {
+        if (!vsScope_ || !psScopePts_ || !psScopeShow_ || !cbScope_ || !blendAdd_ || !blendPremul_ || !blendMix_ || !psFill_ || !cbFill_ || !vsPeaks_ || !blendMax_) {
             err = "fallo creando los scopes en la GPU";
             return false;
         }
@@ -717,7 +725,28 @@ void CompositorD3D11::ComposeLayers(const std::vector<LayerDraw>& layers, ID3D11
     ctx_->PSSetConstantBuffers(0, 1, &cbLayer_);
     int scopeK = 0;
     for (const LayerDraw& l : layers) {
+        D3D11_RECT r = {(LONG)l.dest[0], (LONG)l.dest[1], (LONG)(l.dest[0] + l.dest[2]),
+                        (LONG)(l.dest[1] + l.dest[3])};
+        if (l.corte[2] > 0) {
+            r.left = std::max(r.left, (LONG)l.corte[0]); r.right = std::min(r.right, (LONG)(l.corte[0] + l.corte[2]));
+            r.top = std::max(r.top, (LONG)l.corte[1]); r.bottom = std::min(r.bottom, (LONG)(l.corte[1] + l.corte[3]));
+            if (r.right <= r.left || r.bottom <= r.top) continue;
+        }
+        if (l.relleno[3] > 0) {
+            UpdateCB(cbFill_, l.relleno);
+            ctx_->OMSetRenderTargets(1, &rtv, nullptr);
+            SetViewport(ctx_, W, H);
+            ctx_->RSSetState(rsScissor_);
+            ctx_->RSSetScissorRects(1, &r);
+            ctx_->PSSetShader(psFill_, nullptr, 0);
+            ctx_->PSSetConstantBuffers(0, 1, &cbFill_);
+            ctx_->OMSetBlendState(blendPremul_, nullptr, 0xffffffff);
+            ctx_->Draw(3, 0);
+            ctx_->OMSetBlendState(nullptr, nullptr, 0xffffffff);
+            continue;
+        }
         if (!HasInput(l.slot)) continue;
+        const float k[4] = {l.mezcla, l.mezcla, l.mezcla, l.mezcla};
         const InputTex& t = inputs_[l.slot];
         ID3D11ShaderResourceView* src = t.rgbSRV;
         if (graded(l)) {
@@ -728,8 +757,6 @@ void CompositorD3D11::ComposeLayers(const std::vector<LayerDraw>& layers, ID3D11
             DrawScope(l, src, t.w, t.h, rtv, W, H, scopeK++);
             continue;
         }
-        D3D11_RECT r = {(LONG)l.dest[0], (LONG)l.dest[1], (LONG)(l.dest[0] + l.dest[2]),
-                        (LONG)(l.dest[1] + l.dest[3])};
         const bool swap = l.rotation == 90 || l.rotation == 270;
         const int destS = (int)(swap ? l.dest[3] : l.dest[2]), destT = (int)(swap ? l.dest[2] : l.dest[3]);
         const int lim0x = (int)std::floor(l.crop[0] * t.w), lim0y = (int)std::floor(l.crop[1] * t.h);
@@ -767,7 +794,9 @@ void CompositorD3D11::ComposeLayers(const std::vector<LayerDraw>& layers, ID3D11
             ctx_->RSSetScissorRects(1, &r);
             ctx_->PSSetShader(psScaleV_, nullptr, 0);
             ctx_->PSSetShaderResources(0, 1, &midSRV_);
+            if (l.mezcla < 1) ctx_->OMSetBlendState(blendMix_, k, 0xffffffff);
             ctx_->Draw(3, 0);
+            if (l.mezcla < 1) ctx_->OMSetBlendState(nullptr, nullptr, 0xffffffff);
             ctx_->PSSetShaderResources(0, 1, &nullSRV);
             continue;
         }
@@ -790,7 +819,9 @@ void CompositorD3D11::ComposeLayers(const std::vector<LayerDraw>& layers, ID3D11
         ctx_->PSSetShader(psLayer_, nullptr, 0);
         ctx_->PSSetConstantBuffers(0, 1, &cbLayer_);
         ctx_->PSSetShaderResources(0, 1, &src);
+        if (l.mezcla < 1) ctx_->OMSetBlendState(blendMix_, k, 0xffffffff);
         ctx_->Draw(3, 0);
+        if (l.mezcla < 1) ctx_->OMSetBlendState(nullptr, nullptr, 0xffffffff);
     }
     ctx_->PSSetShaderResources(0, 1, &nullSRV);
 

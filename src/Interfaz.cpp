@@ -48,6 +48,7 @@ void Interfaz::Dibuja() {
     if (pantalla == Ajustes) VentanaAjustes();
     if (pantalla == Datos) VentanaDatos();
     if (pantalla == Escalas) VentanaEscalas();
+    if (pantalla == Encuadre) VentanaGuias();
     if (exportando) DialogoExportar();
     if (editaGrupo) DialogoGrupo();
     if (entradaDe) DialogoEntrada();
@@ -1026,6 +1027,8 @@ void Interfaz::PanelNodoElegido(Look& l, bool& cambia) {
         const int r = Desplegable("idt", n.nombre, kIdt, 0);
         if (r >= 0) { n.nombre = kIdt[r]; cambia = true; }
         Parrafo("Sale de la cámara elegida en la entrada. Aquí se puede cambiar a mano.");
+        if (l.p == Pipe::Aces13)
+            cambia |= Casilla("gama", "Comprimir la gama", l.gama, "La compresión de gama de referencia de ACES 1.3: recupera el detalle en luces muy saturadas, como neones y LED azules. Va dentro del AMF. Con un CDL suelto hay que activarla también en el proyecto de DaVinci");
     } else if (n.t == Nodo::Odt) {
         Rotulo("ODT · para qué pantalla");
         std::vector<std::string> op = {"#ACES 2.0"}, id = {""};

@@ -63,6 +63,10 @@ struct Camara {
     bool privado = false;
     bool unida = false;             // enlazada con las demás que también lo estén: el color se mueve a la vez
     int vista = 0;                  // 0 con look, 1 sin CDL, 2 limpio
+    char con = 0;                   // cortinilla: la cámara o la referencia con la que se compara; se recuerda al quitarla
+    bool cortina = false;
+    int corte = 0;                  // 0 vertical, 1 horizontal, 2 mezcla
+    double cortePos = .5;
     std::string play;               // clip en playback, "" = directo
     std::string caja = "no", ip = "172.16.10.2", manda = "Programa", entra = "Legal", sale = "Legal", recibe = "SDR";
     // grabación en curso
@@ -257,6 +261,7 @@ public:
     void QuitaSalida(int i);
     void TamanoLayout(const std::string& layout, int& w, int& h) const;  // al que sale, para calcular el escalado
     LayoutConfig* Layout(const std::string& nombre);
+    double escalaEditor = 1;                         // a cuánto se ve: con ella, las guías no se pierden al reducirlo
     void* Editor(const std::string& layout, int& w, int& h);  // la composición, para la interfaz
     bool TamanoEntrada(int n, int& w, int& h);       // de la imagen de una cámara, 0 sin señal
     bool Muestra(int n, float u, float v, float rgb[3], float& y, bool& full);  // códigos de 10 bits de un punto de la señal
@@ -297,6 +302,8 @@ private:
     };
     struct FotoCam {
         int n = 0, vista = 0;
+        int con = -1, corte = 0;      // la cortinilla
+        float cortePos = .5f;
         bool play = false, full = false, fullClip = false;
         ICapture* cap[2] = {};                       // directo y clip
         bool carta[2] = {};
@@ -311,6 +318,7 @@ private:
         std::vector<FotoCam> cams;
         AppConfig cfg;
         std::map<int, FotoSalida> salidas;
+        Guias guias;
         std::string soloLayout;
         int soloId = 0;
         ~Foto();
@@ -322,7 +330,7 @@ private:
     void Recibe(const Foto& f);                                                    // imágenes nuevas (con 'gpu')
     enum Cual { Normal, Miniatura_, Directo };       // lo que toque; el directo con el look que se ve; el directo con el enviado
     int Imagen(const Foto& f, int n, int vista, const std::string& rango, Cual cual, bool cruda, bool* r2020 = nullptr, bool* conv = nullptr);  // su ranura (con 'gpu')
-    std::vector<LayerDraw> Capas(const Foto& f, const std::string& layout, const std::string& rango, int w, int h, bool hd, bool directo, bool& r2020);
+    std::vector<LayerDraw> Capas(const Foto& f, const std::string& layout, const std::string& rango, int w, int h, bool hd, bool directo, bool& r2020, double guiaMin = 1);
     void Transporta();                               // una vez por cuadro: mueve las cabezas, repite y corrige
     void Manda(Transporte& t);                       // lleva las señales a la cabeza
     void Suelta();                                   // los looks sin guardar de clips que ya no están cargados

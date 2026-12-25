@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "ColorGpu.h"
+#include "Guias.h"
 #include "Curvas.h"
 
 // ---- look
@@ -29,10 +30,12 @@ enum class Pipe { Aces2, Aces13, Log };
 struct Look {
     Pipe p = Pipe::Aces2;
     bool cdlEnAces = true;             // en qué espacio se hizo el CDL
+    bool gama = false;                 // compresión de gama de referencia de ACES 1.3, justo detrás de la IDT (en ACES 2.0 ya va en la ODT)
     std::string nombre;
     std::vector<std::string> salidas = {"s1"};
     std::vector<NodoColor> nodos;
     bool Aces() const { return p != Pipe::Log; }
+    bool Comprime() const { return gama && p == Pipe::Aces13; }
 };
 enum class Destino { Nada, Cdl, Amf, SoloLut };  // dónde viaja cada nodo al exportar
 
@@ -139,6 +142,7 @@ struct ColorLeido {
     Pipe pipe = Pipe::Aces2;
     std::string idt, odt;                 // AMF: con nuestros nombres; vacíos si no se conocen
     std::vector<std::string> clf;         // AMF: sus CLF, detrás del CDL
+    bool gama = false;                    // AMF: lleva la compresión de gama de ACES 1.3
     std::string nota;                     // lo que no se ha podido llevar
     std::string Nombre() const { return nombres.empty() ? std::string() : nombres[0]; }
 };
@@ -174,6 +178,7 @@ struct Proyecto {
     std::string ocf, ocfSub = "01_OCF";      // AMF · DaVinci workflow: dónde están los originales, y en qué subcarpeta
     int ocfHdr = 0;                          // si un look tiene SDR y HDR, cuál se copia
     std::map<std::string, std::string> amfCopiados;  // junto a los originales: ruta y clip
+    Guias guias = GuiasDeFabrica();          // las de encuadre: cada capa dice si las enseña
     int alCargar = 0;                        // qué se hace con lo ya cargado: 0 pasarlo a «Hechos», 1 borrarlo, 2 dejarlo
     std::vector<std::string> CamposFicha() const;  // los que se rellenan una vez para todo el rodaje
     int FaltaFicha() const;                  // clips a los que les falta algún dato de la ficha
@@ -240,6 +245,7 @@ template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::stri
         }
         if (n.EsSalida()) despues = true;
         r.push_back(p);
+        if (n.t == Nodo::Idt && l.Comprime()) { p.id = "lmt/gama"; r.push_back(p); }
     }
     suelta();
     return r;

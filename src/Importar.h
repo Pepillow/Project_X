@@ -25,4 +25,5 @@ bool LeeClf(const std::string& ruta, Lut3D& l, std::string& err);  // un LUT 3D 
 const char* AmfDeOdt(const std::string& odt);
 std::string OdtDeAmf(const std::string& id);
 const char* AmfDeIdt(const std::string& idt, Pipe p);
+extern const char* const kGamaAmf;  // la compresión de gama de ACES 1.3
 std::string IdtDeAmf(const std::string& id);
