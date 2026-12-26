@@ -1,4 +1,5 @@
 // Project X en Windows: ventana Win32, interfaz con Direct3D 11, diálogos, rutas y vigilante.
+#include <atomic>
 #include <windows.h>
 #include <objbase.h>
 #include <io.h>
@@ -365,7 +366,11 @@ static std::vector<std::string> Elige(const Pedido& p, HWND due) {
     d->Release();
     return r;
 }
+std::atomic<int> gCasilla{-1}, gIntentos{0};  // lo que ha hecho, por si falla la prueba
+std::string DiceManeja() { return gCasilla < 0 ? "no ha salido" : "casilla " + std::to_string(gCasilla) + ", " + std::to_string(gIntentos) + " intentos"; }
 bool ManejaBuscador(const std::string& ruta, double seg) {
+    gCasilla = -1;
+    gIntentos = 0;
     std::thread([w = Wide(ruta), seg] {
         HWND h = nullptr;
         for (int k = 0; k < 200 && !h; ++k) {
@@ -377,13 +382,21 @@ bool ManejaBuscador(const std::string& ruta, double seg) {
         for (int k = 0; k < 25 && IsWindow(h); ++k) {  // en un ordenador lento tarda en tener todos sus controles
             HWND e = nullptr;
             DWORD_PTR r;
-            EnumChildWindows(h, [](HWND q, LPARAM l) -> BOOL { wchar_t c[32]; GetClassNameW(q, c, 32); if (!wcscmp(c, L"Edit") && IsWindowVisible(q)) *(HWND*)l = q; return TRUE; }, (LPARAM)&e);
+            EnumChildWindows(h, [](HWND q, LPARAM l) -> BOOL {  // la del nombre es la 1152; si no está, la última
+                wchar_t c[32];
+                GetClassNameW(q, c, 32);
+                if (wcscmp(c, L"Edit") || !IsWindowVisible(q)) return TRUE;
+                *(HWND*)l = q;
+                return GetDlgCtrlID(q) != 1152;
+            }, (LPARAM)&e);
+            gCasilla = e ? GetDlgCtrlID(e) : 0;
+            gIntentos = k + 1;
             if (!w.empty()) {
                 if (!e || !SendMessageTimeoutW(e, WM_SETTEXT, 0, (LPARAM)w.c_str(), SMTO_NORMAL, 3000, &r)) { Sleep(1000); continue; }
                 Sleep(200);
             }
             if (HWND b = GetDlgItem(h, w.empty() ? IDCANCEL : IDOK)) PostMessageW(b, BM_CLICK, 0, 0);
-            Sleep(1500);
+            for (int j = 0; j < 40 && IsWindow(h); ++j) Sleep(100);  // con tiempo: insistir demasiado pronto lo corta
         }
     }).detach();
     return true;

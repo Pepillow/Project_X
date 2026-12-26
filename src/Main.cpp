@@ -1754,7 +1754,7 @@ int ProjectXMain(int argc, char** argv) {
              while (m.pr.clips.size() > conClips) m.Elimina({m.pr.clips[0].id}, false);
              v.entradaDe = 0;
              SimulaCamara("sim:1", {0, false, "A_0012C007", 800, true});
-         }, false, [](V&, M& m) { Camara& c = m.Cam('C'); return c.dato.rec == 1 && c.dato.clip == "A_0012C007" && !c.ojo.graba.empty() && c.dato.d["ei"] == "1600"; }, 30},
+         }, false, [](V&, M& m) { Camara& c = m.Cam('C'); return c.dato.rec == 1 && c.dato.clip == "A_0012C007" && !c.ojo.graba.empty() && c.dato.d["ei"] == "1600"; }, 60},
         {"ojo_espera", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, {}, false, [](V&, M& m) { return m.Cam('C').dato.rec == 0; }},
         {"ojo_arma", [](V&, M& m) { m.armado = true; }, -1, -1, -1, -1, -1, .6, [&](V&, M& m) {
              pr.Di(m.Cam('C').dato.rec == 0 && !m.Cam('C').rec, "en espera, no graba");
@@ -2076,15 +2076,15 @@ int ProjectXMain(int argc, char** argv) {
         {"70_buscador_real", [&](V& v, M& m) { conBuscador = 0; carpeta::CreaTodas(prueba + "/Disco de cámara"); hayReal = plat::ManejaBuscador(carpeta::Bonita(std::filesystem::absolute(std::filesystem::u8path(prueba + "/Disco de cámara")).u8string()), 6); if (!hayReal) plat::RespondeBuscador({prueba}); }, 1274, 370, 0, -1, -1, 1, [&](V&, M& m) {
              const std::string e = "/Disco de cámara";
              const std::string& g = m.pr.grabarEn;
-             if (hayReal) pr.Di(g.size() > e.size() && carpeta::EsCarpeta(g) && g.compare(g.size() - e.size() + 1, e.size() - 1, e.substr(1)) == 0 && !plat::Buscando(), "el buscador de carpetas de verdad se abre, se elige y se cierra: " + g);
+             if (hayReal) pr.Di(g.size() > e.size() && carpeta::EsCarpeta(g) && g.compare(g.size() - e.size() + 1, e.size() - 1, e.substr(1)) == 0 && !plat::Buscando(), "el buscador de carpetas de verdad se abre, se elige y se cierra: " + g + " (" + plat::DiceManeja() + ")");
              if (hayReal) pr.Di(conBuscador >= 3, "y mientras está abierto la pantalla sigue viva: " + std::to_string(conBuscador) + " cuadros");
              m.pr.grabarEn.clear();
          }, false, [](V&, M&) { return !plat::Buscando(); }, 60},
         {"71_buscador_davinci", [&](V& v, M& m) { conBuscador = 0; v.ajuste = "davinci"; m.pr.ocf.clear(); hayReal = plat::ManejaBuscador(carpeta::Bonita(std::filesystem::absolute(std::filesystem::u8path(prueba + "/Disco de cámara")).u8string()), 3); if (!hayReal) plat::RespondeBuscador({prueba}); }, 1337, 397, 0, -1, -1, 1, [&](V&, M& m) {
-             if (hayReal) pr.Di(!m.pr.ocf.empty() && carpeta::EsCarpeta(m.pr.ocf) && m.hayOcf && conBuscador >= 2, "también el de los originales de DaVinci, y busca dentro al momento");
+             if (hayReal) pr.Di(!m.pr.ocf.empty() && carpeta::EsCarpeta(m.pr.ocf) && m.hayOcf && conBuscador >= 2, "también el de los originales de DaVinci, y busca dentro al momento (" + plat::DiceManeja() + ")");
          }, false, [](V&, M& m) { return !plat::Buscando() && !m.BuscandoOriginales(); }, 60},
         {"72_buscador_cancela", [&](V& v, M& m) { hayReal = plat::ManejaBuscador("", .5); if (!hayReal) plat::RespondeBuscador({}); }, 1337, 397, 0, -1, -1, 1, [&](V&, M& m) {
-             if (hayReal) pr.Di(!m.pr.ocf.empty() && !plat::Buscando(), "cancelar en el de verdad no cambia nada");
+             if (hayReal) pr.Di(!m.pr.ocf.empty() && !plat::Buscando(), "cancelar en el de verdad no cambia nada (" + plat::DiceManeja() + ")");
              // un disco entero se recorre en otro hilo, y otra búsqueda corta la anterior
              const std::string a = m.pr.ocf, s = m.pr.ocfSub;
              const auto t = std::chrono::steady_clock::now();
@@ -2264,7 +2264,7 @@ int ProjectXMain(int argc, char** argv) {
          }},
         {"109_marca_zona", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) { pr.Di(v.zonaCapa == 1 && m.marcando == 2 && m.ZonaDe(m.cfg.layouts.back().layers[0]).w == 1, "mientras se marca se ve la imagen entera, solo en el lienzo"); }},
         {"zona_arrastra", [](V&, M&) {}, 660, 780, 0, 600, 780, .3, [&](V& v, M&) { pr.Di(v.zonaEd.x < .24f && v.zonaEd.x + v.zonaEd.w > .749f && v.zonaEd.x + v.zonaEd.w < .751f && std::fabs(v.zonaEd.y - .25f) < .01f, "el borde se arrastra encima de la imagen: " + N(v.zonaEd.x) + ", " + N(v.zonaEd.w)); }},
-        {"zona_usa", [](V&, M&) {}, 850, 825, 0, -1, -1, .3, [&](V& v, M& m) { pr.Di(v.zonaCapa < 0 && m.marcando < 0 && m.cams[2].zona.x == v.zonaEd.x && m.cfg.layouts.back().layers[0].sinMenu, "«Usar esta zona» la deja puesta para esa cámara"); m.PonZona(2, {.25f, .25f, .5f, .5f}); m.armado = true; SimulaCamara("sim:1", {1, false, "C_0007C020_261226_101112_a1XYZ", 800}); }},
+        {"zona_usa", [](V&, M&) {}, 836, 815, 0, -1, -1, .3, [&](V& v, M& m) { pr.Di(v.zonaCapa < 0 && m.marcando < 0 && m.cams[2].zona.x == v.zonaEd.x && m.cfg.layouts.back().layers[0].sinMenu, "«Usar esta zona» la deja puesta para esa cámara" + (v.zonaCapa < 0 ? std::string() : ": sigue marcando, con el ratón en " + N(io.MousePos.x) + ", " + N(io.MousePos.y))); m.PonZona(2, {.25f, .25f, .5f, .5f}); m.armado = true; SimulaCamara("sim:1", {1, false, "C_0007C020_261226_101112_a1XYZ", 800}); }},
         // un ensayo, y la cámara entra en REC
         {"ensayo_sdi", [](V& v, M&) { v.Haz("ensayo"); }, -1, -1, -1, -1, -1, .8, [&](V&, M& m) { pr.Di(m.ensayo && m.cams[2].rec, "un ensayo con una cámara por SDI"); SimulaCamara("sim:1", {1, true, "C_0007C020_261226_101112_a1XYZ", 800}); }},
         {"ensayo_rec", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
@@ -2437,6 +2437,8 @@ int ProjectXMain(int argc, char** argv) {
     int escena = -1, cuadro = 0;
     std::map<std::string, ImVec2> donde;
     if (test) ventana.donde = &donde;
+    ImVec2 raton(-FLT_MAX, -FLT_MAX);  // el de la autoprueba: con la ventana delante, el sistema manda también el de verdad
+    auto mueve = [&](float x, float y) { raton = ImVec2(x, y); io.AddMousePosEvent(x, y); };
     auto tEsc = std::chrono::steady_clock::now();
     if (test) plat::SetWindowSize(1920, 1080);
     const auto t0 = std::chrono::steady_clock::now();
@@ -2457,10 +2459,10 @@ int ProjectXMain(int argc, char** argv) {
             // Unos cuadros para que todo se coloque; la grabación y las salidas necesitan que pase el tiempo
             const Escena& es = esc[escena];
             if (es.x >= 0) {
-                if (cuadro == 1) io.AddMousePosEvent(es.campo ? donde[es.campo].x : es.x * ui::S, es.campo ? donde[es.campo].y : es.y * ui::S);
+                if (cuadro == 1) mueve(es.campo ? donde[es.campo].x : es.x * ui::S, es.campo ? donde[es.campo].y : es.y * ui::S);
                 if (cuadro == 3 && es.boton >= 0) io.AddMouseButtonEvent(es.boton, true);
-                if (cuadro == 4 && es.x2 >= 0) io.AddMousePosEvent((es.x + es.x2) / 2 * ui::S, (es.y + es.y2) / 2 * ui::S);
-                if (cuadro == 5 && es.x2 >= 0) io.AddMousePosEvent(es.x2 * ui::S, es.y2 * ui::S);
+                if (cuadro == 4 && es.x2 >= 0) mueve((es.x + es.x2) / 2 * ui::S, (es.y + es.y2) / 2 * ui::S);
+                if (cuadro == 5 && es.x2 >= 0) mueve(es.x2 * ui::S, es.y2 * ui::S);
                 if (cuadro == 7 && es.boton >= 0 && !es.aguanta) io.AddMouseButtonEvent(es.boton, false);
                 if (es.boton < 0) std::this_thread::sleep_for(std::chrono::milliseconds(80));
             }
@@ -2479,6 +2481,7 @@ int ProjectXMain(int argc, char** argv) {
         motor.Cuadro();
         motor.Ventanas();
         plat::BeginFrame(motor.gpu);
+        if (test && raton.x > -FLT_MAX) io.AddMousePosEvent(raton.x, raton.y);
         // Las flechas y el espacio son del playback: el teclado solo recorre los menús mientras hay uno abierto
         if (ImGui::GetCurrentContext()->OpenPopupStack.Size) io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         else io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;

@@ -182,6 +182,7 @@ bool AbreArchivo(const std::string& path) {
 }
 
 bool ManejaBuscador(const std::string&, double) { return false; }
+std::string DiceManeja() { return ""; }
 // Como hoja de la ventana: no para el programa, y el bloque se llama desde PumpEvents. Sin compilar ni probar
 void AbreBuscador(const Pedido& p, std::function<void(std::vector<std::string>)> entrega) {
     @autoreleasepool {

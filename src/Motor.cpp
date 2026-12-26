@@ -1346,8 +1346,12 @@ std::vector<std::string> Motor::QueLee(const Camara& c) const {
 }
 bool Motor::SeLee(const Camara& c, const std::string& que) const {
     if (que == "rec" && c.graba && c.graba->OjoDice() >= 0) return true;
+    return Vale(c, que, 4);
+}
+bool Motor::Vale(const Camara& c, const std::string& que, double seg) const {
     const auto i = c.leido.find(que);
-    return i != c.leido.end() && Ahora() - i->second.t < 4;
+    const double t = Ahora();
+    return i != c.leido.end() && t - i->second.t < seg + 3 * c.tarda + (tPide_ < 0 ? 0 : std::min(30., t - tPide_));
 }
 void Motor::PonLee(Camara& c, bool si) {
     c.lee = si;
@@ -1373,8 +1377,10 @@ std::string Motor::ErrorLector() { return !Lector::Hay() ? "Falta la carpeta «l
 void Motor::CuidaLector() {
     const double t = Ahora();
     for (Lector::Respuesta r; lector_.Toma(r);) {
+        tPide_ = -1;
         Camara* c = Busca(r.cam);
         if (!c) continue;
+        (r.busca ? c->busco : c->tarda) = std::min(10., t - r.t);
         if (r.busca) {
             c->buscando = false;
             for (const auto& x : r.c) {
@@ -1386,7 +1392,8 @@ void Motor::CuidaLector() {
         }
         for (const auto& x : r.v) {  // vale lo que se repite: un nombre leído mal una vez no se cuela
             Camara::Leido& l = c->leido[x.first];
-            if (x.second.empty()) { l.veces = 0; continue; }
+            if (x.second.empty()) { l.veces = 0; ++l.fallos; continue; }
+            l.fallos = 0;
             if (l.va != x.second) { l.va = x.second; l.veces = 0; l.desde = r.t; }
             ++l.veces;
             if (l.veces >= (x.first == "clip" ? 3 : 2)) { l.v = l.va; l.t = r.t; }
@@ -1400,11 +1407,15 @@ void Motor::CuidaLector() {
                 if (c->ojoVe >= 0 && c->ojoVe != (int)g && r.t > c->tOjo + .5) { if (++c->discrepa >= 4 && !c->rec) { c->ojo.espera.clear(); c->ojo.graba.clear(); c->discrepa = 0; } }
                 else c->discrepa = 0;
                 std::vector<uint8_t>& m = g ? c->ojo.graba : c->ojo.espera;
-                if (m.empty()) { m = c->graba->OjoAhora(); RecuerdaOjo(*c); }
+                if (m.empty() && !c->ojoLee.empty()) { m = c->ojoLee; RecuerdaOjo(*c); }
             }
         }
     }
-    for (auto& c : cams) {
+    std::vector<Camara*> orden;  // la que lleva más tiempo sin leerse, primero
+    for (auto& c : cams) orden.push_back(&c);
+    std::stable_sort(orden.begin(), orden.end(), [](const Camara* a, const Camara* b) { return a->tLee < b->tLee; });
+    for (Camara* q : orden) {
+        Camara& c = *q;
         c.ojo.on = c.lee && c.vivo.sdi && CajaDe(c, "rec") != nullptr;
         const auto que = QueLee(c);
         if (que.empty() || !c.graba || !c.vivo.sdi || !c.vivo.Hay() || !lector_.Libre()) continue;
@@ -1412,14 +1423,15 @@ void Motor::CuidaLector() {
         p.cam = c.id;
         p.t = t;
         p.red = MarcaRed(c.modelo) == CamaraRed::Red;
-        // lo que no se ha encontrado, o ya no se lee, se busca en toda la imagen; como mucho una vez cada pocos segundos
-        for (const auto& q : que) { const Caja* k = CajaDe(c, q); if (!k || (!k->mano && !SeLee(c, q) && t - c.tBusca > 12)) p.que.push_back(q); }
-        if (!p.que.empty() && !c.buscando && t - c.tBusca > (c.tBusca < 0 ? 0 : 6)) {
+        // lo que no se ha encontrado, o ya no se lee, se busca en toda la imagen; de vez en cuando, y dejando sitio para leer lo demás
+        for (const auto& q : que) { const Caja* k = CajaDe(c, q); if (!k || (!k->mano && c.leido[q].fallos >= 4 && t - c.tBusca > 12)) p.que.push_back(q); }
+        if (!p.que.empty() && !c.buscando && t - c.tBusca > (c.tBusca < 0 ? 0 : std::max(6., 5 * c.busco))) {
             p.busca = true;
             p.im.resize(1);
             if (!c.graba->Foto({0, 0, 1, 1}, p.im[0].second)) continue;
             c.tBusca = t;
             c.buscando = true;
+            tPide_ = t;
             lector_.Pide(std::move(p));
             return;  // de una en una: las demás, en la vuelta siguiente
         }
@@ -1431,10 +1443,12 @@ void Motor::CuidaLector() {
             const double cada = q == "rec" ? (c.graba->OjoDice() >= 0 ? 1 : 0) : q == "clip" ? (c.rec && l.desde <= c.tRec ? 0 : .5) : 1;  // comparando cuadros no hace falta leer tanto
             if (t - l.t < cada && l.veces >= 3) continue;
             ImagenBgr im;
-            if (c.graba->Foto(*k, im)) p.im.push_back({q, std::move(im)});
+            if (!c.graba->Foto(*k, im)) continue;
+            p.im.push_back({q, std::move(im)});
+            if (q == "rec") c.ojoLee = c.graba->OjoAhora();
         }
         if (p.im.empty()) continue;
-        c.tLee = t;
+        c.tLee = tPide_ = t;
         lector_.Pide(std::move(p));
         return;
     }
@@ -1545,15 +1559,15 @@ void Motor::OyeSenal() {
             if (c.dato.rec < 0 && c.lee) {
                 const auto i = c.leido.find("rec");
                 if (c.graba->OjoDice() >= 0) { c.dato.rec = c.graba->OjoDice(); c.recDe = Camara::Imagen_; }
-                else if (i != c.leido.end() && t - i->second.t < 1.5) { c.dato.rec = i->second.v == "1"; c.recDe = Camara::Imagen_; c.recLeido = true; }  // aún no lo ha visto de las dos maneras
+                else if (Vale(c, "rec", 1.5)) { c.dato.rec = i->second.v == "1"; c.recDe = Camara::Imagen_; c.recLeido = true; }  // aún no lo ha visto de las dos maneras
             }
             if (c.dato.clip.empty() && c.lee) {  // al empezar a grabar cambia un momento después: hasta entonces enseña el de antes
                 const auto i = c.leido.find("clip");
                 // leyendo la palabra, el REC se confirma un poco tarde y el nombre nuevo puede verse antes: vale si ya no es el de espera
-                if (i != c.leido.end() && t - i->second.t < 5 && (!c.rec || i->second.desde > c.tRec || (!c.enEspera.empty() && i->second.v != c.enEspera))) { c.dato.clip = i->second.v; c.clipDe = Camara::Imagen_; }
+                if (Vale(c, "clip", 5) && (!c.rec || i->second.desde > c.tRec || (!c.enEspera.empty() && i->second.v != c.enEspera))) { c.dato.clip = i->second.v; c.clipDe = Camara::Imagen_; }
                 if (!c.rec && c.dato.rec == 0 && !c.dato.clip.empty()) c.enEspera = c.dato.clip;
             }
-            for (const auto& k : c.leeM) { const auto i = c.leido.find(k); if (i != c.leido.end() && t - i->second.t < 10 && !c.dato.d.count(k)) c.dato.d[k] = i->second.v; }
+            for (const auto& k : c.leeM) { const auto i = c.leido.find(k); if (Vale(c, k, 10) && !c.dato.d.count(k)) c.dato.d[k] = i->second.v; }
         }
         if (c.er.dentro) {
             const SignalData& q = c.er.dato;

@@ -103,10 +103,12 @@ struct Camara {
     // leer en la imagen lo que la cámara escribe en ella (CuidaLector)
     bool lee = false;               // si graba y el nombre del clip
     std::vector<std::string> leeM;  // y estos campos
-    struct Leido { std::string v, va; double t = -1e9, desde = -1e9; int veces = 0; };  // v: lo último que vale; va: lo que se está viendo, y cuántas veces seguidas
+    struct Leido { std::string v, va; double t = -1e9, desde = -1e9; int veces = 0, fallos = 0; };  // v: lo último que vale; va: lo que se está viendo, y cuántas veces seguidas; fallos: cuántas lleva sin leerse
     std::map<std::string, Leido> leido;
     double tBusca = -1e9, tLee = -1e9;
     bool buscando = false;
+    std::vector<uint8_t> ojoLee;    // el recuadro del REC en el momento de pedir que se lea: de ahí se aprende, no de lo que se vea al contestar
+    double tarda = 0, busco = 0;    // lo que tarda en leerse un recuadro, y en buscarse en toda la imagen
     int ojoVe = -1, discrepa = 0;   // lo que dice la comparación, y lecturas seguidas que dicen lo contrario
     double tOjo = 0;                // desde cuándo lo dice
     bool recLeido = false;          // el REC sale de leer la palabra: llega un poco tarde
@@ -291,6 +293,7 @@ public:
     void PonLee(Camara& c, bool si);
     std::vector<std::string> QueLee(const Camara& c) const;
     bool SeLee(const Camara& c, const std::string& que) const;       // se está leyendo ahora
+    bool Vale(const Camara& c, const std::string& que, double seg) const;  // leído hace menos de «seg»; más, si este ordenador tarda en leer
     void BuscaYa(Camara& c);                         // otra vez en toda la imagen
     std::string ErrorLector();
     void RecuerdaOjo(const Camara& c);               // ya aprendido: vale para las demás de ese modelo
@@ -510,6 +513,7 @@ private:
     std::map<int, int> cruzado_;                     // lo último que se quiso en cada monitor
     void CuidaLector();
     Lector lector_;
+    double tPide_ = -1;               // desde cuándo está leyendo, o -1
     void CuidaRed();                                 // las cámaras por red: conectar, soltar y leer cómo están
     void VuelcaRegistro();
     FILE* fRegistro_ = nullptr;
