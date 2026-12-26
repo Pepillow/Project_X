@@ -201,7 +201,15 @@ Cada salida es un destino con su propia vista (una cámara, el multiview o un cl
 
 **Playback:** se lanza con doble clic en la miniatura de un clip; un solo clic selecciona, y doble clic en un campo lo edita. Los clips grabados con el mismo trigger salen a la vez, cada uno en el hueco de su cámara, aunque sus timecodes no cuadren; también se pueden enlazar a mano, y entonces empiezan juntos en su in. Se carga el pipeline del clip para retocar su look y dar continuidad a la secuencia, y esos cambios no llegan a las LUT boxes. Con el trigger activado, si la cámara empieza a grabar, el programa graba y vuelve a directo; se puede desactivar en Ajustes.
 
-**Línea de tiempo:** sale entre la biblioteca y los layouts durante el playback. Tiene pausa, cuadro a cuadro, in y out y varias marcas, con botones y con el teclado, y un botón grande para volver al directo. El playback empieza siempre en el in. Mientras se graba, «Inicio aquí» pone el in en vivo: en los retakes sin cortar se pulsa en cada «acción» y se queda el último.
+**Línea de tiempo:** sale entre la biblioteca y los layouts durante el playback. Tiene pausa, cuadro a cuadro, in y out y varias marcas, con botones y con el teclado, y un botón grande para volver al directo. El playback empieza siempre en el in. Mientras se graba, «Inicio aquí» pone el in en vivo: en los retakes sin cortar se pulsa en cada «acción» y se queda el último. Con J, K y L se reproduce hacia atrás, se para y se reproduce hacia delante; cada pulsación de más dobla la velocidad, hasta 8×, y se ve al lado del timecode. Con clic derecho en una marca se le pone una de las etiquetas del proyecto (26/12/2026; sin programar).
+
+**Exportar marcas (26/12/2026; dibujado, sin programar):** saca una imagen de cada marca, para dar referencias al DOP. Está en el clic derecho de un clip, de varios o de un grupo, por ejemplo un día entero. Se elige de qué clips (todos, la última toma de cada plano, los que tienen bandera o los de una etiqueta), qué marcas (todas, las de una etiqueta o las que no la tienen), si salen con look, en log o las dos, con el menú de la cámara o sin él, el formato (JPG, PNG o TIFF de 16 bits) y el nombre. Antes de exportar enseña cuántas imágenes van a salir.
+
+**Ensayos (26/12/2026; dibujado, sin programar):** en los ensayos la cámara no suele grabar, así que se graban a mano, con un solo toque: el botón «Ensayo», la tecla E o el Stream Deck. El clip queda marcado como ensayo, no sube la toma ni gasta número de clip, y al parar todo vuelve a como estaba. Si la cámara entra en REC, o se pulsa «Grabar», el ensayo se cierra solo y empieza la toma buena. Como no existe original de cámara, los ensayos no van en lo que se exporta para DaVinci.
+
+**Guardar el montaje (26/12/2026; dibujado, sin programar):** en Archivo, un archivo con las cámaras, las salidas, los layouts, el router, las mesas, los atajos y los ajustes, para otro ordenador o para otra persona. No lleva contraseñas, ni las huellas de las cámaras, ni la aceptación de las condiciones de Sony: eso lo pone cada uno en el suyo. Si en el otro ordenador falta una tarjeta o una toma, se dice y se elige otra.
+
+**Menú del botón derecho en un clip (26/12/2026; dibujado, sin programar):** lo que se repetía va en desplegables: «Cargar en», «Comparar con», «Usar look en directo», «Look», «Marcar como» (ensayo, claqueta o clip falso) y «Exportar».
 
 **Referencias en los layouts:** clic derecho en un clip lo carga como Ref 1, Ref 2…; también se arrastra a Entradas, o encima de una referencia para cambiarla. Se pone en cualquier layout, como una cámara más, para igualar sin salir del directo. Se podrán elegir varias, con Alt o Mayúsculas y clic, y con clic derecho pegar un look o un nodo en todas, restablecer su color, cargar un CDL, hacer un layout con ellas, exportarlas o quitarlas. El look nuevo se ve al momento, pero en la biblioteca no cambia hasta que se guarda. En la versión final, los vídeos y las imágenes de fuera se importarán a la biblioteca y servirán solo de referencia: no habrá archivos como entrada (26/12/2026; sin programar).
 
@@ -348,17 +356,15 @@ Después, como fase 7: **compartir proyectos entre unidades.** Un puesto por DIT
 - Leer el nombre del clip en la imagen.
 - Varios aparatos por cámara, cuando haya LUT boxes para probar.
 - Que una sola cámara pueda arrancar la grabación de todas.
+- Exportar marcas, ensayos, J K L con velocidades, montaje en un archivo y desplegables en el botón derecho (26/12/2026).
 
 ### Por decidir
 
-- Nodos: guardar uno suelto en Looks y enlazarlo él solo entre cámaras.
-- Etalonar varios clips a la vez, moviendo lo mismo en todos.
+- Nodos: guardar uno suelto en Looks, para añadirlo sin cambiar el resto del look (dibujado), y enlazarlo él solo entre cámaras.
+- Etalonar a la vez varios clips elegidos en la biblioteca. Los que están en playback, uno por cámara, ya se mueven juntos con la cadena, y pegar un nodo vale para todos los que se quiera.
 - Foto: una entrada en la biblioteca con la imagen en log y su look, sin grabar vídeo.
-- Elegir el cuadro de la miniatura, marcas con nombre y color, y exportar una imagen por marca.
-- Playback con J, K y L, y otras velocidades.
-- Modo ensayo: graba con la toma marcada como ensayo y no sube el número.
-- En cada salida: quitar los datos que sobreimprime la cámara, desanamorfizar, voltear, poner datos elegidos y un LUT de calibración del monitor.
-- Guardar el montaje con un nombre y llevar todos los ajustes a otro ordenador.
+- Elegir el cuadro de la miniatura.
+- En cada salida: desanamorfizar, espejo, poner datos elegidos y un LUT de calibración del monitor.
 - Medir el retraso de la tarjeta, con un cable de una salida a una entrada.
 
 ### Más adelante
