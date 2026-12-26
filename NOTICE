@@ -125,3 +125,13 @@ OF SUCH DAMAGE.
 
 Mbed TLS 3.6.5 (https://github.com/Mbed-TLS/mbedtls), dentro del programa. Copyright The Mbed TLS Contributors. Licencia Apache 2.0:
 https://www.apache.org/licenses/LICENSE-2.0
+
+------------------------------------------------------------------------------
+
+Para leer lo que la cámara escribe en la imagen, en la carpeta «lector»:
+
+ONNX Runtime 1.20.1 (https://github.com/microsoft/onnxruntime). Copyright (c) Microsoft Corporation. Licencia MIT, en la misma carpeta, con los avisos
+de lo que lleva dentro.
+
+Modelos PP-OCRv3 de PaddleOCR (https://github.com/PaddlePaddle/PaddleOCR). Copyright (c) PaddlePaddle Authors. Pasados a ONNX por RapidOCR
+(https://github.com/RapidAI/RapidOCR). Copyright (c) RapidAI. Licencia Apache 2.0, en la misma carpeta. Sin cambios.

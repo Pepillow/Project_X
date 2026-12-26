@@ -5,8 +5,6 @@
 #include "Carpeta.h"
 #include "Motor.h"
 
-std::string NombreDe(char id) { return EsRef(id) ? std::string("Ref ") + id : std::string("Cámara ") + id; }
-
 const Clip* Motor::DeClip(const std::string& id) const {
     for (const auto& c : pr.clips) if (c.id == id) return &c;
     return nullptr;
@@ -44,7 +42,7 @@ void Motor::AbreClip(Camara& c, const Clip& k) {
     c.clip.ruta.clear();
     c.clip.error.clear();
     if (k.archivo.empty()) return;  // grabado de la carta
-    if (!c.clip.Abre(k.archivo)) { aviso = k.id + ": " + c.clip.error; return; }
+    if (!c.clip.Abre(k.archivo)) { aviso = k.Nombre() + ": " + c.clip.error; return; }
     if (!c.clip.rep) return;
     c.clip.rep->SetPlaying(false);
     c.clip.rep->SetLoop(false);
@@ -54,16 +52,17 @@ void Motor::AbreClip(Camara& c, const Clip& k) {
 void Motor::Reproduce(const std::string& id, const std::map<std::string, Look>* con) {
     const Clip* q = DeClip(id);
     if (!q) return;
-    if (q->sinVideo) { aviso = id + (std::any_of(cerrando_.begin(), cerrando_.end(), [&](const Cerrando& c) { return c.clip == id; }) ? ": su vídeo se está cerrando, espera un momento" : ": no se grabó su imagen, solo los datos"); return; }
+    if (q->sinVideo) { aviso = q->Nombre() + (std::any_of(cerrando_.begin(), cerrando_.end(), [&](const Cerrando& c) { return c.clip == id; }) ? ": su vídeo se está cerrando, espera un momento" : ": no se grabó su imagen, solo los datos"); return; }
     for (auto& c : cams) { c.play.clear(); c.clip.Cierra(); }
     Transporte t;
     for (const auto& j : pr.Juntos(id, &t.como)) {
         const Clip& k = *DeClip(j);
         if (k.sinVideo) continue;
-        Camara* c = Busca(k.Cam());
+        Camara* c = PorLetra(k.Cam());  // la cámara que lleva su letra
         if (!c) {
             if (j != id) continue;
-            c = &cams[0];  // su cámara ya no está en el montaje: se ve en el hueco de la primera
+            c = Busca(elegida);  // ninguna la lleva: sale en la elegida
+            if (!c || EsRef(c->id)) c = &cams[0];
         }
         if (!c->play.empty()) continue;
         AbreClip(*c, k);
@@ -102,13 +101,13 @@ char Motor::RefLibre() const {
 bool Motor::CargaRef(char id, const std::string& clip, double en) {
     const Clip* k = DeClip(clip);
     if (!k || !EsRef(id)) return false;
-    if (k->sinVideo) { aviso = clip + ": no se grabó su imagen, solo los datos"; return false; }
+    if (k->sinVideo) { aviso = k->Nombre() + ": no se grabó su imagen, solo los datos"; return false; }
     QuitaRef(id);
     size_t i = 0;
     while (i < refs.size() && refs[i].id < id) ++i;
     Camara c;
     c.id = id;
-    if (const Camara* o = Busca(k->Cam())) { c.modelo = o->modelo; c.curva = o->curva; c.ei = o->ei; }  // para medirla
+    if (const Camara* o = PorLetra(k->Cam())) { c.modelo = o->modelo; c.curva = o->curva; c.ei = o->ei; }  // para medirla
     for (const auto& m : Modelos()) if (m.first == k->D("mod")) { c.modelo = m.first; c.curva = m.second[0]; for (const auto& q : m.second) if (q == k->D("curva")) c.curva = q; }
     if (atoi(k->D("ei").c_str()) > 0) c.ei = k->D("ei");
     refs.insert(refs.begin() + i, c);
@@ -154,6 +153,7 @@ void Motor::Pausa(char g, bool si) {
     Transporte* t = Tr(g);
     if (!t || t->pausa == si) return;
     t->pausa = si;
+    if (t->vel != 1) { t->vel = 1; if (!si) Manda(*t); }
     t->reloj = Ahora();
     if (!si && t->t >= t->largo - CuadroDe(*t) * 1.5) IrA(g, In(*t));  // estaba al final: vuelve a empezar
     if (!si) return;
@@ -172,6 +172,17 @@ void Motor::Paso(char g, int n) {
     if (!t) return;
     Pausa(g, true);
     IrA(g, t->t + n * CuadroDe(*t));
+}
+void Motor::Jkl(char g, int hacia) {
+    Transporte* t = Tr(g);
+    if (!t) return;
+    if (!hacia) { Pausa(g, true); t->vel = 1; return; }
+    const int v = t->pausa || (t->vel > 0) != (hacia > 0) ? hacia : std::clamp(t->vel * 2, -8, 8);
+    if (hacia > 0) Pausa(g, false);  // si estaba al final, vuelve a empezar
+    t->pausa = false;
+    t->vel = v;
+    t->reloj = Ahora();
+    if (v == 1) Manda(*t);  // vuelve a ir con el reloj de sus archivos
 }
 void Motor::Transporta() {
     const double ya = Ahora();
@@ -194,6 +205,21 @@ void Motor::Transporta() {
         }
         if (t.pausa) {
             if (!v.empty() && t.t >= v[0].ini && t.t < v[0].ini + v[0].dur) t.t = std::max(0.0, v[0].pos);  // el cuadro que se ve de verdad
+            continue;
+        }
+        if (t.vel != 1) {  // a otra velocidad o hacia atrás: se va pidiendo el cuadro que toca, los que dé tiempo a leer
+            const double in = In(t), out = Out(t);
+            t.t += dt * t.vel;
+            if (t.vel < 0 && t.t < in) t.t = out - cu;
+            if (t.vel > 0 && t.t >= out - cu * .25) t.t = in;
+            if (std::none_of(v.begin(), v.end(), [](const S& s) { return s.r->Seeking(); }))
+                for (const auto& p : t.p) {
+                    Camara* c = Busca(p.cam);
+                    const Clip* k = DeClip(p.clip);
+                    if (!c || !k || !c->clip.rep || c->clip.rep->IsStill()) continue;
+                    c->clip.rep->SetPlaying(false);
+                    c->clip.rep->Seek(k->in + std::clamp(t.t - p.ini, 0.0, std::max(0.0, p.dur - cu)));
+                }
             continue;
         }
         auto dentro = [&](const S& s) { return t.t >= s.ini - cu / 2 && t.t < s.ini + s.dur - cu * .6; };
@@ -225,13 +251,18 @@ double Motor::Out(const Transporte& t) const {
     const double o = k && k->hasta > 0 ? std::min(t.largo, t.p[0].ini + k->hasta) : t.largo;
     return o > In(t) + CuadroDe(t) / 2 ? o : t.largo;
 }
-std::vector<double> Motor::Marcas(const Transporte& t) const {
-    std::vector<double> r;
-    for (const auto& p : t.p) if (const Clip* k = DeClip(p.clip)) for (double x : k->marcas) r.push_back(p.ini + x);
-    std::sort(r.begin(), r.end());
+std::vector<Marca> Motor::Marcas(const Transporte& t) const {
+    std::vector<Marca> r;
+    for (const auto& p : t.p) if (const Clip* k = DeClip(p.clip)) for (const auto& x : k->marcas) r.push_back({p.ini + x.t, x.et});
+    std::stable_sort(r.begin(), r.end(), [](const Marca& a, const Marca& b) { return a.t < b.t; });
     const double cu = CuadroDe(t);
-    r.erase(std::unique(r.begin(), r.end(), [&](double a, double b) { return b - a < cu * .9; }), r.end());
+    r.erase(std::unique(r.begin(), r.end(), [&](const Marca& a, const Marca& b) { return b.t - a.t < cu * .9; }), r.end());
     return r;
+}
+void Motor::EtiquetaMarca(char g, double x, int et) {
+    if (Transporte* t = Tr(g))
+        for (const auto& p : t->p)
+            if (Clip* k = pr.Busca(p.clip)) for (auto& m : k->marcas) if (std::fabs(p.ini + m.t - x) < CuadroDe(*t) * .6) m.et = et;
 }
 void Motor::MueveIn(char g, double x) {
     if (Transporte* t = Tr(g))
@@ -257,21 +288,22 @@ void Motor::QuitaInOut(char g) {
 void Motor::QuitaMarca(char g, double x) {
     if (Transporte* t = Tr(g))
         for (const auto& p : t->p)
-            if (Clip* k = pr.Busca(p.clip)) k->marcas.erase(std::remove_if(k->marcas.begin(), k->marcas.end(), [&](double m) { return std::fabs(p.ini + m - x) < CuadroDe(*t) * .6; }), k->marcas.end());
+            if (Clip* k = pr.Busca(p.clip)) k->marcas.erase(std::remove_if(k->marcas.begin(), k->marcas.end(), [&](const Marca& m) { return std::fabs(p.ini + m.t - x) < CuadroDe(*t) * .6; }), k->marcas.end());
 }
 void Motor::PonMarca(char g) {
     Transporte* t = Tr(g);
     if (!t) return;
-    for (double x : Marcas(*t)) if (std::fabs(x - t->t) < CuadroDe(*t) * .6) { QuitaMarca(g, x); return; }
+    for (const auto& x : Marcas(*t)) if (std::fabs(x.t - t->t) < CuadroDe(*t) * .6) { QuitaMarca(g, x.t); return; }
     for (const auto& p : t->p)
         if (Clip* k = pr.Busca(p.clip))
-            if (t->t >= p.ini && t->t <= p.ini + p.dur) { k->marcas.push_back(t->t - p.ini); std::sort(k->marcas.begin(), k->marcas.end()); }
+            if (t->t >= p.ini && t->t <= p.ini + p.dur) { k->marcas.push_back({t->t - p.ini}); std::sort(k->marcas.begin(), k->marcas.end(), [](const Marca& a, const Marca& b) { return a.t < b.t; }); }
 }
 void Motor::SaltaMarca(char g, int hacia) {
     Transporte* t = Tr(g);
     if (!t) return;
     const double cu = CuadroDe(*t);
-    std::vector<double> v = Marcas(*t);
+    std::vector<double> v;
+    for (const auto& x : Marcas(*t)) v.push_back(x.t);
     v.push_back(0);
     v.push_back(In(*t));
     v.push_back(Out(*t) - cu);
@@ -308,7 +340,7 @@ std::string Motor::Reparte(Camara& c, const Look& antes, const Look& ahora) {
     for (Camara* o : Unidas(c)) {
         bool entero;
         const Look l = Traslada(antes, ahora, LookDe(*o), entero);
-        if (!entero) no += (no.empty() ? "" : " y ") + std::string(1, o->id);
+        if (!entero) no += (no.empty() ? "" : " y ") + std::string(1, o->L());
         PonLook(*o, l);
     }
     return no.empty() ? "" : "La cámara " + no + " no tiene los mismos nodos: ese cambio no le ha llegado. Copia y pega el look para igualarlas";
@@ -332,7 +364,7 @@ std::string Motor::Elimina(const std::vector<std::string>& ids, bool disco) {
         const Clip* k = DeClip(i);
         if (!k) continue;
         if (k->enlace.size() > 1) enlaces.push_back(k->enlace);
-        if (disco && k->propio && !k->archivo.empty() && !plat::ALaPapelera(k->archivo)) no += (no.empty() ? "" : ", ") + i;  // nunca un vídeo que no haya grabado el programa
+        if (disco && k->propio && !k->archivo.empty() && !plat::ALaPapelera(k->archivo)) no += (no.empty() ? "" : ", ") + k->Nombre();  // nunca un vídeo que no haya grabado el programa
         borrador.erase(i);
         perdido.erase(i);
     }

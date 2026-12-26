@@ -28,6 +28,7 @@ std::string Num(double v);                                         // sin perder
 double ANum(const Fila& f, size_t i, double si_no = 0);
 std::string ATexto(const Fila& f, size_t i, const std::string& si_no = "");
 
+Zona LeeZona(const Fila& f, size_t i);                              // desde el campo 'i'
 void PonLook(Filas& f, const Look& l);
 bool LeeLook(const std::vector<Fila>& f, size_t& i, Look& l);      // en 'i', la fila del look; lo deja en la última suya
 void PonClip(Filas& f, const char* tipo, const Clip& c);

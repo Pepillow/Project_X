@@ -150,6 +150,7 @@ struct LayerConfig {
     int vista = 0;                 // qué imagen de la cámara: 0 con look, 1 sin CDL, 2 limpio (la señal log)
     bool gamut = false;            // aviso fuera de rango: rayas sobre lo que se sale de 0-100 %
     bool guias = false;            // enseña las guías de encuadre del proyecto
+    bool sinMenu = false;          // solo la zona sin el menú de la cámara, si está marcada
     std::vector<float> pins;       // marcadores fijos: pares u v en la imagen de la entrada (0..1), hasta 8
 };
 

@@ -182,7 +182,7 @@ std::string InformePdf(const Proyecto& p, const std::vector<const Clip*>& v0, co
             };
             std::string marca = c->falso ? "Clip falso" : c->etiqueta >= 0 && c->etiqueta < (int)p.etiquetas.size() ? p.etiquetas[c->etiqueta].nombre : "";
             if (c->bandera) marca += (marca.empty() ? "" : " · ") + std::string("Bandera");
-            linea3(1, c->id, val(c, "mod"), marca, true);
+            linea3(1, c->Nombre(), val(c, "mod"), marca, true);
             std::string lugar = val(c, "ie");
             for (const char* q : {"dn", "loc"}) if (!val(c, q).empty()) lugar += (lugar.empty() ? "" : " · ") + val(c, q);
             auto o = [](const std::string& s) { return s.empty() ? std::string("—") : s; };

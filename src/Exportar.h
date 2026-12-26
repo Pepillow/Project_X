@@ -24,13 +24,25 @@ struct Archivo {
     std::function<bool(std::string& datos, std::string& err)> haz;  // lo que cuesta (LUT, imágenes, informe) se hace al escribirlo
     std::string clip;     // AMF · DaVinci workflow: va junto al original de ese clip, y 'nombre' es su ruta entera
 };
+struct OpcionesMarcas {   // qué imágenes salen de las marcas de unos clips
+    int clips = 0;        // 0 todos, 1 la última toma de cada plano, 2 con bandera; desde el 3, los de esa etiqueta
+    int marcas = 0;       // 0 todas, 1 sin etiqueta; desde el 2, las de esa etiqueta
+    int imagen = 0;       // 0 con look, 1 en log, 2 las dos
+    int menu = 0;         // el de la cámara: 0 sin él, 1 con él
+    int formato = 0;      // 0 JPG, 1 PNG, 2 TIFF de 16 bits
+    int nombre = 0;       // 0 clipname y timecode; 1, delante, escena, plano y toma
+};
 struct Imagen8 { int w = 0, h = 0; std::vector<unsigned char> rgb; };
+struct ImagenF { int w = 0, h = 0; std::vector<float> rgb; };  // de 0 a 1
+void Recorta(ImagenF& im, const Zona& z);
+Imagen8 A8(const ImagenF& im);
 struct Original { std::string dir, nombre, ext; };  // un original de cámara
 struct Cocina {           // lo que necesita la GPU o leer un vídeo; lo pone Motor (Cocina.cpp)
     std::function<int(const std::string&)> id;                                                         // un LUT cargado
     std::function<bool(const std::string&, Lut3D&)> cargado;                                            // y sus puntos
     std::function<bool(const std::vector<PasoColor>&, int, Lut3D&, std::string&)> lut;                   // esos pasos en un LUT de n puntos
     std::function<bool(const Clip&, double, int, bool, Imagen8&, std::string&)> cuadro;                  // clip, segundo, ancho, si vale la miniatura
+    std::function<bool(const Clip&, double, bool, const Zona&, ImagenF&, std::string&)> foto;            // clip, segundo, en log, qué zona; a su tamaño
     std::function<bool(Imagen8&)> logo;
     std::map<std::string, Original> originales;                                                        // por clip
     int davinciSalida = 0;                                                                             // si hay SDR y HDR: 0 SDR, 1 HDR
@@ -54,5 +66,9 @@ std::string InformePdf(const Proyecto& p, const std::vector<const Clip*>& v, con
 // Sin 'k' no se hacen los que la necesitan. 'nombres': solo cómo se llamarán, para enseñarlo mientras se eligen las opciones.
 // 'p' y los clips tienen que seguir vivos mientras se escribe.
 std::vector<Archivo> PreparaExportar(const Proyecto& p, const std::vector<const Clip*>& v, const OpcionesExportar& o, std::vector<std::string>& notas, const Cocina* k = nullptr, bool nombres = false);
+std::vector<std::pair<const Clip*, Marca>> MarcasDe(const Proyecto& p, const std::vector<const Clip*>& v, const OpcionesMarcas& o);
+std::vector<Archivo> PreparaMarcas(const Proyecto& p, const std::vector<const Clip*>& v, const OpcionesMarcas& o, const Cocina* k);
+std::string Png(const Imagen8& im);
+std::string Tiff16(const ImagenF& im);
 bool EscribeUno(const Archivo& a, const std::string& carpeta, std::string& err);
 bool EscribeExportar(const std::vector<Archivo>& v, const std::string& carpeta, std::string& err);

@@ -90,8 +90,11 @@ int Motor::PonLlegados(const Lectura& q, std::vector<Llegado>& v) {
     return n;
 }
 
-void Motor::CargaColor(const std::vector<std::string>& rutas, const std::vector<std::string>& entre) {
+void Motor::CargaColor(const std::vector<std::string>& rutas, const std::vector<std::string>& entre, bool sinGuardar) {
     if (rutas.empty()) return;
+    std::map<std::string, std::pair<Look, bool>> eran;  // cómo están en la biblioteca
+    const auto sueltos_ = borrador;
+    if (sinGuardar) for (const auto& id : entre) if (const Clip* k = pr.Busca(id)) { eran[id] = {k->look, k->modificado}; borrador.erase(id); }
     const auto q = LeeTodo(rutas);
     clfLut_.clear();  // puede ser otro CLF con el mismo nombre
     std::string dice;
@@ -107,15 +110,29 @@ void Motor::CargaColor(const std::vector<std::string>& rutas, const std::vector<
         v.push_back(l);
     } else v = ReparteColor(pr, q->v, entre, entre.size() == 1);
     const int n = PonLlegados(*q, v);
+    const std::string cual = n ? pr.NombreDe(pr.llegados[0].clip) : "", ojo = n ? pr.llegados[0].c.nota : "";
+    if (sinGuardar) {  // el look nuevo se queda en la referencia, y el clip, como estaba
+        std::set<std::string> van;
+        for (int i = 0; i < n; ++i) van.insert(pr.llegados[i].clip);
+        pr.llegados.erase(pr.llegados.begin(), pr.llegados.begin() + n);
+        for (auto& e : eran) {
+            Clip* k = pr.Busca(e.first);
+            if (van.count(e.first)) borrador[e.first] = k->look;
+            else if (const auto i = sueltos_.find(e.first); i != sueltos_.end()) borrador[e.first] = i->second;
+            k->look = e.second.first;
+            k->modificado = e.second.second;
+        }
+    }
     size_t otros = 0;
     if (!entre.empty())  // un ALE del día entero, cargado en unos pocos clips: lo que no es suyo no es ninguna duda
         for (size_t i = 0; i < v.size();) { if (v[i].posibles.empty()) { v.erase(v.begin() + i); ++otros; } else ++i; }
     dudas = v;
     std::string t;
-    if (n == 1) t = "Color cargado en " + pr.llegados[0].clip + (pr.llegados[0].c.nota.empty() ? "" : ". Ojo: " + pr.llegados[0].c.nota);
+    if (n == 1) t = "Color cargado en " + cual + (ojo.empty() ? "" : ". Ojo: " + ojo);
     else if (n) t = "Color cargado en " + Cuantos(n);
     if (otros && n + dudas.size()) t += (t.empty() ? "" : ". ") + std::string(otros == 1 ? "Había otro que es de otro clip" : "Había otros " + std::to_string(otros) + " que son de otros clips");
     else if (otros) t = otros == 1 ? "Ese CDL no es de " + std::string(entre.size() == 1 ? "este clip" : "ninguno de estos clips") : "Ninguno de esos " + std::to_string(otros) + " CDL es de " + (entre.size() == 1 ? "este clip" : "estos clips");
+    if (n && sinGuardar) t += ". Sin guardar en la biblioteca";
     if (!dice.empty()) t += (t.empty() ? "" : ". ") + dice;
     if (!t.empty()) aviso = t;
 }

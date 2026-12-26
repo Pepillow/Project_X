@@ -59,6 +59,7 @@ struct LayerDraw {
 struct RenderOptions {
     float sharpen = 0;   // realce global de la salida (sin uso: la nitidez va por capa)
     bool rec2020 = false;  // matriz YCbCr de Rec 2020 (salidas HDR) en vez de Rec 709
+    int lut = -1;          // el de calibración del monitor (de CreateLut): a toda la salida, lo último
 };
 
 class Compositor {
@@ -99,7 +100,7 @@ public:
     virtual void GpuTimes(float ms[4]) const { ms[0] = ms[1] = ms[2] = ms[3] = -1; }
     // Vista aparte (la ventana externa): compone otro layout a w x h sin tocar la salida. La imagen queda en
     // ViewNativeTexture (ID3D11Texture2D* RGBA8 / id<MTLTexture> BGRA8), lista para copiarla a la ventana.
-    virtual bool RenderView(const std::vector<LayerDraw>& layers, int w, int h) = 0;
+    virtual bool RenderView(const std::vector<LayerDraw>& layers, int w, int h, int lut = -1) = 0;
     virtual void* ViewNativeTexture() = 0;
     virtual int OutputWidth() const = 0;
     virtual int OutputHeight() const = 0;

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Guias.h"
+#include "Modelo.h"
 #include "nucleo/Compositor.h"
 #include "nucleo/Config.h"
 
@@ -16,7 +17,11 @@ struct FuenteCapa {
     int con = -1;        // cortinilla: la entrada con la que se compara, −1 ninguna
     int corte = 0;       // 0 vertical, 1 horizontal, 2 mezcla
     float pos = .5f;
+    Zona zona;           // la imagen sin el menú de la cámara
+    int menu = 0;        // 0 lo que diga la capa, 1 siempre sin él, 2 siempre con él
 };
+// Qué parte de la imagen enseña una capa. Un scope mide siempre solo la zona, aunque la imagen enseñe el menú
+InputConfig Recortada(const LayerConfig& l, const Zona& z, int menu);
 // La imagen de una entrada: vista 0 con look, 1 sin CDL, 2 limpia. 'cruda' = siempre la señal de la cámara. False sin señal.
 using PideFuente = std::function<bool(int input, int vista, bool cruda, FuenteCapa& f)>;
 

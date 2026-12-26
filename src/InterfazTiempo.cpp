@@ -27,9 +27,9 @@ void Interfaz::LineaTiempo(float w, float h) {
     if (m.grabando) {
         const double g = m.Grabado();
         std::string quien;  // si no están todas
-        for (const auto& c : m.cams) if (c.rec) quien += (quien.empty() ? " " : ", ") + std::string(1, c.id);
+        for (const auto& c : m.cams) if (c.rec) quien += (quien.empty() ? " " : ", ") + std::string(1, c.L());
         if (std::all_of(m.cams.begin(), m.cams.end(), [](const Camara& c) { return c.rec; })) quien.clear();
-        TxtFila("● Grabando" + quien, 0xff6b5c, 13, true, 28);
+        TxtFila((m.ensayo ? "● Ensayo" : "● Grabando") + quien, m.ensayo ? kAmbar : 0xff6b5c, 13, true, 28);
         ImGui::SameLine(0, P(10));
         TxtFila(MinSeg(g), kTexto, 16, true, 28);
         ImGui::SameLine(0, P(14));
@@ -77,15 +77,20 @@ void Interfaz::LineaTiempo(float w, float h) {
     ImGui::PopStyleVar();
     ImGui::SameLine(0, P(12));
     TxtFila(m.TcDe(*t, t->t), kTexto, 16, true, 28);
+    if (t->vel != 1) {
+        ImGui::SameLine(0, P(8));
+        TxtFila((t->vel < 0 ? "−" : "") + std::to_string(std::abs(t->vel)) + "×", kAmbar, 13, true, 28);
+        Tip(ConAtajo("Cada pulsación de más dobla la velocidad. Con la pausa vuelve a la normal", t->vel < 0 ? "atras" : "adelante"));
+    }
     ImGui::SameLine(0, P(14));
     const bool dir = !g || m.EnPlayback();
     const float der = P(dir ? 336.f : 214.f), ancho = an - (ImGui::GetCursorScreenPos().x - o.x) - der;
     if (ancho > P(50)) {
         std::string n, s;
-        for (const auto& p : t->p) n += (n.empty() ? "" : "  +  ") + p.clip;
+        for (const auto& p : t->p) n += (n.empty() ? "" : "  +  ") + m.pr.NombreDe(p.clip);
         if (g) { n = NombreDe(g) + " · " + n; s = "Referencia: no toca el directo ni el playback"; }
         else s = t->como == Proyecto::Trigger ? "Grabados a la vez" : t->como == Proyecto::Timecode ? "A la vez, por timecode" : t->como == Proyecto::AMano ? "Enlazados a mano: empiezan juntos en su in"
-                 : std::string("Solo cámara ") + t->p[0].cam + (m.cams.size() > 1 ? " · el resto sigue en directo" : "");
+                 : std::string("Solo cámara ") + LetraDe(t->p[0].cam) + (m.cams.size() > 1 ? " · el resto sigue en directo" : "");
         ImGui::BeginGroup();
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
         TxtCorto(n, ancho, kTexto, 12, true);
@@ -129,7 +134,7 @@ void Interfaz::LineaTiempo(float w, float h) {
     const double sobre = std::clamp((double)(mx - p.x) / std::max(1.f, z.x), 0.0, 1.0) * t->largo;
     const auto marcas = m.Marcas(*t);
     double cerca = -1;
-    for (double x : marcas) if (std::fabs(X(x) - mx) < P(5) && (cerca < 0 || std::fabs(x - sobre) < std::fabs(cerca - sobre))) cerca = x;
+    for (const auto& x : marcas) if (std::fabs(X(x.t) - mx) < P(5) && (cerca < 0 || std::fabs(x.t - sobre) < std::fabs(cerca - sobre))) cerca = x.t;
     const bool enIn = hay && std::fabs(X(in) - mx) < P(6), enOut = hay && std::fabs(X(out) - mx) < P(6);
     if (ImGui::IsItemClicked()) {
         coge = cerca >= 0 ? 1 : enIn && std::fabs(X(in) - mx) <= std::fabs(X(out) - mx) ? 2 : enOut ? 3 : 1;
@@ -141,7 +146,7 @@ void Interfaz::LineaTiempo(float w, float h) {
         if (coge == 3) { m.MueveOut(g, std::max(sobre, in + cu)); }
     }
     if (ImGui::IsItemDeactivated() && coge) { if (coge == 1 && seguia) m.Pausa(g, false); coge = 0; }
-    if (enc && cerca >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) m.QuitaMarca(g, cerca);
+    if (enc && cerca >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) { menu = "marca"; menuId = std::string(1, g ? g : '0') + Num(cerca); abreMenu = true; }
     if (enc && (enIn || enOut) && cerca < 0) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
     d->AddRectFilled(p, p + z, C(0x141516), P(4));
     d->PushClipRect(p, p + z, true);
@@ -151,14 +156,16 @@ void Interfaz::LineaTiempo(float w, float h) {
         const Pista& q = t->p[i];
         const ImVec2 a(X(q.ini), p.y + P(3) + i * (al + P(2))), c(X(q.ini + q.dur), a.y + al);
         d->AddRectFilled(a, c, C(g ? 0x55407a : 0x2f6b46), P(3));
-        if (np > 1 && al > P(9)) { Fuente f(10); d->AddText(ImVec2(a.x + P(6), std::floor(a.y + (al - ImGui::GetFontSize()) / 2)), C(0xffffff, .75f), q.clip.c_str()); }
+        if (np > 1 && al > P(9)) { Fuente f(10); d->AddText(ImVec2(a.x + P(6), std::floor(a.y + (al - ImGui::GetFontSize()) / 2)), C(0xffffff, .75f), m.pr.NombreDe(q.clip).c_str()); }
     }
     if (in > 0) d->AddRectFilled(p, ImVec2(X(in), p.y + z.y), C(0x101112, .62f));
     if (out < t->largo) d->AddRectFilled(ImVec2(X(out), p.y), p + z, C(0x101112, .62f));
-    for (double x : marcas) {
-        const float mxx = X(x);
-        d->AddLine(ImVec2(mxx, p.y), ImVec2(mxx, p.y + z.y), C(kAmbar), P(x == cerca && enc ? 3 : 1.5f));
-        d->AddTriangleFilled(ImVec2(mxx - P(4), p.y), ImVec2(mxx + P(4), p.y), ImVec2(mxx, p.y + P(6)), C(kAmbar));
+    for (const auto& x : marcas) {
+        const float mxx = X(x.t);
+        const bool et = x.et >= 0 && x.et < (int)m.pr.etiquetas.size();
+        const unsigned col = et ? m.pr.etiquetas[x.et].color : kAmbar;
+        d->AddLine(ImVec2(mxx, p.y), ImVec2(mxx, p.y + z.y), C(col), P(x.t == cerca && enc ? 3.5f : et ? 2.5f : 1.5f));
+        d->AddTriangleFilled(ImVec2(mxx - P(4), p.y), ImVec2(mxx + P(4), p.y), ImVec2(mxx, p.y + P(6)), C(col));
     }
     if (hay) {
         for (int k = 0; k < 2; ++k) {  // corchetes del in y del out
@@ -174,7 +181,9 @@ void Interfaz::LineaTiempo(float w, float h) {
     d->PopClipRect();
     d->AddTriangleFilled(ImVec2(xc - P(6), p.y - P(5)), ImVec2(xc + P(6), p.y - P(5)), ImVec2(xc, p.y + P(3)), C(0xff6b5c));
     if (enc && !act) {
-        const std::string s = cerca >= 0 ? m.TcDe(*t, cerca) + "  marca · clic derecho: quitarla" : enIn ? "In · arrástralo" : enOut ? "Out · arrástralo" : m.TcDe(*t, sobre);
+        std::string de = "marca";
+        for (const auto& x : marcas) if (x.t == cerca && x.et >= 0 && x.et < (int)m.pr.etiquetas.size()) de = m.pr.etiquetas[x.et].nombre;
+        const std::string s = cerca >= 0 ? m.TcDe(*t, cerca) + "  " + de + " · clic derecho: ponerle etiqueta o quitarla" : enIn ? "In · arrástralo" : enOut ? "Out · arrástralo" : m.TcDe(*t, sobre);
         Fuente f(11);
         const ImVec2 ts = ImGui::CalcTextSize(s.c_str());
         const float x = std::clamp(mx - ts.x / 2, p.x + P(4), p.x + z.x - ts.x - P(4));
@@ -277,10 +286,10 @@ void Interfaz::DialogoEliminar() {
     for (size_t i = 0; i < borrando.size(); ++i) {
         const Clip* c = m.pr.Busca(borrando[i]);
         propios += c->propio && !c->archivo.empty();
-        if (i < 6) n += (i ? ", " : "") + borrando[i];
+        if (i < 6) n += (i ? ", " : "") + c->Nombre();
     }
     if (borrando.size() > 6) n += " y " + std::to_string(borrando.size() - 6) + " más";
-    Txt(borrando.size() == 1 ? "Eliminar " + borrando[0] : "Eliminar " + std::to_string(borrando.size()) + " clips", kTexto, 16, true);
+    Txt(borrando.size() == 1 ? "Eliminar " + m.pr.NombreDe(borrando[0]) : "Eliminar " + std::to_string(borrando.size()) + " clips", kTexto, 16, true);
     if (borrando.size() > 1) Parrafo(n, kGris, 12);
     Parrafo("De la biblioteca se van el clip, su look y sus datos. En la carpeta Copias queda el proyecto como estaba.", kTexto, 13);
     Parrafo(propios ? "Del disco, " + std::string(propios == 1 ? "su vídeo grabado va" : "sus " + std::to_string(propios) + " vídeos grabados van") + " a la papelera."

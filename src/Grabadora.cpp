@@ -249,6 +249,30 @@ void Grabadora::Arma(bool si, const std::string& dir, const std::string& nombre,
 bool Grabadora::HayPendiente() const { std::lock_guard<std::mutex> l(o_->m); return !o_->solas.empty(); }
 void Grabadora::Guarda(double seg) { std::lock_guard<std::mutex> l(o_->m); o_->guarda = seg; }
 void Grabadora::Mira(const Ojo& o) { std::lock_guard<std::mutex> l(o_->m); if (!(o_->ojo == o)) { o_->ojo = o; o_->ojoDice = -1; } }
+bool Grabadora::Foto(const Caja& c, ImagenBgr& im) const {
+    Pc q;
+    { std::lock_guard<std::mutex> l(o_->m); if (!o_->anillo.empty()) q = o_->anillo.back(); }  // se queda cogido: nadie lo reutiliza mientras se copia
+    if (!q || q->w < 16 || q->h < 16) return false;
+    const int x0 = std::clamp((int)(c.x * q->w), 0, q->w - 2), y0 = std::clamp((int)(c.y * q->h), 0, q->h - 2);
+    im.w = std::clamp((int)std::ceil(c.w * q->w), 2, q->w - x0);
+    im.h = std::clamp((int)std::ceil(c.h * q->h), 2, q->h - y0);
+    im.d.resize((size_t)im.w * im.h * 3);
+    std::vector<uint16_t> y(q->w + 6), b(q->w + 6), r(q->w + 6);
+    const bool medio = q->fmt < 2;
+    for (int j = 0; j < im.h; ++j) {
+        const uint8_t* s = q->d.data() + (size_t)(y0 + j) * q->fila;
+        if (q->fmt == 1) PlanosV210(s, q->w, y.data(), b.data(), r.data());
+        else if (q->fmt == 0) PlanosUyvy(s, q->w, y.data(), b.data(), r.data());
+        else PlanosRgb(s, q->w, q->fmt == 3, y.data(), b.data(), r.data());
+        uint8_t* d = &im.d[(size_t)j * im.w * 3];
+        for (int i = 0; i < im.w; ++i, d += 3) {
+            const int x = x0 + i, k = medio ? x / 2 : x;
+            const float l = (y[x] - 64) / 876.f * 255, cb = (b[k] - 512) / 896.f * 255, cr = (r[k] - 512) / 896.f * 255;
+            d[0] = (uint8_t)std::clamp(l + 1.8556f * cb, 0.f, 255.f); d[1] = (uint8_t)std::clamp(l - .1873f * cb - .4681f * cr, 0.f, 255.f); d[2] = (uint8_t)std::clamp(l + 1.5748f * cr, 0.f, 255.f);
+        }
+    }
+    return true;
+}
 std::vector<uint8_t> Grabadora::OjoAhora() const { std::lock_guard<std::mutex> l(o_->m); return o_->ojoVe; }
 int Grabadora::OjoDice() const { std::lock_guard<std::mutex> l(o_->m); return o_->ojo.on ? o_->ojoDice : -1; }
 std::shared_ptr<Grabacion> Grabadora::Empieza(const std::string& dir, const std::string& nombre, int perfil, bool trigger, double antes) {

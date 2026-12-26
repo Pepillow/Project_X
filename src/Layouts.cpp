@@ -33,6 +33,11 @@ InputConfig EnRec709(const InputConfig& in) {
     v.measures.clear();
     return v;
 }
+InputConfig Recortada(const LayerConfig& l, const Zona& z, int menu) {
+    InputConfig r;
+    if (z.Hay() && l.kind != 1 && (l.kind == 2 || menu == 1 || (menu == 0 && l.sinMenu))) { r.crop[0] = z.x; r.crop[1] = z.y; r.crop[2] = z.w; r.crop[3] = z.h; }
+    return r;
+}
 std::string EscalaFc(const AppConfig& c, const LayerConfig& l, const InputConfig& in) {
     if (FcCurveIsLog(in.curve)) return FcFindScale(c, l.fc) ? l.fc : c.fcDefaultStops;
     const FcScale* s = FcFindScale(c, l.fcIre);
@@ -187,7 +192,7 @@ std::vector<LayerDraw> PintorCapas::Capas(const std::vector<LayerConfig>& layers
         if (l.kind == 2) {
             if (!pide(l.input, l.vista, false, f) || dest[2] < 8 || dest[3] < 8) continue;  // sin señal no se dibuja nada: nunca una imagen congelada
             c_.InputSize(f.slot, sw, sh);
-            if (!sw || !PlaceLayer(l, InputConfig(), sw, sh, ow, oh, pl)) continue;
+            if (!sw || !PlaceLayer(l, Recortada(l, f.zona, f.menu), sw, sh, ow, oh, pl)) continue;
             const bool log = FcCurveIsLog(f.in.curve);
             ScopeConfig sc = l.scope;
             if (!log && sc.scale == 2) sc.scale = 0;  // en Stops solo se mide una señal en log; al volver a ella, vuelven
@@ -204,7 +209,7 @@ std::vector<LayerDraw> PintorCapas::Capas(const std::vector<LayerConfig>& layers
             if (f.slot < 0) continue;
         } else if (!pide(l.input, l.vista, !l.fc.empty() && !l.fcAfterLut, f)) continue;
         c_.InputSize(f.slot, sw, sh);
-        if (!sw || !PlaceLayer(l, InputConfig(), sw, sh, ow, oh, pl)) continue;
+        if (!sw || !PlaceLayer(l, Recortada(l, f.zona, f.menu), sw, sh, ow, oh, pl)) continue;
         auto imagen = [&](const LayerConfig& c, const FuenteCapa& q, const LayerPlacement& p) {
             LayerDraw d = {};
             d.slot = q.slot;
@@ -234,7 +239,7 @@ std::vector<LayerDraw> PintorCapas::Capas(const std::vector<LayerConfig>& layers
             FuenteCapa q;
             int w = 0, h = 0;
             LayerPlacement p;
-            if (pide(c.input, c.vista, !c.fc.empty() && !c.fcAfterLut, q) && (c_.InputSize(q.slot, w, h), w) && PlaceLayer(c, InputConfig(), w, h, ow, oh, p)) {
+            if (pide(c.input, c.vista, !c.fc.empty() && !c.fcAfterLut, q) && (c_.InputSize(q.slot, w, h), w) && PlaceLayer(c, Recortada(c, q.zona, q.menu), w, h, ow, oh, p)) {
                 LayerDraw d = imagen(c, q, p);
                 if (f.corte == 2) d.mezcla = std::clamp(f.pos, 0.f, 1.f);
                 else {

@@ -21,9 +21,13 @@ const Accion kAcciones[] = {
     {"bandera", 8, "Grabación", "Bandera en el último clip", "Bandera", false, "F"},
     {"falso", 9, "Grabación", "El último clip es falso", "Falso", false, ""},
     {"captura", 10, "Grabación", "Captura de la imagen", "Captura", false, "S"},
+    {"ensayo", 59, "Grabación", "Grabar un ensayo, y pararlo", "Ensayo", false, "E"},
     {"ultimo", 20, "Playback", "Último clip, o volver a directo", "Ultimo", false, "U"},
     {"directo", 21, "Playback", "Volver a directo", "Directo", false, "D"},
     {"pausa", 22, "Playback", "Reproducir y pausa", "Pausa", false, "Space"},
+    {"atras", 90, "Playback", "Hacia atrás; otra vez, más deprisa", "Atras", false, "J"},
+    {"alto", 91, "Playback", "Pausa", "Pausa", false, "K"},
+    {"adelante", 92, "Playback", "Hacia delante; otra vez, más deprisa", "Adelante", false, "L"},
     {"cuadro-", 23, "Playback", "Cuadro anterior", "Cuadro -", true, "LeftArrow"},
     {"cuadro+", 24, "Playback", "Cuadro siguiente", "Cuadro +", true, "RightArrow"},
     {"cuadro-10", 29, "Playback", "Diez cuadros atrás", "10 atras", true, "Shift+LeftArrow"},
@@ -82,7 +86,7 @@ void Interfaz::PonPrivado(Camara& c) {  // se activa y, al volver a pulsar, se e
     const auto unidas = m.Unidas(c);
     bool cambiado = c.privado && !IgualLook(c.look, c.enviado);
     for (const Camara* q : unidas) cambiado = cambiado || (c.privado && !IgualLook(q->look, q->enviado));
-    if (c.privado) Avisa(cambiado ? std::string("Look de la cámara ") + c.id + " enviado. La LUT box todavía no se conecta en esta versión" : "Fuera de privado, sin cambios");
+    if (c.privado) Avisa(cambiado ? std::string("Look de la cámara ") + c.L() + " enviado. La LUT box todavía no se conecta en esta versión" : "Fuera de privado, sin cambios");
     const bool pon = !c.privado;
     c.enviado = c.look;
     c.privado = pon;
@@ -126,7 +130,9 @@ bool Interfaz::Haz(const std::string& id) {
     const char g = Linea();
     Transporte* t = m.Tr(g);
     auto quien = [&](const std::string& s) { return s.size() == 1 ? m.Busca(s[0]) : nullptr; };
-    if (id == "grabar") m.Graba(!m.grabando);
+    if (id == "grabar") m.Graba(!m.grabando || m.ensayo);
+    else if (id == "ensayo") { if (m.grabando && !m.ensayo) return false; m.Ensaya(); }
+    else if (id == "atras" || id == "alto" || id == "adelante") { if (!t || m.grabando) return false; m.Jkl(g, id == "atras" ? -1 : id == "alto" ? 0 : 1); }
     else if (id == "trigger") m.armado = !m.armado;
     else if (id == "inicio") { if (m.grabando) m.InicioAqui(); else if (t) m.PonIn(g); else return false; }
     else if (id == "marca") { if (m.grabando) m.MarcaGrabando(); else if (t) m.PonMarca(g); else return false; }
@@ -142,7 +148,7 @@ bool Interfaz::Haz(const std::string& id) {
         Clip& k = m.pr.clips[0];
         if (id == "bandera") k.bandera = !k.bandera;
         else { k.falso = !k.falso; k.etiqueta = k.falso ? 0 : -1; }
-        Avisa(k.id + (id == "bandera" ? (k.bandera ? ": con bandera" : ": sin bandera") : (k.falso ? ": clip falso" : ": ya no es falso")));
+        Avisa(k.Nombre() + (id == "bandera" ? (k.bandera ? ": con bandera" : ": sin bandera") : (k.falso ? ": clip falso" : ": ya no es falso")));
     } else if (id == "captura") {
         std::string f, e;
         if (!m.Captura(c, f, e)) { Avisa("No se puede hacer la captura: " + e); return false; }
@@ -252,7 +258,7 @@ void Interfaz::Gira(const std::string& id, int pasos) {
     else if (x == "marca") for (int i = 0; i < std::abs(pasos); ++i) m.SaltaMarca(g, pasos > 0 ? 1 : -1);
 }
 
-std::string Interfaz::NombreLayout(const std::string& l) const { const char c = SoloDe(l); return !c ? l : EsRef(c) ? "Solo la " + NombreDe(c) : std::string("Solo la cámara ") + c; }
+std::string Interfaz::NombreLayout(const std::string& l) const { const char c = SoloDe(l); return !c ? l : EsRef(c) ? "Solo la " + NombreDe(c) : std::string("Solo la cámara ") + LetraDe(c); }
 
 Tecla Interfaz::TeclaDe(const std::string& id) {
     Tecla k;
@@ -265,7 +271,8 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
     auto quien = [&](const std::string& s) { return s.size() == 1 ? m.Busca(s[0]) : nullptr; };
     auto clq = [&](const char* q) { const auto i = m.pr.claqueta.find(q); return i == m.pr.claqueta.end() ? std::string() : i->second; };
     if (id.empty()) { k.fondo = 0x000000; return k; }
-    if (id == "grabar") { k.dibujo = Tecla::Rec; k.color = 0xff6b5c; k.a = "Grabar"; if (m.grabando) { enciende(0xb8322b); k.a = "Parar"; k.b = MinSeg(m.Grabado()); } }
+    if (id == "grabar") { k.dibujo = Tecla::Rec; k.color = 0xff6b5c; k.a = "Grabar"; if (m.grabando && !m.ensayo) { enciende(0xb8322b); k.a = "Parar"; k.b = MinSeg(m.Grabado()); } }
+    else if (id == "ensayo") { k.a = "Ensayo"; vale = !m.grabando || m.ensayo; if (m.ensayo) { enciende(0x5c4a15, kAmbar); k.b = MinSeg(m.Grabado()); } }
     else if (id == "trigger") {
         bool llega = false;
         for (const auto& q : m.cams) llega = llega || q.dato.rec >= 0;
@@ -284,6 +291,14 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
     } else if (id == "ultimo" && !m.EnPlayback()) { k.a = "Último\nclip"; k.dibujo = Tecla::Reproducir; vale = !m.grabando && !m.pr.clips.empty(); }
     else if (id == "directo" || id == "ultimo") { k.a = "Directo"; vale = m.EnPlayback(); if (vale) enciende(kAcento, 0x0b1420); }
     else if (id == "pausa") { const bool pa = !t || t->pausa; k.dibujo = pa ? Tecla::Reproducir : Tecla::Pausa; k.a = pa ? "Play" : "Pausa"; vale = t; if (t && !pa) enciende(0x2f6b46); }
+    else if (id == "atras" || id == "alto" || id == "adelante") {
+        const int v = t ? t->vel : 1;
+        k.a = id == "atras" ? "Atrás" : id == "alto" ? "Pausa" : "Adelante";
+        k.dibujo = id == "alto" ? Tecla::Pausa : Tecla::Nada;
+        vale = t && !m.grabando;
+        if (vale && id != "alto" && !t->pausa && (v < 0) == (id == "atras")) { enciende(0x2f6b46); k.b = std::to_string(std::abs(v)) + "×"; }
+        if (vale && id == "alto" && t->pausa) enciende(kAzul);
+    }
     else if (Con(id, "cuadro", x)) { k.dibujo = x[0] == '+' ? Tecla::CuadroAlante : Tecla::CuadroAtras; k.a = x.size() > 1 ? "Diez" : "Cuadro"; vale = t; }
     else if (id == "marca-" || id == "marca+") { k.dibujo = id == "marca+" ? Tecla::MarcaAlante : Tecla::MarcaAtras; k.a = "Marca"; vale = t; }
     else if (id == "out") { k.a = "Out"; vale = t && !m.grabando; }
@@ -296,7 +311,7 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
     else if (id == "copiar") k.a = "Copiar\nlook";
     else if (id == "pegar") { k.a = "Pegar\nlook"; vale = m.hayPortapapeles; }
     else if (id == "reset") k.a = "Reset\ncolor";
-    else if (id == "enlaza") { k.a = "Enlazar"; vale = !ref && m.cams.size() > 1; if (!ref) k.b = std::string("Cámara ") + c.id; if (vale && c.unida) enciende(0x5c4a15, kAmbar); }
+    else if (id == "enlaza") { k.a = "Enlazar"; vale = !ref && m.cams.size() > 1; if (!ref) k.b = NombreDe(c.id); if (vale && c.unida) enciende(0x5c4a15, kAmbar); }
     else if (id == "cortina") { const bool on = Comparando(c); k.a = "Cortinilla"; vale = on || !ParaComparar(c).empty(); if (on) { enciende(0x4a3a66); k.b = NombreDe(c.con); } }
     else if (id == "nodo") {
         const Look& l = m.LookDe(c);
@@ -311,7 +326,7 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
         vale = false;
         if (!m.cfg.layouts.empty()) for (const auto& q : m.cfg.layouts[std::clamp(layout, 0, (int)m.cfg.layouts.size() - 1)].layers) if (!q.kind && q.input == c.N()) { vale = true; if (q.guias) enciende(kAzul); }
     }
-    else if (id == "cam_sig") { k.a = "Cámara"; k.b = ref ? NombreDe(c.id) : std::string(1, c.id); }
+    else if (id == "cam_sig") { k.a = "Cámara"; k.b = ref ? NombreDe(c.id) : std::string(1, c.L()); }
     else if (id.size() == 4 && (id[3] == '+' || id[3] == '-')) {  // exp, con y sat
         const std::string q = id.substr(0, 3);
         const Look l = m.LookDe(c);
@@ -322,7 +337,7 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
         k.b = q == "exp" ? Signo(g.exp, 1) : ConComa(q == "con" ? g.con : g.sat, 2);
     } else if (Con(id, "cam:", x)) {
         const Camara* q = quien(x);
-        k.a = "Cám. " + x;
+        k.a = "Cám. " + (q ? std::string(1, q->L()) : x);
         vale = q != nullptr;
         if (q) {
             k.b = q->rec ? "Grabando" : !q->play.empty() ? "Playback" : q->privado ? "Privado" : "Directo";
@@ -332,11 +347,11 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
     } else if (Con(id, "rec:", x)) {
         const Camara* q = quien(x);
         k.dibujo = Tecla::Rec;
-        k.a = "Solo " + x;
+        k.a = "Solo " + (q ? std::string(1, q->L()) : x);
         k.color = 0xff6b5c;
         vale = q != nullptr;
         if (q && q->rec) enciende(0xb8322b);
-    } else if (Con(id, "trae:", x)) { const Camara* q = quien(x); k.a = "Look\nde la " + x; vale = q && q != &c; }
+    } else if (Con(id, "trae:", x)) { const Camara* q = quien(x); k.a = "Look\nde la " + (q ? std::string(1, q->L()) : x); vale = q && q != &c; }
     else if (Con(id, "rueda:", x)) {
         const int que = MandoDe(x);
         if (que >= 0) {
@@ -359,7 +374,7 @@ Tecla Interfaz::TeclaDe(const std::string& id) {
         else if (id[1] == 'i') { k.a = "Siempre\ndirecto"; if (q && q->directo) enciende(kAzul); }
         else {
             const char q2 = x.back();
-            k.a = EsRef(q2) ? NombreDe(q2) : std::string("Cám. ") + q2;
+            k.a = EsRef(q2) ? NombreDe(q2) : std::string("Cám. ") + LetraDe(q2);
             vale = vale && (EsRef(q2) ? m.Tr(q2) != nullptr : m.Busca(q2) != nullptr);
             if (vale && SoloDe(q->layout) == q2) enciende(kAzul);
         }
@@ -389,9 +404,9 @@ std::vector<std::pair<std::string, std::string>> Interfaz::Acciones() const {  /
         if (g != a.grupo) { g = a.grupo; v.push_back({"", "#" + g}); }
         v.push_back({a.id, a.nombre});
     }
-    for (const auto& c : m.cams) v.push_back({std::string("cam:") + c.id, std::string("Elegir la cámara ") + c.id});
-    if (m.cams.size() > 1) for (const auto& c : m.cams) v.push_back({std::string("rec:") + c.id, std::string("Grabar solo la ") + c.id});
-    if (m.cams.size() > 1) for (const auto& c : m.cams) v.push_back({std::string("trae:") + c.id, std::string("Poner el look de la ") + c.id});
+    for (const auto& c : m.cams) v.push_back({std::string("cam:") + c.id, std::string("Elegir la cámara ") + c.L()});
+    if (m.cams.size() > 1) for (const auto& c : m.cams) v.push_back({std::string("rec:") + c.id, std::string("Grabar solo la ") + c.L()});
+    if (m.cams.size() > 1) for (const auto& c : m.cams) v.push_back({std::string("trae:") + c.id, std::string("Poner el look de la ") + c.L()});
     for (size_t s = 0; s < m.salidas.size(); ++s) {
         const std::string n = std::to_string(s);
         v.push_back({"", "#Salida " + m.salidas[s].nombre});
@@ -410,7 +425,7 @@ std::vector<std::pair<std::string, std::string>> Interfaz::Acciones() const {  /
 // ------------------------------------------------------------------ una vez por cuadro
 void Interfaz::DefineTangent() {
     const bool sop = m.mesas.sop;
-    const std::string clave = m.mesas.a + "|" + m.mesas.b + (sop ? "|sop" : "|lgg");
+    const std::string clave = sop ? "sop" : "lgg";
     if (clave == defTan_) return;
     defTan_ = clave;
     std::vector<std::pair<std::string, std::vector<Tangent::Mando>>> mandos;
@@ -435,20 +450,53 @@ void Interfaz::DefineTangent() {
         bot.back().second.push_back({kIdAccion + 71 + (unsigned)i, "Grabar solo la " + l, "Grabar " + l});
         bot.back().second.push_back({kIdAccion + 81 + (unsigned)i, "Poner el look de la " + l, "Look de " + l});
     }
-    auto id = [&](const std::string& a) {
-        if (a == "alt") return Tangent::kAlt;
-        for (unsigned n = 1; n < 100; ++n) if (AccionDe(n) == a) return kIdAccion + n;
-        return Tangent::kAlt;
-    };
-    tangent->Define(mandos, bot, id(m.mesas.a), id(m.mesas.b));
+    std::vector<Tangent::Mando> en;
+    const char* sitio[] = {"izquierda", "centro", "derecha"};
+    for (int i = 0; i < 9; ++i) {
+        const std::string n = i % 3 == 2 ? std::string("Aro, ") + sitio[i / 3] : std::string("Bola, ") + sitio[i / 3] + (i % 3 ? ", arriba y abajo" : ", de lado");
+        en.push_back({kIdEncoder + (unsigned)i, n, (i % 3 == 2 ? "Aro " : i % 3 ? "Bola Y" : "Bola X") + std::to_string(i / 3 + 1), -1, 1, .001});
+    }
+    mandos.push_back({"Bolas y aros de la mesa", en});
+    bot.push_back({"Botones de la mesa", {{kIdBoton, "Boton A", "Boton A"}, {kIdBoton + 1, "Boton B", "Boton B"}}});
+    tangent->Define(mandos, bot, kIdEncoder, kIdBoton);
 }
 
+int Interfaz::CapaMesa() const {
+    for (int i = 1; i >= 0; --i) if (mesaOn_[i] && m.mesas.boton[i].que == 1) return i + 1;
+    return 0;
+}
+std::string Interfaz::AvisoMesa() const {
+    std::string s;
+    for (int i = 0; i < 2; ++i) if (mesaOn_[i] && m.mesas.boton[i].que) s += (s.empty() ? "con " : " y ") + std::string(1, (char)('A' + i));
+    return s;
+}
+void Interfaz::PulsaMesa(int i, bool si) {
+    const auto& b = m.mesas.boton[i];
+    if (si == mesaBaja_[i]) return;
+    mesaBaja_[i] = si;
+    if (!b.que) return;
+    const bool dos = b.que == 1 || b.accion == "sincdl" || b.accion == "limpio" || b.accion == "cortina" || b.accion == "privado";  // lo que se pone y se quita
+    if (!dos) { if (si) Haz(b.accion); return; }
+    if (b.interruptor && !si) return;  // al soltarlo no pasa nada
+    const bool antes = mesaOn_[i];
+    mesaOn_[i] = b.interruptor ? !antes : si;
+    if (b.que == 1) { if (mesaOn_[i] && m.mesas.boton[1 - i].que == 1) mesaOn_[1 - i] = false; return; }  // el último manda
+    if (antes == mesaOn_[i]) return;
+    Camara& c = m.Cam(cam);
+    if (b.accion == "sincdl") c.vista = mesaOn_[i] ? 1 : 0;
+    else if (b.accion == "limpio") c.vista = mesaOn_[i] ? 2 : 0;
+    else if (b.accion == "cortina") { if (!mesaOn_[i]) c.cortina = false; else if (!PonCortina(c)) mesaOn_[i] = false; }
+    else if (!Haz(b.accion)) mesaOn_[i] = false;
+}
 void Interfaz::Mesas() {
     ConfigMesas& c = m.mesas;
     const double ahora = m.Reloj();
     if (tangent) {
         DefineTangent();
         std::vector<Tangent::Suceso> mueve;
+        // lo que mueve de verdad una bola o un aro ahora; −1, nada del color
+        auto deEncoder = [&](unsigned id) { const int i = (int)(id - kIdEncoder), k = CapaMesa(); const auto& s = c.capa[k][i / 3]; return i % 3 == 2 ? MandoDeAro(s.aro) : MandoDeBola(s.bola, i % 3 == 1); };
+        auto escala = [&](int que) { if (que < MExp && que % 6 == MAro) { const Rueda& r = RuedaDe(c.sop, que / 6); return (r.max - r.min) / 2; } return que == MExp ? 3. : que == MCon ? .5 : 1.; };
         auto aplica = [&] {  // todo lo de este cuadro, de una vez
             if (mueve.empty()) return;
             Mueve([&](Mandos& g) {
@@ -461,7 +509,19 @@ void Interfaz::Mesas() {
             mueve.clear();
         };
         for (const auto& s : tangent->Toma()) {
-            if (s.que == Tangent::Suceso::Mueve || s.que == Tangent::Suceso::Restablece) { if (s.id >= kIdMando && s.id < kIdMando + kMandos) mueve.push_back(s); }
+            if (s.id >= kIdEncoder && s.id < kIdEncoder + 9) {
+                const int i = (int)(s.id - kIdEncoder), que = deEncoder(s.id);
+                Tangent::Suceso x = s;
+                if (i % 3 == 2) x.cuanto = -x.cuanto;  // en la Ripple el aro cuenta al revés: hacia la derecha tiene que subir (comprobado por Edu)
+                if (que >= 0) { x.id = kIdMando + (unsigned)que; x.cuanto *= escala(que); mueve.push_back(x); }
+                else if (i % 3 == 2 && s.que == Tangent::Suceso::Mueve) {
+                    const int aro = c.capa[CapaMesa()][i / 3].aro;
+                    if (aro == kAroCortina) { Camara& q = m.Cam(cam); if (Comparando(q)) q.cortePos = std::clamp(q.cortePos + x.cuanto * c.aros, 0.0, 1.0); }
+                    else if (aro == kAroCuadro && m.Tr(Linea())) { mesaCuadro_ += x.cuanto * c.aros * 60; const int n = (int)mesaCuadro_; if (n) { mesaCuadro_ -= n; m.Paso(Linea(), n); } }
+                }
+            }
+            else if (s.id == kIdBoton || s.id == kIdBoton + 1) { aplica(); PulsaMesa((int)(s.id - kIdBoton), s.que == Tangent::Suceso::Pulsa); }
+            else if (s.que == Tangent::Suceso::Mueve || s.que == Tangent::Suceso::Restablece) { if (s.id >= kIdMando && s.id < kIdMando + kMandos) mueve.push_back(s); }
             else if (s.que == Tangent::Suceso::Pulsa) { aplica(); Haz(AccionDe(s.id - kIdAccion)); }
         }
         aplica();
@@ -472,8 +532,10 @@ void Interfaz::Mesas() {
         const Mandos g = i < 0 ? Mandos() : l.nodos[i].g;
         std::map<unsigned, Tangent::Valor> v;
         for (int q = 0; q < kMandos; ++q) { Tangent::Valor x; x.v = (float)ValorMando(g, q, c.sop, x.cero); v[kIdMando + q] = x; }
+        for (unsigned q = kIdEncoder; q < kIdEncoder + 9; ++q) { const int que = deEncoder(q); v[q] = que < 0 ? Tangent::Valor() : v[kIdMando + (unsigned)que]; }
+        if (!tangent->Conectada()) for (int q = 0; q < 2; ++q) if (mesaBaja_[q]) PulsaMesa(q, false);  // se ha ido apretado: que no se quede puesto
         tangent->Valores(v);
-        tangent->Textos({EsRef(k.id) ? NombreDe(k.id) : std::string("Camara ") + k.id, k.play.empty() ? l.nombre : k.play, k.privado ? "Privado" : m.grabando ? "Grabando" : k.play.empty() ? "Directo" : "Playback"});
+        tangent->Textos({EsRef(k.id) ? NombreDe(k.id) : std::string("Camara ") + k.L(), k.play.empty() ? l.nombre : m.pr.NombreDe(k.play), k.privado ? "Privado" : m.grabando ? "Grabando" : k.play.empty() ? "Directo" : "Playback"});
     }
     if (deck) {
         if (ahora - lista_ > 1) {  // lo que se puede elegir en el programa de Elgato
@@ -594,22 +656,66 @@ void Interfaz::AjustesTangent() {
     nombre("Ruedas, bolas y aros", "El CDL es el mismo; solo cambia qué mueve cada rueda, en la pantalla y en la mesa");
     const int r = Segmentos("lgg", {"Lift · Gamma · Gain", "Offset · Power · Slope"}, c.sop, {}, 30, true, 340);
     if (r >= 0) c.sop = r == 1;
-    std::vector<std::string> op = {"Segunda función"}, id = {"alt"};
+    if (tangent && ImGui::GetTime() - tMapa_ > 2) { tMapa_ = ImGui::GetTime(); mapaPropio_ = tangent->MapaPropio(); }
+    if (mapaPropio_) {
+        Aviso("Hay un mapa hecho en Tangent Mapper, y manda sobre lo de aquí.", kAmbar, 0x33301f);
+        Bot q;
+        q.tip = "El de Tangent Mapper se aparta en su carpeta, sin borrarlo";
+        if (Boton("Usar lo de aquí", q)) { tangent->QuitaMapaPropio(); tMapa_ = -9; }
+        Hueco(1, 4);
+    }
+    // ---- los botones A y B
+    std::vector<std::string> op = {"Sin uso", "Cambiar aros y bolas"}, id = {"", ""};
     for (const auto& a : Acciones()) {
         std::string x;
         if (a.first.empty() ? a.second[0] != '#' || !a.second.compare(0, 8, "#Salida ") || !a.second.compare(0, 7, "#Router") : a.first.find(':') != std::string::npos && !Con(a.first, "cam:", x) && !Con(a.first, "rec:", x) && !Con(a.first, "trae:", x)) continue;
         op.push_back(a.second);
         id.push_back(a.first);
     }
-    auto boton = [&](const char* n, std::string& v) {
-        nombre(n, "En la Ripple y en la Element Tk. Con «Segunda función» pulsado, los aros mueven exposición, contraste y saturación, y la primera bola, temperatura y tinte");
-        size_t k = 0;
-        while (k < id.size() && id[k] != v) ++k;
-        const int q = Desplegable(n, k < op.size() ? op[k] : "?", op, 340);
-        if (q >= 0 && !id[q].empty()) v = id[q];
-    };
-    boton("Botón A", c.a);
-    boton("Botón B", c.b);
+    bool capas = false;
+    for (int i = 0; i < 2; ++i) {
+        auto& b = c.boton[i];
+        const std::string n = std::string("Botón ") + (char)('A' + i);
+        nombre(n.c_str(), "De la Ripple y de la Element Tk");
+        size_t k = b.que == 2 ? 2 : (size_t)b.que;
+        if (b.que == 2) while (k < id.size() && id[k] != b.accion) ++k;
+        const int q = Desplegable(n.c_str(), k < op.size() ? op[k] : "?", op, 200);
+        if (q == 0 || q == 1 || (q > 1 && !id[q].empty())) { b.que = std::min(q, 2); b.accion = q > 1 ? id[q] : ""; mesaOn_[i] = false; if (q == 1) capaMesaEd = i + 1; }
+        if (b.que == 1 || (b.que == 2 && (b.accion == "sincdl" || b.accion == "limpio" || b.accion == "cortina" || b.accion == "privado"))) {
+            ImGui::SameLine();
+            const int s = Segmentos(("m" + n).c_str(), {"Botón", "Interruptor"}, b.interruptor ? 1 : 0, {"Solo mientras lo aprietas", "Una pulsación lo pone y otra lo quita"}, 30, true, 184);
+            if (s >= 0) { b.interruptor = s == 1; mesaOn_[i] = false; }
+        }
+        capas = capas || b.que == 1;
+    }
+    // ---- qué mueve cada uno
+    if (capaMesaEd && c.boton[capaMesaEd - 1].que != 1) capaMesaEd = 0;
+    if (capas) {
+        nombre("Aros y bolas");
+        std::vector<std::string> v = {"Normal"};
+        std::vector<int> cual = {0};
+        for (int i = 0; i < 2; ++i) if (c.boton[i].que == 1) { v.push_back(std::string("Con ") + (char)('A' + i)); cual.push_back(i + 1); }
+        int act = 0;
+        for (size_t i = 0; i < cual.size(); ++i) if (cual[i] == capaMesaEd) act = (int)i;
+        const int s = Segmentos("capas", v, act, {}, 30, true, 90.f * v.size());
+        if (s >= 0) capaMesaEd = cual[s];
+    }
+    const float an = (ImGui::GetContentRegionAvail().x / S - 20) / 3;
+    const char* sitio[] = {"Izquierda", "Centro", "Derecha"};
+    for (int i = 0; i < 3; ++i) {
+        auto& s = c.capa[capaMesaEd][i];
+        if (i) ImGui::SameLine(0, P(10));
+        ImGui::BeginGroup();
+        Txt(sitio[i], kTexto, 12, true);
+        Rotulo("Aro");
+        int q = Desplegable(("aro" + std::to_string(i)).c_str(), kAros[s.aro], kAros, an);
+        if (q >= 0) s.aro = q;
+        Rotulo("Bola");
+        q = Desplegable(("bola" + std::to_string(i)).c_str(), kBolas[s.bola], kBolas, an);
+        if (q >= 0) s.bola = q;
+        ImGui::EndGroup();
+    }
+    Hueco(1, 4);
     Parrafo("En Tangent Mapper están todos los mandos y todas las acciones, para asignarlos a cualquier otra mesa.", kGris2, 12);
 }
 
@@ -629,7 +735,7 @@ void Interfaz::AjustesDeck() {
     if (Boton(v ? "Volver a instalar el plugin" : "Instalar el plugin", b) && !plat::AbreArchivo(plat::BundledPath("ProjectX.streamDeckPlugin"))) Avisa("No se puede abrir: instala antes el programa Stream Deck, de Elgato");
     Hueco(1, 4);
     Parrafo("Después, en el programa de Elgato, «Project X» sale en la lista de la derecha. Arrastra a una tecla el tipo de acción y elige cuál. Cada tecla enseña cómo está lo suyo.", kGris, 13);
-    const std::pair<const char*, const char*> g[] = {{"Grabación", "Grabar, trigger, inicio aquí, marca, toma, plano, bandera, clip falso y captura"}, {"Playback", "Último clip, directo, pausa, cuadro a cuadro, marcas, out y guardar el look"},
+    const std::pair<const char*, const char*> g[] = {{"Grabación", "Grabar, ensayo, trigger, inicio aquí, marca, toma, plano, bandera, clip falso y captura"}, {"Playback", "Último clip, directo, pausa, atrás y adelante, cuadro a cuadro, marcas, out y guardar el look"},
                                                      {"Color", "Privado, descartar, sin CDL, limpio, copiar, pegar, reset, exposición, contraste y saturación"}, {"Cámara", "Elegir una, grabar solo una o traer el look de otra"},
                                                      {"Salida", "Qué layout o qué cámara enseña cada salida, siempre en directo, SDR o HDR"}, {"Rueda (Stream Deck +)", "Exposición, contraste, saturación, temperatura, tinte, cuadro a cuadro y marcas"}};
     for (const auto& x : g) { const float y = ImGui::GetCursorPosX(); Txt(x.first, kGris, 13); ImGui::SameLine(y + P(236)); Parrafo(x.second, kTexto, 13); }
@@ -685,9 +791,9 @@ void Interfaz::AjustesAtajos() {
         if (Boton(ed ? "Pulsa la tecla…" : s.empty() ? "—" : Bonito(s).c_str(), b)) atajoEd = ed ? "" : a.first;
         ImGui::PopID();
     }
-    const std::pair<const char*, const char*> fijos[] = {{"Elegir varios clips", "Mayúsculas o Ctrl/Cmd"}, {"Elegir todos los clips", "Ctrl/Cmd + A"}, {"Eliminar los clips elegidos", "Supr, o Cmd + Retroceso"}, {"Ajuste fino en bolas y barras", "Mayúsculas"}, {"Restablecer un mando", "Doble clic, o su flecha ↺"},
+    const std::pair<const char*, const char*> fijos[] = {{"Elegir varios clips, grupos o referencias", "Mayúsculas o Ctrl/Cmd. En grupos y referencias, también Alt"}, {"Elegir todo lo de esa parte", "Ctrl/Cmd + A: donde hayas hecho el último clic"}, {"No elegir nada", "Esc: donde hayas hecho el último clic"}, {"Copiar y pegar", "Ctrl/Cmd + C y V: en clips y referencias, el look; en capas, la capa"}, {"Eliminar", "Supr: los clips, las referencias o la capa, según dónde hayas hecho el último clic"}, {"Tarjeta o clip siguiente", "↑ y ↓ al escribir el reel o el clip de una entrada"}, {"Ajuste fino en bolas y barras", "Mayúsculas"}, {"Restablecer un mando", "Doble clic, o su flecha ↺"},
                                                          {"Monitor a pantalla completa", "Doble clic o F en su ventana"}, {"Salir de pantalla completa", "Esc"}, {"Medir un punto en el lienzo", "Alt (Option). Con Mayúsculas, todos los valores"}, {"Dejar un marcador", "Alt + clic"},
-                                                         {"Ver solo una capa", "Doble clic en ella"}, {"Copiar, pegar y duplicar capas", "Ctrl/Cmd + C, V y D"}, {"Borrar una capa", "Supr"}};
+                                                         {"Ver solo una capa", "Doble clic en ella"}, {"Duplicar una capa", "Ctrl/Cmd + D"}};
     for (const auto& f : fijos) {
         if (!bus.empty() && Llano(std::string("Fijos ") + f.first).find(bus) == std::string::npos) continue;
         const ImVec2 p = ImGui::GetCursorScreenPos();

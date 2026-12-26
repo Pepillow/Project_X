@@ -34,6 +34,7 @@ inline int NumDe(char id) { return id >= 'A' ? id - 'A' : kMaxCams + id - '1'; }
 inline char SoloDe(const std::string& layout) { return layout.size() == 2 && layout[0] == '=' ? layout[1] : 0; }  // una salida que enseña solo una cámara: «=A»
 inline bool EsRef(char id) { return id >= '1' && id <= '9'; }
 std::string NombreDe(char id);     // "Cámara A", "Ref 1"
+char LetraDe(char id);             // la que le ha puesto el DIT a la cámara de ese hueco
 
 struct Toma {  // una toma física de la tarjeta (o dos, según el equipo)
     std::unique_ptr<IConnector> con;
@@ -67,7 +68,17 @@ struct TipoAparato { const char *id, *nombre; };
 const std::vector<TipoAparato>& Aparatos();
 
 struct Camara {
-    char id = 'A';
+    char id = 'A';                  // el hueco: con él la conocen las capas, el router y las sesiones. No cambia
+    char letra = 0;                 // la que le pone el DIT, sin repetir. 0: la del hueco
+    char L() const { return letra ? letra : id; }
+    // cómo se llamará el próximo clip, si la cámara no lo dice
+    int nombra = 0;                 // 0 con el reel y el clip, 1 con los campos que se elijan
+    std::string reel;               // "A_0012"; vacío: aún sin mirar la biblioteca (MiraReel)
+    int cl = 1;
+    std::vector<std::string> cps = {"sc", "sh", "tk", "cam"};
+    std::string sep = "_";
+    std::map<std::string, std::string> mano;  // metadata escrita a mano: lo que la señal no trae
+    Zona zona;                      // la imagen sin el menú de la cámara; entera, si no se ha marcado
     std::string modelo = "ALEXA 35", curva = "LogC4 · AWG4", ei = "800";
     Senal vivo, clip;
     Look look, enviado;             // el look del directo y el último enviado (modo privado)
@@ -88,8 +99,20 @@ struct Camara {
     EstadoRed er;
     struct Cruce { int monitor = -1, caja = -1, tarjeta = -1; } cruce;  // en el router: el monitor del DIT, y por qué entradas le llegan la LUT box y la tarjeta
     bool mandos = false;            // se puede mover la cámara desde Color. Siempre empieza apagado
-    Ojo ojo;                        // el REC leído en la imagen
-    enum { Senal_, Imagen_, Red_ } recDe = Senal_;  // por dónde llega el REC
+    Ojo ojo;                        // el REC comparando la imagen, cuadro a cuadro: lo aprende solo de lo que lee
+    // leer en la imagen lo que la cámara escribe en ella (CuidaLector)
+    bool lee = false;               // si graba y el nombre del clip
+    std::vector<std::string> leeM;  // y estos campos
+    struct Leido { std::string v, va; double t = -1e9, desde = -1e9; int veces = 0; };  // v: lo último que vale; va: lo que se está viendo, y cuántas veces seguidas
+    std::map<std::string, Leido> leido;
+    double tBusca = -1e9, tLee = -1e9;
+    bool buscando = false;
+    int ojoVe = -1, discrepa = 0;   // lo que dice la comparación, y lecturas seguidas que dicen lo contrario
+    double tOjo = 0;                // desde cuándo lo dice
+    bool recLeido = false;          // el REC sale de leer la palabra: llega un poco tarde
+    double tRec = 0;                // cuándo ha empezado la grabación
+    std::string enEspera;           // el nombre que enseñaba la imagen antes de grabar: el del clip anterior
+    enum { Senal_, Imagen_, Red_ } recDe = Senal_, clipDe = Senal_;  // por dónde llegan el REC y el nombre del clip
     // grabación en curso
     bool rec = false;
     double recEn = 0;               // cuánto después de la primera cámara
@@ -102,6 +125,7 @@ struct Camara {
     bool pidio = false;             // ya se ha atendido este REC
     double sinDato = 0;
     std::string tcIni;
+    std::string nomIni;             // el próximo, según la cámara, al empezar a grabar
     double posIni = 0;
     std::shared_ptr<Grabadora> graba;    // escucha su toma SDI
     std::shared_ptr<Grabacion> video;    // la que está en marcha
@@ -126,6 +150,7 @@ struct Salida {  // un monitor: por una toma de la tarjeta o en una ventana
     std::string nombre = "Monitor 1", toma, layout = "A | B", rango = "SDR", formato = "auto";
     bool abierta = false;           // la ventana (si no va por una toma)
     bool directo = false;           // siempre el directo, con el look enviado: ni el playback ni las pruebas en privado
+    std::string lut;                // el de calibración de ese monitor: lo último de todo, y solo en esa salida
     // en marcha
     plat::Sitio sitio;              // dónde estaba la ventana, para volver a abrirla allí
     int uid = 0, ventana = -1;
@@ -145,6 +170,7 @@ struct Transporte {
     Proyecto::Enlace como = Proyecto::Solo;
     double t = 0, largo = 0;        // cabeza y duración de la línea
     bool pausa = false, espera = false;  // espera: todas van al mismo punto y arrancan juntas
+    int vel = 1;                    // J, K y L: 1 normal; −1 hacia atrás; 2, 4 y 8, más deprisa
     double reloj = 0, recolocada = 0;
 };
 
@@ -194,6 +220,17 @@ public:
     Camara* Busca(char id);
     Camara& Cam(char id);                            // la primera si no existe
     Camara* AnadeCamara();
+    // letra, nombres y metadata (Nombres.cpp)
+    Camara* PorLetra(char l);
+    bool PonLetra(Camara& c, char l);                // false si la lleva otra
+    void MiraReel(Camara& c) const;
+    std::string Proximo(const Camara& c, bool* suyo = nullptr) const;  // el nombre del próximo clip; suyo: lo dice la cámara
+    std::string PorReel(const Camara& c) const;
+    std::string Compone(const Camara& c) const;
+    void TarjetaNueva(Camara& c);
+    std::string Meta(const Camara& c, const std::string& campo, bool& suyo) const;
+    void PonMeta(Camara& c, const std::string& campo, const std::string& texto);
+    std::string Renombra(const std::string& id, const std::string& campo, const std::string& texto);  // clipname, reel o clip; devuelve por qué no
     void QuitaCamara(char id);
     Look LookDe(const Camara& c) const;              // el que se está tocando: el del directo o el del clip en playback
     void PonLook(Camara& c, const Look& l);          // directo: al momento; playback: queda sin guardar
@@ -213,6 +250,7 @@ public:
     void Pausa(char g, bool si);
     void IrA(char g, double t);
     void Paso(char g, int cuadros);
+    void Jkl(char g, int hacia);                     // −1, 0 y 1: J, K y L
     void SaltaMarca(char g, int hacia);              // in, out y marcas; −1 atrás, 1 adelante
     void PonIn(char g);
     void PonOut(char g);
@@ -223,7 +261,8 @@ public:
     void QuitaInOut(char g);
     double In(const Transporte& t) const;            // en la línea; sin poner, el principio
     double Out(const Transporte& t) const;
-    std::vector<double> Marcas(const Transporte& t) const;
+    std::vector<Marca> Marcas(const Transporte& t) const;
+    void EtiquetaMarca(char g, double t, int et);
     double CuadroDe(const Transporte& t) const;      // lo que dura uno
     std::string TcDe(const Transporte& t, double en) const;
     // en directo, grabando
@@ -236,6 +275,8 @@ public:
     double MinutosDisco();                           // para las tomas SDI que hay, todas a la vez; −1 si no se graba su imagen
     double libreDisco = -1, cadaDisco = 5;           // bytes, y cada cuánto se mira
     bool grabando = false;                           // alguna
+    bool ensayo = false;                             // lo que se está grabando es un ensayo
+    void Ensaya();                                   // empezarlo o pararlo
     bool armado = false;                             // el trigger: si está armado, la cámara arranca y para la grabación
     std::string NoCuadra(const Camara& c) const;     // lo que dice la señal y no es lo que hay puesto; vacío si todo cuadra
     void UsaLosDeLaSenal(Camara& c);
@@ -243,10 +284,17 @@ public:
     void PonMando(Camara& c, EstadoRed::Que q, double v);
     ConfigRouter router;
     EstadoRouter rou;                                // cómo está el router ahora
-    std::map<std::string, Ojo> ojos;                 // el recuadro del REC de cada modelo: cada fabricante lo escribe en un sitio
-    void RecuerdaOjo(const Camara& c);               // ya enseñado: vale para las demás de ese modelo
+    std::map<std::string, Ojo> ojos;                 // cómo se ve el REC en cada modelo: cada fabricante lo escribe en un sitio
+    std::map<std::string, Cajas> cajas;              // dónde escribe cada modelo cada dato
+    Caja* CajaDe(const Camara& c, const std::string& que);
+    void PonCaja(Camara& c, const std::string& que, const Caja& q);  // a mano
+    void PonLee(Camara& c, bool si);
+    std::vector<std::string> QueLee(const Camara& c) const;
+    bool SeLee(const Camara& c, const std::string& que) const;       // se está leyendo ahora
+    void BuscaYa(Camara& c);                         // otra vez en toda la imagen
+    std::string ErrorLector();
+    void RecuerdaOjo(const Camara& c);               // ya aprendido: vale para las demás de ese modelo
     void TraeOjo(Camara& c);                         // el de su modelo, si no tiene el suyo
-    bool OjoDeModelo(const Camara& c) const;         // es el guardado
     std::string sonyAceptado;                        // cuándo se aceptaron las condiciones de Sony (NOTICE); vacío: FX3, FX6 y BURANO no se conectan
     bool FaltaSony(const Camara& c) const;
     void AceptaSony();                               // solo desde su ventana: lo acepta quien usa el programa
@@ -275,7 +323,7 @@ public:
     std::vector<FichaProyecto> proyectos;            // el abierto, primero
     std::string raiz, errorProyecto;
     // CDL, ALE, EDL y AMF (Carga.cpp)
-    void CargaColor(const std::vector<std::string>& rutas, const std::vector<std::string>& entre);  // a mano, entre esos clips (vacío: todos)
+    void CargaColor(const std::vector<std::string>& rutas, const std::vector<std::string>& entre, bool sinGuardar = false);  // a mano, entre esos clips (vacío: todos). sinGuardar: son referencias, y el look no pasa al clip hasta que se guarde
     std::vector<Llegado> dudas;                      // de lo cargado a mano, lo que hay que decidir
     bool AplicaLlegado(Llegado l);                   // en l.clip, y queda en la lista
     struct Lectura;                                  // lo que se lee de los archivos, fuera del hilo de la interfaz
@@ -284,7 +332,8 @@ public:
     int PorRevisar() const;
     std::string Vigilada() const;                    // la carpeta que se vigila
     // exportar, en segundo plano (Cocina.cpp)
-    bool Exporta(const std::vector<std::string>& clips, const OpcionesExportar& o);
+    bool Exporta(const std::vector<std::string>& clips, const OpcionesExportar& o, const OpcionesMarcas* marcas = nullptr);
+    bool ExportaMarcas(const std::vector<std::string>& clips, const OpcionesMarcas& o);  // en Exportar/Marcas
     bool Exportando() const { return encargo_ != nullptr; }
     void ParaExportar();
     void CocinaDe(Cocina& k);                        // para saber qué saldrá; sin imágenes
@@ -320,6 +369,21 @@ public:
     bool TamanoEntrada(int n, int& w, int& h);       // de la imagen de una cámara, 0 sin señal
     bool Muestra(int n, float u, float v, float rgb[3], float& y, bool& full);  // códigos de 10 bits de un punto de la señal
     std::string NotaFc(const LayerConfig& l);
+    // la imagen sin el menú de la cámara
+    Zona ZonaDe(const LayerConfig& l) const;         // la parte de la imagen que enseña esa capa (o que mide, si es un scope)
+    Zona ZonaClip(const Clip& c) const;
+    Zona ZonaMarcada(int entrada) const;             // la de lo que se ve ahora en esa entrada: su cámara o su clip
+    void PonZona(int entrada, const Zona& z);
+    int marcando = -1;                               // la entrada a la que se le está marcando: en el lienzo se ve entera
+    // LUT de calibración: del ordenador, no del proyecto
+    const std::vector<std::string>& Calibraciones();
+    bool CargaCalibracion(const std::string& ruta, std::string& nombre, std::string& err);
+    // nodos sueltos en Looks
+    bool GuardaSuelto(const Look& l, int i);
+    std::string PonSuelto(Camara& c, int i, int* donde = nullptr);  // devuelve lo que haya que decir
+    // el montaje en un archivo, para otro ordenador u otra persona
+    std::string TextoCompartir() const;
+    bool LeeCompartido(const std::string& t, std::string& err);
     InputConfig Mide(const LayerConfig& l) const;    // qué mide su false color: la señal en log o la imagen ya convertida
     InputConfig MideImagen(const LayerConfig& l) const;  // y un scope, la imagen que enseña la capa
     bool preparando = false;                         // hay una transformación compilándose
@@ -340,7 +404,7 @@ public:
     bool guardaYa = false, guarda = false;           // guardar en este cuadro; hay autoguardado en marcha
     std::string errorGuardado;
     std::vector<std::pair<std::string, std::string>> archivos;  // por escribir: ruta y contenido
-    std::string TextoMontaje() const;
+    std::string TextoMontaje(bool compartir = false) const;  // compartir: sin contraseñas, huellas ni la aceptación de Sony
     void LeeMontaje(const std::string& t);
     bool PonLogo(const std::string& ruta);           // "" lo quita
     void* Logo(int& w, int& h) const;
@@ -359,6 +423,7 @@ private:
         int con = -1, corte = 0;      // la cortinilla
         float cortePos = .5f;
         bool play = false, full = false, fullClip = false;
+        Zona zona[2];                                // sin menú: la del directo y la del clip
         ICapture* cap[2] = {};                       // directo y clip
         bool carta[2] = {};
         int variante[2] = {}, serie[2] = {};         // qué carta; qué señal
@@ -367,12 +432,17 @@ private:
         std::vector<PasoColor> pasosVivo;
         std::string claveVivo;
     };
-    struct FotoSalida { std::string layout, rango; double fps = 25; bool directo = false; };
+    struct FotoSalida { std::string layout, rango; double fps = 25; bool directo = false; int lut = -1; };
+    int LutSalida(const std::string& nombre);        // en el compositor; −1 si no hay
+    std::map<std::string, int> idCalib_;
+    std::vector<std::string> calib_;
+    bool calibLeida_ = false;
     struct Foto {  // lo que hace falta para dibujar, sin tocar nada de la interfaz
         std::vector<FotoCam> cams;
         AppConfig cfg;
         std::map<int, FotoSalida> salidas;
         Guias guias;
+        int menuPlay = 0;
         std::string soloLayout;
         int soloId = 0;
         ~Foto();
@@ -384,7 +454,7 @@ private:
     void Recibe(const Foto& f);                                                    // imágenes nuevas (con 'gpu')
     enum Cual { Normal, Miniatura_, Directo };       // lo que toque; el directo con el look que se ve; el directo con el enviado
     int Imagen(const Foto& f, int n, int vista, const std::string& rango, Cual cual, bool cruda, bool* r2020 = nullptr, bool* conv = nullptr);  // su ranura (con 'gpu')
-    std::vector<LayerDraw> Capas(const Foto& f, const std::string& layout, const std::string& rango, int w, int h, bool hd, bool directo, bool& r2020, double guiaMin = 1);
+    std::vector<LayerDraw> Capas(const Foto& f, const std::string& layout, const std::string& rango, int w, int h, bool hd, bool directo, bool& r2020, double guiaMin = 1, int entera = -1);  // entera: esa entrada se enseña sin recortar
     void Transporta();                               // una vez por cuadro: mueve las cabezas, repite y corrige
     void Manda(Transporte& t);                       // lleva las señales a la cabeza
     void Suelta();                                   // los looks sin guardar de clips que ya no están cargados
@@ -408,7 +478,7 @@ private:
     std::string ultimaCaptura_;
     void SigueExportando();
     bool Dispon(const std::vector<PasoColor>& ps, std::string& err);
-    bool Fotograma(const Clip& c, double t, int ancho, const std::vector<PasoColor>& ps, Imagen8& im, std::string& err);  // t, desde el principio del clip
+    bool Fotograma(const Clip& c, double t, int ancho, const std::vector<PasoColor>& ps, ImagenF& im, std::string& err, const Zona& z = Zona());  // t, desde el principio del clip; ancho, el de la zona
     std::vector<Original> ocf_;
     struct Rastreo { std::atomic<bool> para{false}, fin{false}; std::vector<Original> v; };
     std::shared_ptr<Rastreo> rastreo_;               // la búsqueda de originales; la que sobra se para sola
@@ -438,12 +508,15 @@ private:
     double tRou_ = 0;
     double tFrente_ = 0;
     std::map<int, int> cruzado_;                     // lo último que se quiso en cada monitor
+    void CuidaLector();
+    Lector lector_;
     void CuidaRed();                                 // las cámaras por red: conectar, soltar y leer cómo están
     void VuelcaRegistro();
     FILE* fRegistro_ = nullptr;
 
     Compositor* comp_ = nullptr;
     ColorGpu* color_ = nullptr;
+    void CuidaLetras();
     std::unique_ptr<PintorCapas> pintor_;
     std::vector<uint8_t> carta_[2];
     int cartaFila_ = 0, logoW_ = 0, logoH_ = 0;

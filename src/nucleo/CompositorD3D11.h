@@ -29,7 +29,7 @@ public:
     void InputSize(int slot, int& w, int& h) const override;
 
     bool Render(const std::vector<LayerDraw>& layers, const RenderOptions& opt, uint8_t* dst, int dstRowBytes) override;
-    bool RenderView(const std::vector<LayerDraw>& layers, int w, int h) override;
+    bool RenderView(const std::vector<LayerDraw>& layers, int w, int h, int lut = -1) override;
     void* ViewNativeTexture() override { return viewOut_; }
     int OutputWidth() const override { return outW_; }
     int OutputHeight() const override { return outH_; }
@@ -92,6 +92,8 @@ private:
         void Release();
     };
     std::map<int, LutTex> luts_;
+    Graded calib_;  // la salida con el LUT de calibración: una vale para todas, se usa y se acaba en el mismo cuadro
+    ID3D11ShaderResourceView* Calibra(ID3D11ShaderResourceView* src, int w, int h, int lut);
     int nextLut_ = 0;
     // (entrada, LUT, falso color) -> imagen con el LUT y/o el falso color (-1 = sin él). Con los dos, el falso
     // color mide la imagen ya con el LUT.

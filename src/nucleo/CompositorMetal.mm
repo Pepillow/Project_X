@@ -77,7 +77,7 @@ public:
     int CreateFalseColor(const FcBuilt& fc, std::string& err) override;
     void DestroyFalseColor(int id) override;
     bool Render(const std::vector<LayerDraw>& layers, const RenderOptions& opt, uint8_t* dst, int dstRowBytes) override;
-    bool RenderView(const std::vector<LayerDraw>& layers, int w, int h) override;
+    bool RenderView(const std::vector<LayerDraw>& layers, int w, int h, int lut = -1) override;
     void* ViewNativeTexture() override { return (__bridge void*)viewOut_; }
     int OutputWidth() const override { return outW_; }
     int OutputHeight() const override { return outH_; }
@@ -150,6 +150,8 @@ private:
         psEncode_, psEncodeV210_, psPreview_;
     std::vector<InputTex> inputs_;
     std::map<int, LutTex> luts_;
+    Graded calib_;  // la salida con el LUT de calibración de su monitor
+    id<MTLTexture> Calibra(id<MTLCommandBuffer> cb, id<MTLTexture> src, int w, int h, int lut);
     int nextLut_ = 0;
     std::map<int, FcTex> fcs_;
     int nextFc_ = 0;
@@ -686,7 +688,28 @@ void CompositorMetal::ComposeLayers(id<MTLCommandBuffer> cb, const std::vector<L
 
 }
 
-bool CompositorMetal::RenderView(const std::vector<LayerDraw>& layers, int w, int h) {
+id<MTLTexture> CompositorMetal::Calibra(id<MTLCommandBuffer> cb, id<MTLTexture> src, int w, int h, int lut) {
+    const auto lt = luts_.find(lut);
+    if (lut < 0 || lt == luts_.end()) return src;
+    if (calib_.w != w || calib_.h != h || !calib_.tex) {
+        calib_.tex = MakeTex(w, h, MTLPixelFormatRGBA16Float, MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead);
+        if (!calib_.tex) return src;
+        calib_.w = w;
+        calib_.h = h;
+    }
+    LutCB c = {};
+    for (int k = 0; k < 3; ++k) { c.dmin[k] = lt->second.dmin[k]; c.dmax[k] = lt->second.dmax[k]; }
+    c.size = lt->second.size;
+    id<MTLRenderCommandEncoder> e = [cb renderCommandEncoderWithDescriptor:Pass(calib_.tex, false)];
+    [e setFragmentTexture:src atIndex:0];
+    [e setFragmentTexture:lt->second.tex atIndex:1];
+    [e setFragmentBytes:&c length:sizeof(c) atIndex:0];
+    Draw(e, psLut_, w, h);
+    [e endEncoding];
+    return calib_.tex;
+}
+
+bool CompositorMetal::RenderView(const std::vector<LayerDraw>& layers, int w, int h, int lut) {
     if (w <= 0 || h <= 0) return false;
     @autoreleasepool {
         if (w != viewW_ || h != viewH_ || !viewComp_) {
@@ -698,9 +721,10 @@ bool CompositorMetal::RenderView(const std::vector<LayerDraw>& layers, int w, in
         }
         id<MTLCommandBuffer> cb = [queue_ commandBuffer];
         ComposeLayers(cb, layers, viewComp_, w, h);
+        id<MTLTexture> fin = Calibra(cb, viewComp_, w, h, lut);
         EncodeCB ec = {{w, h}, 0, 0};
         id<MTLRenderCommandEncoder> ep = [cb renderCommandEncoderWithDescriptor:Pass(viewOut_, false)];
-        [ep setFragmentTexture:viewComp_ atIndex:0];
+        [ep setFragmentTexture:fin atIndex:0];
         [ep setFragmentBytes:&ec length:sizeof(ec) atIndex:0];
         Draw(ep, psPreviewBGRA_, w, h);
         [ep endEncoding];
@@ -715,18 +739,19 @@ bool CompositorMetal::Render(const std::vector<LayerDraw>& layers, const RenderO
         id<MTLCommandBuffer> cb = [queue_ commandBuffer];
 
         ComposeLayers(cb, layers, comp_, outW_, outH_);
+        id<MTLTexture> fin = Calibra(cb, comp_, outW_, outH_, opt.lut);
 
         // 2) RGB -> UYVY / v210
         EncodeCB ec = {{outW_, outH_}, opt.sharpen, opt.rec2020 ? 1.0f : 0.0f};
         id<MTLRenderCommandEncoder> ee = [cb renderCommandEncoderWithDescriptor:Pass(enc_, false)];
-        [ee setFragmentTexture:comp_ atIndex:0];
+        [ee setFragmentTexture:fin atIndex:0];
         [ee setFragmentBytes:&ec length:sizeof(ec) atIndex:0];
         Draw(ee, outTen_ ? psEncodeV210_ : psEncode_, (int)enc_.width, outH_);
         [ee endEncoding];
 
         // 3) vista previa para la interfaz
         id<MTLRenderCommandEncoder> ep = [cb renderCommandEncoderWithDescriptor:Pass(preview_, false)];
-        [ep setFragmentTexture:comp_ atIndex:0];
+        [ep setFragmentTexture:fin atIndex:0];
         [ep setFragmentBytes:&ec length:sizeof(ec) atIndex:0];
         Draw(ep, psPreview_, outW_, outH_);
         [ep endEncoding];

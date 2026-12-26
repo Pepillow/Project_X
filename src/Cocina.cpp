@@ -59,65 +59,81 @@ bool Motor::CocinaLut(const std::vector<PasoColor>& ps, int n, Lut3D& l, std::st
     l.rgb = std::move(r);
     return true;
 }
-bool Motor::Fotograma(const Clip& c, double t, int ancho, const std::vector<PasoColor>& ps, Imagen8& im, std::string& err) {
+bool Motor::Fotograma(const Clip& c, double t, int ancho, const std::vector<PasoColor>& ps, ImagenF& im, std::string& err, const Zona& z) {
     const auto d = OpenMediaFile(c.archivo, err);
     DecodedFrame f;
     if (!d) return false;
     if (!d->IsStill()) d->Seek(c.in + t);
     if (!d->Next(f) && (d->Seek(c.in), !d->Next(f))) { err = "no se puede leer el vídeo"; return false; }
     if (!Dispon(ps, err)) return false;
-    const int w = std::min(ancho, f.w & ~1), h = std::max(2, (int)std::lround((double)f.h * w / f.w));
+    const int w = std::min((int)std::lround(ancho / z.w) & ~1, f.w & ~1), h = std::max(2, (int)std::lround((double)f.h * w / f.w));
     std::vector<float> r;
     int rw = 0, rh = 0;
     {
         std::lock_guard<std::mutex> lk(gpu);
-        if (!comp_->UploadInput(kEntrada, f.data.data(), f.w & ~1, f.h, f.rowBytes, false, f.fmt, false)) { err = "la imagen no cabe en la GPU"; return false; }
+        if (!comp_->UploadInput(kEntrada, f.data.data(), f.w & ~1, f.h, f.rowBytes, false, f.fmt, c.full)) { err = "la imagen no cabe en la GPU"; return false; }
         void* x = comp_->AcquireInputTexture(kEntrada);
         const bool ok = color_->Procesa(x, w, h, ps, kSale, err);
         comp_->ReleaseTexture(x);
         if (!ok || !color_->Lee(kSale, r, rw, rh)) return false;
         color_->Libera(kSale);
     }
-    im.w = rw;
-    im.h = rh;
-    im.rgb.resize(r.size());
-    for (size_t i = 0; i < r.size(); ++i) im.rgb[i] = (unsigned char)std::lround(std::clamp(r[i], 0.f, 1.f) * 255);
+    im = {rw, rh, std::move(r)};
+    Recorta(im, z);
     return true;
 }
 
-bool Motor::Exporta(const std::vector<std::string>& clips, const OpcionesExportar& o) {
+bool Motor::ExportaMarcas(const std::vector<std::string>& clips, const OpcionesMarcas& o) {
+    OpcionesExportar x;
+    x.carpeta = carpeta::En("Exportar/Marcas");
+    return Exporta(clips, x, &o);
+}
+bool Motor::Exporta(const std::vector<std::string>& clips, const OpcionesExportar& o, const OpcionesMarcas* marcas) {
     if (encargo_) return false;
     encargo_ = std::make_unique<Encargo>();
     Encargo& e = *encargo_;
     e.pr = pr;
     e.pr.llegados.clear();
+    for (auto& c : e.pr.clips) c.zona = ZonaClip(c);
     for (const auto& id : clips) if (const Clip* c = e.pr.Busca(id)) e.clips.push_back(c);
     e.carpeta = o.carpeta;
     CocinaDe(e.k);
     std::map<std::string, int> minis;
     for (const auto& c : pr.clips) { auto i = destMini_.find(c.id); if (i != destMini_.end()) minis[c.id] = i->second; }
-    e.k.cuadro = [this, k = &e.k, minis](const Clip& c, double t, int ancho, bool mini, Imagen8& im, std::string& err) {
-        std::string s = c.look.salidas[0];
-        for (const auto& q : c.look.salidas) if (SalidaCorta(NodoDeSalida(c.look, q)).find("HDR") == std::string::npos) { s = q; break; }
-        if (!c.archivo.empty() && Fotograma(c, t, ancho, PasosDe(c.look, s, 0, k->id), im, err)) return true;
+    auto sdr = [](const Look& l) {
+        for (const auto& q : l.salidas) if (SalidaCorta(NodoDeSalida(l, q)).find("HDR") == std::string::npos) return q;
+        return l.salidas[0];
+    };
+    e.k.foto = [this, sdr, k = &e.k](const Clip& c, double t, bool log, const Zona& z, ImagenF& im, std::string& err) {
+        if (c.archivo.empty()) { err = "no tiene vídeo"; return false; }
+        return Fotograma(c, t, 1 << 15, log ? std::vector<PasoColor>() : PasosDe(c.look, sdr(c.look), 0, k->id), im, err, z);
+    };
+    e.k.cuadro = [this, sdr, k = &e.k, minis, conMenu = pr.menuFotos == 1](const Clip& c, double t, int ancho, bool mini, Imagen8& im, std::string& err) {
+        const Zona z = conMenu ? Zona() : c.zona;
+        ImagenF q;
+        if (!c.archivo.empty() && Fotograma(c, t, ancho, PasosDe(c.look, sdr(c.look), 0, k->id), q, err, z)) { im = A8(q); return true; }
         const auto i = minis.find(c.id);
         if (!mini || i == minis.end()) { if (err.empty()) err = "no tiene vídeo"; return false; }
         std::vector<float> r;
         std::lock_guard<std::mutex> lk(gpu);
-        if (!color_->Lee(i->second, r, im.w, im.h)) return false;
-        im.rgb.resize(r.size());
-        for (size_t j = 0; j < r.size(); ++j) im.rgb[j] = (unsigned char)std::lround(std::clamp(r[j], 0.f, 1.f) * 255);
+        if (!color_->Lee(i->second, r, q.w, q.h)) return false;
+        q.rgb = std::move(r);
+        Recorta(q, z);
+        im = A8(q);
         return true;
     };
     const std::string logo = pr.logo;
     e.k.logo = [this, logo](Imagen8& im) {
         Clip c;
+        ImagenF q;
         std::string err;
         c.archivo = logo;
-        return !logo.empty() && Fotograma(c, 0, 600, {}, im, err);
+        if (logo.empty() || !Fotograma(c, 0, 600, {}, q, err)) return false;
+        im = A8(q);
+        return true;
     };
     std::vector<std::string> notas;
-    e.v = PreparaExportar(e.pr, e.clips, o, notas, &e.k);
+    e.v = marcas ? PreparaMarcas(e.pr, e.clips, *marcas, &e.k) : PreparaExportar(e.pr, e.clips, o, notas, &e.k);
     e.hilo = std::thread([&e, amigos = pr.amfCopiados] {
         carpeta::CreaTodas(e.carpeta);
         for (const auto& a : e.v) {
@@ -205,7 +221,7 @@ void Motor::EmparejaOriginales() {
         return k > 4 && n[k - 4] == '_' && n.find_first_not_of("0123456789", k - 3) == std::string::npos ? n.substr(0, k - 4) : n;
     };
     for (const auto& c : pr.clips) {
-        const std::string id = May(c.id);
+        const std::string id = May(c.Nombre());
         auto i = exacto.find(id);
         if (i != exacto.end()) { originales[c.id] = *i->second; continue; }
         const Original* uno = nullptr;  // el nombre puesto a mano está incompleto: vale si solo hay un original que empiece así

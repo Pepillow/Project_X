@@ -124,6 +124,8 @@ static bool ParseLayer(const std::string& v, LayerConfig& l, std::string& err) {
             l.gamut = true;
         } else if (tok == "guias") {
             l.guias = true;
+        } else if (tok == "sinmenu") {
+            l.sinMenu = true;
         } else if (tok == "scopelores") {
             l.scopeHiRes = false;
         } else if (tok == "scopehires") {
@@ -508,6 +510,7 @@ std::string TextoConfig(const AppConfig& c) {
         if (l.vista) Pon(f, " vista=%d", l.vista);
         if (l.gamut) Pon(f, " gamut");
         if (l.guias) Pon(f, " guias");
+        if (l.sinMenu) Pon(f, " sinmenu");
         for (size_t k = 0; k + 1 < l.pins.size(); k += 2) Pon(f, " pin=%.5f,%.5f", l.pins[k], l.pins[k + 1]);
         if (l.kind == 1) Pon(f, " legend");
         if (l.kind == 2) Pon(f, " scope=%s", ScopeText(l.scope).c_str());
@@ -582,7 +585,7 @@ bool SameLayers(const std::vector<LayerConfig>& a, const std::vector<LayerConfig
         if (p.scale != q.scale || p.scaleCustom != q.scaleCustom || p.lut != q.lut || p.fc != q.fc || p.fcIre != q.fcIre || p.kind != q.kind) return false;
         if (p.kind == 2 && !SameScope(p.scope, q.scope)) return false;
         if (p.parent != q.parent || p.hidden != q.hidden || p.anchored != q.anchored || p.fcAfterLut != q.fcAfterLut ||
-            p.scopeHiRes != q.scopeHiRes || p.vista != q.vista || p.gamut != q.gamut || p.guias != q.guias || p.pins != q.pins)
+            p.scopeHiRes != q.scopeHiRes || p.vista != q.vista || p.gamut != q.gamut || p.guias != q.guias || p.sinMenu != q.sinMenu || p.pins != q.pins)
             return false;
         if (p.scaleCustom && (p.custom.scaler != q.custom.scaler || !eq(p.custom.antiRing, q.custom.antiRing, 1e-3f) ||
                               !eq(p.custom.sharpen, q.custom.sharpen, 1e-3f)))

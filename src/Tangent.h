@@ -17,19 +17,21 @@ public:
     struct Boton { unsigned id; std::string nombre, corto; };
     struct Suceso { enum Que { Mueve, Restablece, Pulsa, Suelta } que; unsigned id; double cuanto; };
     struct Valor { float v = 0; bool cero = true; bool operator==(const Valor& o) const { return v == o.v && cero == o.cero; } };
-    static constexpr unsigned kModo = 0x00010001, kAlt = 0x80000001;
+    static constexpr unsigned kModo = 0x00010001;
 
     explicit Tangent(const std::string& carpeta, int puerto = 64246);  // en la carpeta van los XML
     ~Tangent();
-    void Define(const std::vector<std::pair<std::string, std::vector<Mando>>>& mandos, const std::vector<std::pair<std::string, std::vector<Boton>>>& botones, unsigned a, unsigned b);  // por grupos; a y b, los dos botones de la Ripple
+    void Define(const std::vector<std::pair<std::string, std::vector<Mando>>>& mandos, const std::vector<std::pair<std::string, std::vector<Boton>>>& botones, unsigned encoder, unsigned boton);  // por grupos; encoder y boton: desde qué número van los nueve de las bolas y los aros, y los dos botones
     std::vector<Suceso> Toma();                          // lo que se ha tocado desde la última vez
     void Valores(const std::map<unsigned, Valor>& v);    // cómo está cada mando: al Hub va lo que cambie
     void Textos(const std::vector<std::string>& t);      // las líneas de estado, en las mesas con pantalla
     bool Conectada() const { return conectada_; }
     std::string Paneles() const;                         // "Ripple"
+    bool MapaPropio() const;                             // hay uno guardado desde Tangent Mapper: ese manda sobre el de Project X
+    void QuitaMapaPropio();                              // lo aparta, sin borrarlo
 
     static std::string XmlMandos(const std::vector<std::pair<std::string, std::vector<Mando>>>& m, const std::vector<std::pair<std::string, std::vector<Boton>>>& b);
-    static std::string XmlMapa(const char* panel, bool pantalla, unsigned a, unsigned b);
+    static std::string XmlMapa(const char* panel, bool pantalla, unsigned encoder, unsigned boton);
 
 private:
     void Hilo();

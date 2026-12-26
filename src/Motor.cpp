@@ -255,27 +255,30 @@ void* Motor::Logo(int& w, int& h) const {
 // ------------------------------------------------------------------ cámaras, salidas y layouts entre sesiones
 static std::string EnHex(const std::vector<uint8_t>& v) { std::string s; char b[3]; for (uint8_t x : v) { snprintf(b, sizeof(b), "%02x", x); s += b; } return s; }
 static std::vector<uint8_t> DeHex(const std::string& s) { std::vector<uint8_t> v; for (size_t i = 0; i + 1 < s.size(); i += 2) v.push_back((uint8_t)std::strtoul(s.substr(i, 2).c_str(), nullptr, 16)); return v; }
-std::string Motor::TextoMontaje() const {
+std::string Motor::TextoMontaje(bool compartir) const {
     Filas f;
-    for (const auto& c : cams) f.F({"camara", std::string(1, c.id), c.vivo.sdi ? "sdi" : "archivo", c.vivo.ruta, c.modelo, c.curva, c.ei, "no", "", "", c.entra, "", ""});
+    for (const auto& c : cams) f.F({"camara", std::string(1, c.id), c.vivo.sdi ? "sdi" : "archivo", c.vivo.ruta, c.modelo, c.curva, c.ei, "no", "", "", c.entra, "", "", std::string(1, c.L()), std::to_string(c.nombra), c.sep, Num(c.zona.x), Num(c.zona.y), Num(c.zona.w), Num(c.zona.h), c.cps.empty() ? "-" : [&] { std::string s; for (const auto& x : c.cps) s += (s.empty() ? "" : " ") + x; return s; }()});
     for (const auto& c : cams) {
         const std::string id(1, c.id);
-        for (const auto& a : c.ap) f.F({"aparato", id, a.t, a.ip, a.usuario, a.clave, a.recibe, a.manda, a.sale, a.suelta ? "1" : "0", a.huella});
+        for (const auto& a : c.ap) f.F({"aparato", id, a.t, a.ip, a.usuario, compartir ? "" : a.clave, a.recibe, a.manda, a.sale, a.suelta ? "1" : "0", compartir ? "" : a.huella});
         if (c.cruce.monitor >= 0 || c.cruce.caja >= 0 || c.cruce.tarjeta >= 0) f.F({"cruce", id, std::to_string(c.cruce.monitor), std::to_string(c.cruce.caja), std::to_string(c.cruce.tarjeta)});
-        if (c.ojo.on || !c.ojo.graba.empty()) f.F({"ojo", id, c.ojo.on ? "1" : "0", Num(c.ojo.x), Num(c.ojo.y), Num(c.ojo.w), Num(c.ojo.h), EnHex(c.ojo.espera), EnHex(c.ojo.graba)});
+        if (c.lee || !c.leeM.empty()) { Fila v = {"lee", id, c.lee ? "1" : "0"}; v.insert(v.end(), c.leeM.begin(), c.leeM.end()); f.F(v); }
     }
     for (const auto& x : salidas) {
         const auto& p = x.sitio;
-        f.F({"salida", x.nombre, x.toma, x.layout, x.rango, x.formato, x.abierta ? "1" : "0", std::to_string(p.x), std::to_string(p.y), std::to_string(p.w), std::to_string(p.h), p.entera ? "1" : "0", x.directo ? "1" : "0"});
+        f.F({"salida", x.nombre, x.toma, x.layout, x.rango, x.formato, x.abierta ? "1" : "0", std::to_string(p.x), std::to_string(p.y), std::to_string(p.w), std::to_string(p.h), p.entera ? "1" : "0", x.directo ? "1" : "0", x.lut});
     }
     const ConfigMesas& c = mesas;
-    f.F({"mesas", Num(c.bolas), Num(c.aros), c.sop ? "1" : "0", "-", c.a, c.b});
+    f.F({"mesas", Num(c.bolas), Num(c.aros), c.sop ? "1" : "0"});
+    for (int i = 0; i < 2; ++i) f.F({"mesa_boton", std::to_string(i), std::to_string(c.boton[i].que), c.boton[i].interruptor ? "1" : "0", c.boton[i].accion});
+    for (int i = 0; i < 3; ++i) { Fila v = {"mesa_capa", std::to_string(i)}; for (const auto& s : c.capa[i]) { v.push_back(std::to_string(s.aro)); v.push_back(std::to_string(s.bola)); } f.F(v); }
     for (const auto& x : c.atajos) f.F({"atajo", x.first, x.second});
     for (const auto& o : ojos) f.F({"ojode", o.first, "1", Num(o.second.x), Num(o.second.y), Num(o.second.w), Num(o.second.h), EnHex(o.second.espera), EnHex(o.second.graba)});
+    for (const auto& q : cajas) for (const auto& x : q.second) f.F({"caja", q.first, x.first, Num(x.second.x), Num(x.second.y), Num(x.second.w), Num(x.second.h), x.second.mano ? "1" : "0"});
     f.F({"camaras_red", sueltaCamaras ? "1" : "0"});
-    if (!idEquipo.empty()) f.F({"equipo", idEquipo});
-    if (!sonyAceptado.empty()) f.F({"sony", "1", sonyAceptado});  // 1: qué versión del texto
-    if (!router.marca.empty() || !router.comb.empty()) f.F({"router", router.marca, router.ip, router.clave});
+    if (!idEquipo.empty() && !compartir) f.F({"equipo", idEquipo});
+    if (!sonyAceptado.empty() && !compartir) f.F({"sony", "1", sonyAceptado});  // 1: qué versión del texto
+    if (!router.marca.empty() || !router.comb.empty()) f.F({"router", router.marca, router.ip, compartir ? "" : router.clave});
     if (!router.fuera.empty()) { Fila v = {"rfuera"}; for (int k : router.fuera) v.push_back(std::to_string(k)); f.F(v); }
     for (const auto& x : router.comb) { Fila v = {"comb", x.nombre}; for (int k : x.ruta) v.push_back(std::to_string(k)); f.F(v); }
     return f.s;
@@ -283,6 +286,7 @@ std::string Motor::TextoMontaje() const {
 void Motor::LeeMontaje(const std::string& t) {
     router = ConfigRouter();
     ojos.clear();
+    cajas.clear();
     sueltaCamaras = true;
     sonyAceptado.clear();
     auto ojo = [](const Fila& a) { Ojo o; o.on = a[2] == "1"; o.x = ANum(a, 3, .8); o.y = ANum(a, 4); o.w = ANum(a, 5, .1); o.h = ANum(a, 6, .06); o.espera = DeHex(a[7]); o.graba = DeHex(a[8]); return o; };
@@ -295,6 +299,8 @@ void Motor::LeeMontaje(const std::string& t) {
         if (v[0] == "sony" && ATexto(v, 1) == "1") sonyAceptado = ATexto(v, 2);
         if (v[0] == "camaras_red") sueltaCamaras = ATexto(v, 1, "1") == "1";
         if (v[0] == "ojode" && v.size() >= 9) ojos[v[1]] = ojo(v);
+        if (v[0] == "caja" && v.size() >= 8) { Caja q; q.x = (float)std::clamp(ANum(v, 3), 0., .99); q.y = (float)std::clamp(ANum(v, 4), 0., .99); q.w = (float)std::clamp(ANum(v, 5, .1), .005, 1. - q.x); q.h = (float)std::clamp(ANum(v, 6, .05), .005, 1. - q.y); q.mano = v[7] == "1"; cajas[v[1]][v[2]] = q; }
+        if (v[0] == "lee" && v.size() >= 3 && !v[1].empty()) as.push_back(v);
         if (v[0] == "cruce" && v.size() >= 5 && !v[1].empty()) as.push_back(v);
         if (v[0] == "router" && v.size() >= 4) { router.marca = v[1]; router.ip = v[2]; router.clave = v[3]; }
         if (v[0] == "rfuera") for (size_t i = 1; i < v.size(); ++i) router.fuera.insert((int)ANum(v, i, -1));
@@ -304,10 +310,9 @@ void Motor::LeeMontaje(const std::string& t) {
             mesas.bolas = std::clamp(ANum(v, 1, 1), .2, 4.);
             mesas.aros = std::clamp(ANum(v, 2, 1), .2, 4.);
             mesas.sop = ATexto(v, 3) == "1";
-            // la 4 era hacia dónde quedaba el rojo de las ruedas: ya no se elige
-            mesas.a = ATexto(v, 5, "alt");
-            mesas.b = ATexto(v, 6, "cam_sig");
         }
+        if (v[0] == "mesa_boton" && v.size() > 4) { const int i = std::clamp((int)ANum(v, 1), 0, 1); mesas.boton[i] = {std::clamp((int)ANum(v, 2), 0, 2), v[3] == "1", v[4]}; }
+        if (v[0] == "mesa_capa" && v.size() > 7) { const int i = std::clamp((int)ANum(v, 1), 0, 2); for (int k = 0; k < 3; ++k) mesas.capa[i][k] = {std::clamp((int)ANum(v, 2 + k * 2), 0, (int)kAros.size() - 1), std::clamp((int)ANum(v, 3 + k * 2), 0, (int)kBolas.size() - 1)}; }
         if (v[0] == "atajo" && v.size() >= 3) mesas.atajos[v[1]] = v[2];
     }
     if (!cs.empty()) {
@@ -318,12 +323,27 @@ void Motor::LeeMontaje(const std::string& t) {
             c.id = v[1][0];
             for (const auto& mo : Modelos()) if (mo.first == v[4]) { c.modelo = v[4]; c.curva = mo.second[0]; for (const auto& q : mo.second) if (q == v[5]) c.curva = q; }
             c.ei = v[6]; c.entra = v[10];
+            if (v.size() > 20) {
+                const char l = v[13].size() == 1 ? v[13][0] : c.id;
+                if (l >= 'A' && l <= 'Z' && l != c.id) c.letra = l;
+                c.nombra = v[14] == "1";
+                c.sep = v[15];
+                c.zona = LeeZona(v, 16);
+                c.cps.clear();
+                std::string p;
+                for (char x : v[20] + " ") { if (x != ' ') { p += x; continue; } if (BuscaCampo(p)) c.cps.push_back(p); p.clear(); }
+            }
             if (v[7] != "no") c.ap.push_back({v[7], v[8], "", "", v[12], v[9], v[11]});  // de cuando solo había una LUT box por cámara
             for (const auto& a : as) {
                 if (a[1][0] != c.id) continue;
                 if (a[0] == "cruce") { c.cruce.monitor = (int)ANum(a, 2, -1); c.cruce.caja = (int)ANum(a, 3, -1); c.cruce.tarjeta = (int)ANum(a, 4, -1); }
                 else if (a[0] == "aparato") c.ap.push_back({a[2], a[3], a[4], a[5], a[6], a[7], a[8], ATexto(a, 9) == "1", ATexto(a, 10)});
-                else { c.ojo = ojo(a); if (!ojos.count(c.modelo)) RecuerdaOjo(c); }
+                else if (a[0] == "lee") { c.lee = a[2] == "1"; for (size_t i = 3; i < a.size(); ++i) if (BuscaCampo(a[i])) c.leeM.push_back(a[i]); }
+                else if (a[0] == "ojo") {  // de cuando el recuadro se ponía y se enseñaba a mano
+                    const Ojo o = ojo(a);
+                    c.lee = o.on;
+                    if (Distancia(o.espera, o.graba) > 3) { ojos.insert({c.modelo, o}); cajas[c.modelo].insert({"rec", {(float)o.x, (float)o.y, (float)o.w, (float)o.h, true}}); }
+                }
             }
             c.look = pr.looks[0];
             for (auto& n : c.look.nodos) if (n.t == Nodo::Idt) n.nombre = IdtDe(c);
@@ -334,6 +354,8 @@ void Motor::LeeMontaje(const std::string& t) {
             Senal& s = cams.back().vivo;
             if (!s.sdi && !s.ruta.empty()) s.Abre(s.ruta);  // si el archivo ya no está, queda dicho en su sitio
         }
+        for (auto& c : cams) if (std::count_if(cams.begin(), cams.end(), [&](const Camara& o) { return o.L() == c.L(); }) > 1) c.letra = 0;
+        CuidaLetras();
     }
     if (!ss.empty()) {
         for (auto& s : salidas) Para(s);
@@ -343,6 +365,7 @@ void Motor::LeeMontaje(const std::string& t) {
             s.nombre = v[1]; s.toma = v[2]; s.layout = v[3]; s.rango = v[4]; s.formato = v[5]; s.abierta = v[6] == "1";
             if (v.size() > 11) { s.sitio.x = (int)ANum(v, 7); s.sitio.y = (int)ANum(v, 8); s.sitio.w = (int)ANum(v, 9); s.sitio.h = (int)ANum(v, 10); s.sitio.entera = v[11] == "1"; }
             s.directo = ATexto(v, 12) == "1";
+            s.lut = ATexto(v, 13);
         }
     }
 }
@@ -363,7 +386,7 @@ bool Motor::PonProyecto(const std::string& t) {
     hechoMini_.clear();
     logoW_ = logoH_ = 0;
     if (!pr.logo.empty() && !PonLogo(pr.logo)) error.clear();  // el archivo ya no está: sin logo, sin molestar
-    for (auto& c : cams) c.look = c.enviado = pr.looks[0];
+    for (auto& c : cams) { c.look = c.enviado = pr.looks[0]; c.reel.clear(); c.cl = 1; c.mano.clear(); }  // el reel y lo escrito a mano son de cada proyecto
     return true;
 }
 void Motor::SueltaProyecto() {
@@ -398,6 +421,7 @@ void Motor::DatosDePrueba() {
     Proyecto p = ProyectoDePrueba();
     p.luts = pr.luts;  // los LUT cargados no estorban
     pr = p;
+    for (auto& c : cams) { c.reel.clear(); c.cl = 1; }
     hechoMini_.clear();
     logoW_ = logoH_ = 0;
     guardaYa = true;
@@ -408,6 +432,8 @@ void Motor::PonSesion(Filas& f) const {
     for (const auto& c : cams) {
         f.F({"cam", std::string(1, c.id), std::to_string(c.vista), c.privado ? "1" : "0", c.unida ? "1" : "0"});
         cortina(c);
+        if (!c.reel.empty()) f.F({"reel", std::string(1, c.id), c.reel, std::to_string(c.cl)});
+        for (const auto& x : c.mano) f.F({"mano", std::string(1, c.id), x.first, x.second});
         f.F({"directo"}); ::PonLook(f, c.look);
         f.F({"enviado"}); ::PonLook(f, c.enviado);
     }
@@ -431,7 +457,9 @@ std::string Motor::LeeSesion(const std::vector<Fila>& f) {
             if (CargaRef(q[1][0], q[2], ANum(q, 3))) Busca(q[1][0])->vista = std::clamp((int)ANum(q, 4), 0, 2);
         } else if (q[0] == "cortinilla" && q.size() > 5 && q[1].size() == 1 && q[2].size() == 1) {
             if (Camara* k = Busca(q[1][0])) { k->con = q[2][0]; k->cortina = q[3] == "1"; k->corte = std::clamp((int)ANum(q, 4), 0, 2); k->cortePos = std::clamp(ANum(q, 5, .5), 0.0, 1.0); }
-        } else if (q[0] == "directo" || q[0] == "enviado" || q[0] == "singuardar") {
+        } else if (q[0] == "reel" && q.size() > 3 && q[1].size() == 1) { if (Camara* k = Busca(q[1][0])) { k->reel = q[2]; k->cl = std::clamp((int)ANum(q, 3, 1), 1, 9999); } }
+        else if (q[0] == "mano" && q.size() > 3 && q[1].size() == 1) { if (Camara* k = Busca(q[1][0])) if (BuscaCampo(q[2])) k->mano[q[2]] = q[3]; }
+        else if (q[0] == "directo" || q[0] == "enviado" || q[0] == "singuardar") {
             Look l;
             if (i + 1 >= f.size() || !LeeLook(f, ++i, l) || l.nodos.empty()) continue;
             if (q[0] == "singuardar") { if (pr.Busca(ATexto(q, 1))) perdido[q[1]] = l; }
@@ -451,12 +479,12 @@ std::string Motor::LeeSesion(const std::vector<Fila>& f) {
             nuevos.push_back(k);
         }
     }
-    for (const auto& k : nuevos) dichos += (dichos.empty() ? "" : " y ") + k.id;
+    for (const auto& k : nuevos) dichos += (dichos.empty() ? "" : " y ") + k.Nombre();
     if (nuevos.empty()) return "";
     const std::string hasta = nuevos[0].D("tco");
     const bool corto = pr.cortoSeg > 0 && nuevos[0].falso;
     pr.clips.insert(pr.clips.begin(), nuevos.begin(), nuevos.end());
-    CierraToma(!corto);
+    if (!nuevos[0].ensayo) CierraToma(!corto);
     return dichos + ": se estaba grabando al cerrarse el programa. En la biblioteca hasta " + hasta;
 }
 
@@ -471,11 +499,13 @@ Camara* Motor::AnadeCamara() {
     if ((int)cams.size() >= kMaxCams) return nullptr;
     Camara c;
     while (Busca(c.id)) ++c.id;
+    if (PorLetra(c.id)) for (char l = 'A'; l <= 'Z' && !c.letra; ++l) if (!PorLetra(l)) c.letra = l;  // la de su hueco la lleva otra
     c.look = c.enviado = pr.looks[0];
     const auto l = Libres(false, "");
     size_t i = 0;
     while (i < cams.size() && cams[i].id < c.id) ++i;
     cams.insert(cams.begin() + i, c);
+    CuidaLetras();
     if (!l.empty()) PonEntrada(cams[i], l[0].first, true);
     return &cams[i];
 }
@@ -488,6 +518,7 @@ void Motor::QuitaCamara(char id) {
             cams[i].vivo.Cierra();
             cams[i].clip.Cierra();
             cams.erase(cams.begin() + i);
+            CuidaLetras();
             return;
         }
 }
@@ -563,6 +594,7 @@ bool Motor::Captura(const Camara& c, std::string& archivo, std::string& err) {
     for (const auto& q : l.salidas) if (SalidaCorta(NodoDeSalida(l, q)).find("HDR") == std::string::npos) { sal = q; break; }
     const auto ps = c.vista == 2 ? std::vector<PasoColor>() : PasosDe(l, sal, c.vista, [&](const std::string& n) { return LutId(n); });
     if (!Dispon(ps, err)) return false;
+    const Zona zona = pr.menuFotos ? Zona() : ZonaMarcada(c.N());
     auto im = std::make_shared<Imagen8>();
     {
         std::lock_guard<std::mutex> lk(gpu);
@@ -570,22 +602,22 @@ bool Motor::Captura(const Camara& c, std::string& archivo, std::string& err) {
         const Senal& s = c.play.empty() ? c.vivo : c.clip;
         if (!version_[r] || !s.Hay()) { err = "no hay imagen"; return false; }
         int w = 0, h = 0;
-        std::vector<float> v;
+        ImagenF v;
         comp_->InputSize(r, w, h);
         void* t = comp_->AcquireInputTexture(r);
         const bool ok = color_->Procesa(t, w, h, ps, kCaptura, err);
         comp_->ReleaseTexture(t);
-        if (!ok || !color_->Lee(kCaptura, v, im->w, im->h)) { if (err.empty()) err = "la GPU no la ha devuelto"; return false; }
+        if (!ok || !color_->Lee(kCaptura, v.rgb, v.w, v.h)) { if (err.empty()) err = "la GPU no la ha devuelto"; return false; }
         color_->Libera(kCaptura);
-        im->rgb.resize(v.size());
-        for (size_t i = 0; i < v.size(); ++i) im->rgb[i] = (unsigned char)std::lround(std::clamp(v[i], 0.f, 1.f) * 255);
+        Recorta(v, zona);
+        *im = A8(v);
     }
     auto clq = [&](const char* k) { auto i = pr.claqueta.find(k); return i == pr.claqueta.end() ? std::string() : i->second; };
     char hora[32];
     const std::time_t ya = std::time(nullptr);
     std::strftime(hora, sizeof(hora), "%H%M%S", std::localtime(&ya));
-    std::string n = c.play;
-    if (n.empty()) { n = std::string(1, c.id); for (const char* k : {"sc", "sh", "tk"}) if (!clq(k).empty()) n += "_" + clq(k); }
+    std::string n = c.play.empty() ? "" : pr.NombreDe(c.play);
+    if (n.empty()) { n = std::string(1, c.L()); for (const char* k : {"sc", "sh", "tk"}) if (!clq(k).empty()) n += "_" + clq(k); }
     const std::string dia = carpeta::Sano(clq("d")), sub = "Capturas" + (dia.empty() ? "" : "/Día " + dia), dir = carpeta::En(sub);
     carpeta::CreaTodas(dir);
     if (!carpeta::EsCarpeta(dir)) { err = "no se puede escribir en " + dir; return false; }
@@ -623,7 +655,13 @@ double Motor::MinutosDisco() {
     MideDisco();
     return libreDisco < 0 ? -1 : libreDisco / 1e6 / mb / 60;
 }
+void Motor::Ensaya() {
+    if (grabando) { if (ensayo) Graba(false); return; }
+    ensayo = true;
+    Graba(true);
+}
 void Motor::Graba(bool si, char solo, bool trigger) {
+    if (si && ensayo && grabando) Graba(false);  // empieza una buena: el ensayo se queda hasta aquí
     std::vector<Camara*> v;
     for (auto& c : cams) if (c.rec != si && (!solo || c.id == solo)) v.push_back(&c);
     if (v.empty()) return;
@@ -643,15 +681,20 @@ void Motor::Graba(bool si, char solo, bool trigger) {
             const std::string dir = CarpetaDia();
             if (libreDisco >= 0 && libreDisco < 5e9) error = "Quedan menos de 5 GB en el disco donde se graba";
             const bool red = trigger && c->recDe == Camara::Red_;
-            c->video = c->graba->Empieza(dir, std::string(1, c->id), pr.codec - 1, trigger && !red, red ? std::min(3., c->er.hace + c->er.margen) : 0);  // al acabar, el archivo toma el nombre del clip
+            c->video = c->graba->Empieza(dir, std::string(1, c->L()), pr.codec - 1, trigger && !red && !c->recLeido, red ? std::min(3., c->er.hace + c->er.margen) : ensayo ? 3 : trigger && c->recLeido ? .5 : 0);  // al acabar, el archivo toma el nombre del clip
             if (!grabando) t0_ = std::min(t0_, ya - std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(Ver(*c->video).hace)));  // cuenta desde su primer cuadro
         }
         for (Camara* c : v) {
             int fps;
             c->tcIni = c->vivo.Tc(fps);
+            MiraReel(*c);
+            bool suyo = false;
+            c->nomIni = Proximo(*c, &suyo);
+            if (!suyo) c->nomIni.clear();
             c->posIni = c->vivo.rep ? c->vivo.rep->Position() : 0;
             c->recEn = std::max(0.0, std::chrono::duration<double>(ya - t0_).count() - (c->video ? Ver(*c->video).hace : 0));
             c->rec = true;
+            c->tRec = Ahora();
             c->porTrigger = trigger;
             c->porRed = trigger && c->recDe == Camara::Red_;
             c->avisoRed = false;
@@ -667,16 +710,23 @@ void Motor::Graba(bool si, char solo, bool trigger) {
     for (Camara* c : v) {
         bool corto;
         if (c->video && c->graba) c->graba->Para(c->porTrigger && !c->porRed);
-        nuevos.push_back(HazClip(*c, corto));
-        (corto ? cortos : bien).push_back(nuevos.back().id);
-        if (!corto) buenos_.push_back(nuevos.back().id);
+        Clip k = HazClip(*c, corto);
+        if (ensayo) corto = false;
+        for (bool libre = false; !libre;) { libre = true; for (const auto& x : nuevos) if (x.id == k.id) { k.nombre = k.Nombre(); k.id += "~"; libre = false; } }
+        nuevos.push_back(k);
+        (corto ? cortos : bien).push_back(k.Nombre());
+        if (!corto && !ensayo) buenos_.push_back(k.id);
+        NombrePartido p;  // el siguiente sigue a este
+        if (!ensayo && ParteNombre(k.Nombre(), p)) { c->reel = p.reel; c->cl = std::min(9999, atoi(p.clip.c_str() + 1) + 1); }
+        else if (!ensayo) c->cl = std::min(9999, c->cl + 1);
         if (c->video) { cerrando_.push_back({nuevos.back().id, c->video}); c->video.reset(); }
         c->rec = c->porTrigger = c->porRed = false;
     }
     grabando = std::any_of(cams.begin(), cams.end(), [](const Camara& c) { return c.rec; });
     guardaYa = true;
-    for (auto& k : nuevos) {
-        const Camara* c = Busca(k.Cam());
+    for (size_t i = 0; i < nuevos.size(); ++i) {
+        Clip& k = nuevos[i];
+        const Camara* c = v[i];
         std::lock_guard<std::mutex> lk(gpu);
         void* t = c && version_[c->N()] ? comp_->AcquireInputTexture(c->N()) : nullptr;
         if (!t) continue;
@@ -699,6 +749,7 @@ void Motor::Graba(bool si, char solo, bool trigger) {
     aviso = bien.empty() ? "" : lista(bien) + " en la biblioteca";
     if (!cortos.empty()) aviso += (bien.empty() ? "" : ". ") + lista(cortos) + (pr.cortoEs == 0 ? ": clip corto, marcado como falso" : ": clip corto, marcado como claqueta");
     if (grabando) return;  // la toma se cierra cuando para la última
+    if (ensayo) { ensayo = false; aviso = lista(bien) + (bien.size() > 1 ? ": ensayos" : ": ensayo") + ". La toma sigue igual"; return; }
     CierraToma(!buenos_.empty());
     if (buenos_.empty()) aviso += ". No sube la toma";
     // pasar a playback, si está puesto en Ajustes. Un clip corto no, y si mientras grababa se ha abierto otro clip, tampoco se le quita
@@ -715,7 +766,7 @@ void Motor::Graba(bool si, char solo, bool trigger) {
 void Motor::TerminaVideo(Clip& k, const Grabadora::Estado& e) {
     if (e.cuadros < 1 || e.fps < 1) { k.archivo.clear(); k.sinVideo = true; k.propio = false; return; }
     const size_t p = e.ruta.find_last_of("/\\");
-    const std::string dir = e.ruta.substr(0, p), nombre = carpeta::Sano(k.id);
+    const std::string dir = e.ruta.substr(0, p), nombre = carpeta::Sano(k.Nombre());
     k.archivo = e.ruta;
     if (e.ruta != dir + "/" + nombre + ".mov") { const std::string n = carpeta::Libre(dir, nombre, ".mov"); if (carpeta::Mueve(e.ruta, n)) k.archivo = n; }
     k.sinVideo = false;
@@ -726,7 +777,7 @@ void Motor::TerminaVideo(Clip& k, const Grabadora::Estado& e) {
     if (e.tc.size() == 11 && e.tc.find('-') == std::string::npos) k.d["tc"] = e.tc;
     if (!k.D("tc").empty()) k.d["tco"] = TcMas(k.D("tc"), (long)e.cuadros, k.fpsTc);
     if (k.desde >= 0) k.desde = std::min(k.desde, k.out);
-    for (double& x : k.marcas) x = std::min(x, k.out);
+    for (auto& x : k.marcas) x.t = std::min(x.t, k.out);
 }
 void Motor::SigueGrabando() {
     for (size_t i = 0; i < cerrando_.size();) {
@@ -736,8 +787,9 @@ void Motor::SigueGrabando() {
         cerrando_.erase(cerrando_.begin() + i);
         Clip* k = pr.Busca(id);
         if (k) TerminaVideo(*k, e);
-        if (!e.error.empty()) error = id + (e.cuadros ? ": la imagen se ha grabado solo en parte. " : ": no se ha podido grabar la imagen. ") + e.error;
-        else if (e.perdidos) error = id + ": le faltan " + std::to_string(e.perdidos) + (e.perdidos == 1 ? " cuadro" : " cuadros");
+        const std::string n = pr.NombreDe(id);
+        if (!e.error.empty()) error = n + (e.cuadros ? ": la imagen se ha grabado solo en parte. " : ": no se ha podido grabar la imagen. ") + e.error;
+        else if (e.perdidos) error = n + ": le faltan " + std::to_string(e.perdidos) + (e.perdidos == 1 ? " cuadro" : " cuadros");
         guardaYa = true;
     }
     if (trasGrabar_.empty() || !cerrando_.empty()) return;
@@ -759,22 +811,23 @@ Clip Motor::HazClip(const Camara& c, bool& corto) const {
     dato.d.insert(c.datoRec.d.begin(), c.datoRec.d.end());  // y lo que la señal no diga y la cámara haya contado por red
     corto = pr.cortoSeg > 0 && seg < pr.cortoSeg;
     auto clq = [&](const std::string& k) { auto i = pr.claqueta.find(k); return i == pr.claqueta.end() ? std::string() : i->second; };
-    std::string rollo = std::string(1, c.id) + "001", r;
-    int num = 0, n = 0;
-    for (const auto& k : pr.clips)
-        if (k.Cam() == c.id && ParteClip(k.id, r, n)) rollo = std::max(rollo, r);
-    for (const auto& k : pr.clips)
-        if (ParteClip(k.id, r, n) && r == rollo) num = std::max(num, n);
-    Clip k;
-    char b[32];
-    snprintf(b, sizeof(b), "%sC%03d", rollo.c_str(), num + 1);
-    k.id = b;
-    // el nombre que le pone la cámara, si lo manda. Uno repetido es que no ha cambiado: no vale
+    // El nombre que le pone la cámara, si lo manda. Uno repetido es que no ha cambiado: no vale. Si no lo manda, el que tocaba al empezar
+    // (cuando se lee en la imagen, el siguiente al que se veía) o el que se compone aquí, con lo que haya escrito el DIT hasta ahora
+    std::string n = Compone(c);
     const std::string& suyo = dato.clip;
-    if (!suyo.empty() && suyo[0] >= 'A' && suyo[0] <= 'Z' && std::none_of(pr.clips.begin(), pr.clips.end(), [&](const Clip& x) { return x.id == suyo; })) {
-        k.id = suyo;
-        ParteClip(suyo, rollo, n);
+    if (!suyo.empty() && ((suyo[0] >= 'A' && suyo[0] <= 'Z') || suyo[0] == '_') && std::none_of(pr.clips.begin(), pr.clips.end(), [&](const Clip& x) { return x.Nombre() == suyo; })) n = suyo;
+    else if (!c.nomIni.empty()) n = c.nomIni;
+    if (ensayo) {
+        int e = 1;
+        auto llamado = [&] { char b[24]; snprintf(b, sizeof(b), "%c_ENSAYO%02d", c.L(), e); return std::string(b); };
+        while (std::any_of(pr.clips.begin(), pr.clips.end(), [&](const Clip& x) { return x.Nombre() == llamado(); })) ++e;
+        n = llamado();
     }
+    Clip k;
+    k.id = pr.IdLibre(n);
+    if (k.id != n) k.nombre = n;
+    k.ensayo = ensayo;
+    k.zona = c.zona;
     int fps;
     c.vivo.Tc(fps);
     k.fpsTc = fps;
@@ -797,9 +850,11 @@ Clip Motor::HazClip(const Camara& c, bool& corto) const {
     k.grabSeg = seg;
     const double q = grabIn - c.recEn;  // los inicios y las marcas cuentan desde que arrancó la primera cámara
     if (grabIn >= 0 && q >= 0 && en(q) < dur) k.desde = en(q);
-    for (double x : grabMarcas) if (x >= c.recEn && en(x - c.recEn) < dur) k.marcas.push_back(en(x - c.recEn));
-    std::sort(k.marcas.begin(), k.marcas.end());
-    k.d = {{"cam", std::string(1, c.id)}, {"reel", rollo}, {"tc", tcIni}, {"tco", TcMas(tcIni, std::max(1L, std::lround(dur * fps)), fps)},
+    for (double x : grabMarcas) if (x >= c.recEn && en(x - c.recEn) < dur) k.marcas.push_back({en(x - c.recEn)});
+    std::sort(k.marcas.begin(), k.marcas.end(), [](const Marca& a, const Marca& b) { return a.t < b.t; });
+    NombrePartido np;
+    const bool partido = ParteNombre(n, np);
+    k.d = {{"cam", std::string(1, c.L())}, {"reel", ensayo ? "" : partido ? np.reel : c.reel}, {"cnum", ensayo ? "" : partido ? np.clip : ClipNum(c.cl)}, {"tc", tcIni}, {"tco", TcMas(tcIni, std::max(1L, std::lround(dur * fps)), fps)},
            {"dur", std::to_string(std::lround(dur)) + " s"}, {"ei", c.ei}, {"mod", c.modelo}};
     k.d["curva"] = c.curva;
     k.d["pfps"] = ConComa(fps, 0);
@@ -810,10 +865,12 @@ Clip Motor::HazClip(const Camara& c, bool& corto) const {
         k.d["codec"] = s.note;
         if (s.fps > 1) k.d["pfps"] = std::fabs(s.fps - std::round(s.fps)) < .004 ? ConComa(s.fps, 0) : ConComa(s.fps, 2);
     }
+    for (const auto& x : c.mano) k.d[x.first] = x.second;
     for (const auto& x : dato.d) if (x.first == "lutcam" || BuscaCampo(x.first)) k.d[x.first] = x.second;  // lo que dice la cámara manda sobre lo puesto a mano
     for (const auto& x : pr.claqueta) if (x.first.compare(0, 4, "filt")) k.d[x.first] = x.second;
     k.d["filt"] = clq(std::string("filt") + c.id);  // los filtros van por cámara
-    if (corto) {
+    if (ensayo) k.d["tk"] = "Ensayo";
+    else if (corto) {
         k.falso = pr.cortoEs == 0;
         k.etiqueta = pr.cortoEs == 0 ? 0 : 6;
         if (!k.falso) {  // claqueta de una serie: su regla
@@ -843,7 +900,7 @@ Toma* Motor::BuscaToma(const std::string& id) {
     return nullptr;
 }
 std::string Motor::QuienUsa(const std::string& id) const {
-    for (const auto& c : cams) if (c.vivo.sdi && c.vivo.ruta == id) return std::string("cámara ") + c.id;
+    for (const auto& c : cams) if (c.vivo.sdi && c.vivo.ruta == id) return std::string("cámara ") + c.L();
     for (const auto& s : salidas) if (s.toma == id) return s.nombre;
     for (const auto& t : tomas) if (t.id == id && (t.info.busyCapture || t.info.busyPlayback)) return "otro programa";
     return "";
@@ -1063,6 +1120,8 @@ void Motor::Publica() {
                 k.serie[i] = s[i]->serie;
                 k.variante[i] = (i && cl ? cl->Cam() - 'A' : k.n) & 1;
             }
+            k.zona[0] = c.zona;
+            if (cl) k.zona[1] = ZonaMarcada(c.N());
             bool listo = Fotografia(LookDe(c), k.look);
             if (haydirecto && !ref) listo = Fotografia(c.enviado, k.enviado) && listo;
             if (!ref) {
@@ -1082,12 +1141,13 @@ void Motor::Publica() {
             f->cams.push_back(std::move(k));
         }
     f->guias = pr.guias;
+    f->menuPlay = pr.menuPlay;
     f->cfg.layouts = cfg.layouts;
     f->cfg.scalePresets = cfg.scalePresets;
     f->cfg.fcScales = cfg.fcScales;
     f->cfg.fcDefaultStops = cfg.fcDefaultStops;
     f->cfg.fcDefaultIre = cfg.fcDefaultIre;
-    for (const auto& s : salidas) f->salidas[s.uid] = {s.layout, s.rango, std::max(1.0, atof(s.modo.size() > 5 ? s.modo.c_str() + 5 : "25")), s.directo};
+    for (const auto& s : salidas) f->salidas[s.uid] = {s.layout, s.rango, std::max(1.0, atof(s.modo.size() > 5 ? s.modo.c_str() + 5 : "25")), s.directo, LutSalida(s.lut)};
     f->soloLayout = soloLayout;
     f->soloId = soloId;
     std::lock_guard<std::mutex> l(mFoto_);
@@ -1148,7 +1208,7 @@ int Motor::Imagen(const Foto& f, int n, int vista, const std::string& rango, Cua
     hecho_[d] = clave;
     return d;
 }
-std::vector<LayerDraw> Motor::Capas(const Foto& f, const std::string& layout, const std::string& rango, int w, int h, bool hd, bool directo, bool& r2020, double guiaMin) {
+std::vector<LayerDraw> Motor::Capas(const Foto& f, const std::string& layout, const std::string& rango, int w, int h, bool hd, bool directo, bool& r2020, double guiaMin, int entera) {
     r2020 = false;
     LayoutConfig solo;                           // «=A»: esa cámara (o referencia) a toda la salida, sin layout
     if (SoloDe(layout)) { LayerConfig c; c.id = 1; c.input = NumDe(SoloDe(layout)); solo.name = layout; solo.layers = {c}; }
@@ -1163,6 +1223,9 @@ std::vector<LayerDraw> Motor::Capas(const Foto& f, const std::string& layout, co
                 for (const auto& c : f.cams)
                     if (c.n == input) {
                         o.in = c.in; o.in.fullLevels = false;  // la ranura ya está en 0..1
+                        const bool clip = c.play && !directo;
+                        o.zona = c.zona[clip];
+                        o.menu = entera == input ? 2 : clip ? f.menuPlay : 0;
                         if (!directo) { o.con = c.con; o.corte = c.corte; o.pos = c.cortePos; }  // el monitor del DOP no enseña comparaciones
                     }
                 if (conv) o.in = EnRec709(o.in);
@@ -1184,7 +1247,7 @@ void Motor::DibujaSalida(int uid, uint8_t* dst, int fila) {
     if (f) {
         Recibe(*f);
         auto s = f->salidas.find(uid);
-        if (s != f->salidas.end()) { ls = Capas(*f, s->second.layout, s->second.rango, comp_->OutputWidth(), comp_->OutputHeight(), !scopesLo_, s->second.directo, o.rec2020); fps = s->second.fps; }
+        if (s != f->salidas.end()) { ls = Capas(*f, s->second.layout, s->second.rango, comp_->OutputWidth(), comp_->OutputHeight(), !scopesLo_, s->second.directo, o.rec2020); fps = s->second.fps; o.lut = s->second.lut; }
     }
     comp_->Render(ls, o, dst, fila);
     double& e = ema_[uid];
@@ -1201,7 +1264,7 @@ void* Motor::Editor(const std::string& layout, int& w, int& h) {
     comp_->SelectOutput(kEditor);
     if (!f || !comp_->SetOutputSize(w, h, true, e)) return nullptr;
     RenderOptions o;
-    comp_->Render(Capas(*f, layout, rango, w, h, false, false, o.rec2020, 1.6 / std::clamp(escalaEditor, .05, 2.0)), o, nullptr, 0);
+    comp_->Render(Capas(*f, layout, rango, w, h, false, false, o.rec2020, 1.6 / std::clamp(escalaEditor, .05, 2.0), marcando), o, nullptr, 0);
     void* t = comp_->AcquireOutputTexture();
     if (t) prestadas_.push_back(t);
     return t;
@@ -1260,11 +1323,122 @@ void Motor::RecuerdaOjo(const Camara& c) {
 }
 void Motor::TraeOjo(Camara& c) {
     const auto i = ojos.find(c.modelo);
+    c.ojo = Ojo();
     if (i != ojos.end()) c.ojo = i->second;
-    else { const Ojo o; c.ojo.espera = c.ojo.graba = {}; c.ojo.x = o.x; c.ojo.y = o.y; c.ojo.w = o.w; c.ojo.h = o.h; }
-    c.ojo.on = true;
+    if (const Caja* q = CajaDe(c, "rec")) {
+        if (std::fabs(c.ojo.x - q->x) + std::fabs(c.ojo.y - q->y) + std::fabs(c.ojo.w - q->w) + std::fabs(c.ojo.h - q->h) > .001) { c.ojo.espera.clear(); c.ojo.graba.clear(); }  // lo aprendido era de otro recuadro
+        c.ojo.x = q->x; c.ojo.y = q->y; c.ojo.w = q->w; c.ojo.h = q->h;
+    } else c.ojo.on = false;
 }
-bool Motor::OjoDeModelo(const Camara& c) const { const auto i = ojos.find(c.modelo); Ojo o = c.ojo; o.on = true; return i != ojos.end() && i->second == o; }
+
+// ------------------------------------------------------------------ leer lo que la cámara escribe en la imagen
+Caja* Motor::CajaDe(const Camara& c, const std::string& que) {
+    const auto i = cajas.find(c.modelo);
+    if (i == cajas.end()) return nullptr;
+    const auto j = i->second.find(que);
+    return j == i->second.end() ? nullptr : &j->second;
+}
+std::vector<std::string> Motor::QueLee(const Camara& c) const {
+    std::vector<std::string> v;
+    if (c.lee) v = {"rec", "clip"};
+    v.insert(v.end(), c.leeM.begin(), c.leeM.end());
+    return v;
+}
+bool Motor::SeLee(const Camara& c, const std::string& que) const {
+    if (que == "rec" && c.graba && c.graba->OjoDice() >= 0) return true;
+    const auto i = c.leido.find(que);
+    return i != c.leido.end() && Ahora() - i->second.t < 4;
+}
+void Motor::PonLee(Camara& c, bool si) {
+    c.lee = si;
+    c.leido.clear();
+    c.tBusca = -1e9;
+    if (si) TraeOjo(c);
+    guardaYa = true;
+}
+void Motor::PonCaja(Camara& c, const std::string& que, const Caja& q) {
+    cajas[c.modelo][que] = q;
+    cajas[c.modelo][que].mano = true;
+    for (auto& x : cams) if (x.modelo == c.modelo) { x.leido.erase(que); if (que == "rec") { ojos.erase(c.modelo); TraeOjo(x); } }
+}
+void Motor::BuscaYa(Camara& c) {
+    const auto i = cajas.find(c.modelo);
+    if (i != cajas.end()) for (const auto& q : QueLee(c)) i->second.erase(q);
+    c.leido.clear();
+    c.tBusca = -1e9;
+    ojos.erase(c.modelo);
+    c.ojo = Ojo();
+}
+std::string Motor::ErrorLector() { return !Lector::Hay() ? "Falta la carpeta «lector» junto al programa" : lector_.Error(); }
+void Motor::CuidaLector() {
+    const double t = Ahora();
+    for (Lector::Respuesta r; lector_.Toma(r);) {
+        Camara* c = Busca(r.cam);
+        if (!c) continue;
+        if (r.busca) {
+            c->buscando = false;
+            for (const auto& x : r.c) {
+                Caja* ya = CajaDe(*c, x.first);
+                if (ya && ya->mano) continue;
+                cajas[c->modelo][x.first] = x.second;
+                if (x.first == "rec") { ojos.erase(c->modelo); for (auto& q : cams) if (q.modelo == c->modelo && q.lee) TraeOjo(q); }
+            }
+        }
+        for (const auto& x : r.v) {  // vale lo que se repite: un nombre leído mal una vez no se cuela
+            Camara::Leido& l = c->leido[x.first];
+            if (x.second.empty()) { l.veces = 0; continue; }
+            if (l.va != x.second) { l.va = x.second; l.veces = 0; l.desde = r.t; }
+            ++l.veces;
+            if (l.veces >= (x.first == "clip" ? 3 : 2)) { l.v = l.va; l.t = r.t; }
+        }
+        // con la palabra leída se aprende cómo se ve el recuadro en espera y grabando; desde ahí se compara cada cuadro, y el trigger es exacto
+        if (r.v.count("rec") && c->ojo.on && c->graba) {
+            const Camara::Leido& l = c->leido["rec"];
+            if (l.veces >= 3 && t - l.desde > .3) {
+                const bool g = l.v == "1";
+                // si no coinciden, se aprende otra vez; pero la lectura llega algo tarde, así que solo si lo repite y nunca a mitad de una toma
+                if (c->ojoVe >= 0 && c->ojoVe != (int)g && r.t > c->tOjo + .5) { if (++c->discrepa >= 4 && !c->rec) { c->ojo.espera.clear(); c->ojo.graba.clear(); c->discrepa = 0; } }
+                else c->discrepa = 0;
+                std::vector<uint8_t>& m = g ? c->ojo.graba : c->ojo.espera;
+                if (m.empty()) { m = c->graba->OjoAhora(); RecuerdaOjo(*c); }
+            }
+        }
+    }
+    for (auto& c : cams) {
+        c.ojo.on = c.lee && c.vivo.sdi && CajaDe(c, "rec") != nullptr;
+        const auto que = QueLee(c);
+        if (que.empty() || !c.graba || !c.vivo.sdi || !c.vivo.Hay() || !lector_.Libre()) continue;
+        Lector::Pedido p;
+        p.cam = c.id;
+        p.t = t;
+        p.red = MarcaRed(c.modelo) == CamaraRed::Red;
+        // lo que no se ha encontrado, o ya no se lee, se busca en toda la imagen; como mucho una vez cada pocos segundos
+        for (const auto& q : que) { const Caja* k = CajaDe(c, q); if (!k || (!k->mano && !SeLee(c, q) && t - c.tBusca > 12)) p.que.push_back(q); }
+        if (!p.que.empty() && !c.buscando && t - c.tBusca > (c.tBusca < 0 ? 0 : 6)) {
+            p.busca = true;
+            p.im.resize(1);
+            if (!c.graba->Foto({0, 0, 1, 1}, p.im[0].second)) continue;
+            c.tBusca = t;
+            c.buscando = true;
+            lector_.Pide(std::move(p));
+            return;  // de una en una: las demás, en la vuelta siguiente
+        }
+        if (t - c.tLee < .12) continue;
+        for (const auto& q : que) {
+            const Caja* k = CajaDe(c, q);
+            if (!k) continue;
+            const Camara::Leido& l = c.leido[q];
+            const double cada = q == "rec" ? (c.graba->OjoDice() >= 0 ? 1 : 0) : q == "clip" ? (c.rec && l.desde <= c.tRec ? 0 : .5) : 1;  // comparando cuadros no hace falta leer tanto
+            if (t - l.t < cada && l.veces >= 3) continue;
+            ImagenBgr im;
+            if (c.graba->Foto(*k, im)) p.im.push_back({q, std::move(im)});
+        }
+        if (p.im.empty()) continue;
+        c.tLee = t;
+        lector_.Pide(std::move(p));
+        return;
+    }
+}
 void Motor::AceptaSony() {
     const std::time_t t = std::time(nullptr);
     char b[24];
@@ -1299,7 +1473,7 @@ void Motor::CuidaRed() {
         c.er = c.red ? c.red->Ver() : EstadoRed();
         if (a && c.red && c.redDe == va && a->huella.empty()) a->huella = c.er.huella;  // la primera vez vale la que enseñe
         if (a && !c.red && !a->ip.empty()) c.er.nota = marca < 0 ? "Esta cámara aún no se puede conectar por red" : FaltaSony(c) ? "Falta aceptar las condiciones de Sony" : a->suelta ? "Soltada para otro programa" : fuera ? "Soltada mientras usas otro programa" : "Conectando…";
-        if (c.graba) c.graba->Guarda(c.red ? 3 : 0);  // por red el REC llega tarde: hay que poder empezar antes
+        if (c.graba) c.graba->Guarda(pr.codec ? 3 : 0);  // por red el REC llega tarde, y un ensayo se graba a mano: hay que poder empezar antes
     }
 }
 void Motor::PonMando(Camara& c, EstadoRed::Que q, double v) {
@@ -1357,18 +1531,35 @@ bool Motor::EsComb(const ConfigRouter::Comb& c) const {
 void Motor::OyeSenal() {
     CuidaRed();
     CuidaRouter();
+    CuidaLector();
     const double t = Ahora();
     for (auto& c : cams) {
         AncReader* a = c.vivo.sdi && c.vivo.cap ? c.vivo.cap->Anc() : nullptr;
         c.dato = a ? a->Data() : SignalData();
-        c.recDe = Camara::Senal_;
+        c.recDe = c.clipDe = Camara::Senal_;
         // por orden de lo exactos que son: la señal, la imagen y la red
-        if (c.graba) { c.graba->Mira(c.ojo); if (c.dato.rec < 0 && c.graba->OjoDice() >= 0) { c.dato.rec = c.graba->OjoDice(); c.recDe = Camara::Imagen_; } }
+        c.recLeido = false;
+        if (c.graba) {
+            c.graba->Mira(c.ojo);
+            if (const int ve = c.graba->OjoDice(); ve != c.ojoVe) { c.ojoVe = ve; c.tOjo = t; }
+            if (c.dato.rec < 0 && c.lee) {
+                const auto i = c.leido.find("rec");
+                if (c.graba->OjoDice() >= 0) { c.dato.rec = c.graba->OjoDice(); c.recDe = Camara::Imagen_; }
+                else if (i != c.leido.end() && t - i->second.t < 1.5) { c.dato.rec = i->second.v == "1"; c.recDe = Camara::Imagen_; c.recLeido = true; }  // aún no lo ha visto de las dos maneras
+            }
+            if (c.dato.clip.empty() && c.lee) {  // al empezar a grabar cambia un momento después: hasta entonces enseña el de antes
+                const auto i = c.leido.find("clip");
+                // leyendo la palabra, el REC se confirma un poco tarde y el nombre nuevo puede verse antes: vale si ya no es el de espera
+                if (i != c.leido.end() && t - i->second.t < 5 && (!c.rec || i->second.desde > c.tRec || (!c.enEspera.empty() && i->second.v != c.enEspera))) { c.dato.clip = i->second.v; c.clipDe = Camara::Imagen_; }
+                if (!c.rec && c.dato.rec == 0 && !c.dato.clip.empty()) c.enEspera = c.dato.clip;
+            }
+            for (const auto& k : c.leeM) { const auto i = c.leido.find(k); if (i != c.leido.end() && t - i->second.t < 10 && !c.dato.d.count(k)) c.dato.d[k] = i->second.v; }
+        }
         if (c.er.dentro) {
             const SignalData& q = c.er.dato;
             if (c.dato.rec < 0 && q.rec >= 0) { c.dato.rec = q.rec; c.recDe = Camara::Red_; }
             if (c.dato.brand.empty()) c.dato.brand = q.brand;
-            if (c.dato.clip.empty()) c.dato.clip = q.clip;
+            if (c.dato.clip.empty() && !q.clip.empty()) { c.dato.clip = q.clip; c.clipDe = Camara::Red_; }
             c.dato.d.insert(q.d.begin(), q.d.end());
         }
         const bool red = c.recDe == Camara::Red_;
@@ -1378,7 +1569,7 @@ void Motor::OyeSenal() {
         if (!armado && !c.rec) c.pidio = false;  // al armarlo con la cámara ya grabando, arranca
         if (c.graba) {  // la imagen arranca y para sola, en el hilo de la tarjeta; aquí se recoge
             const bool si = armado && pr.codec;
-            if (si != c.armada || t - c.tArma > 1) { c.armada = si; c.tArma = t; c.graba->Arma(si, si ? CarpetaDia() : "", std::string(1, c.id), pr.codec - 1); }
+            if (si != c.armada || t - c.tArma > 1) { c.armada = si; c.tArma = t; c.graba->Arma(si, si ? CarpetaDia() : "", std::string(1, c.L()), pr.codec - 1); }
             if (c.rec && c.porTrigger && c.video && Ver(*c.video).parada) Graba(false, c.id);
             while (!c.rec && c.graba->HayPendiente()) {
                 Graba(true, c.id, true);
@@ -1388,6 +1579,7 @@ void Motor::OyeSenal() {
         }
         if (armado && r == 1 && !c.pidio) {
             c.pidio = true;  // si se para a mano, no vuelve a arrancar hasta el siguiente REC
+            if (ensayo && grabando) Graba(false);  // la cámara graba: el ensayo se cierra solo y empieza la buena
             if (!c.rec) Graba(true, c.id, true);
             else if (c.graba && !red) c.graba->ParaConLaCamara();
             c.porTrigger = true;
@@ -1401,7 +1593,7 @@ void Motor::OyeSenal() {
         }
         const bool perdida = r < 0 && t - c.sinDato > 10;  // si se va la señal, se le dan diez segundos
         // si lo que se ha ido es la red, la imagen sigue llegando: no se corta la toma
-        if (perdida && c.rec && c.porRed && c.vivo.Hay()) { if (!c.avisoRed) error = std::string("Cámara ") + c.id + ": se ha perdido la conexión por red y no se sabe si sigue grabando. El clip sigue; páralo a mano si hace falta"; c.avisoRed = true; }
+        if (perdida && c.rec && c.porRed && c.vivo.Hay()) { if (!c.avisoRed) error = std::string("Cámara ") + c.L() + ": se ha perdido la conexión por red y no se sabe si sigue grabando. El clip sigue; páralo a mano si hace falta"; c.avisoRed = true; }
         else { if (r >= 0) c.avisoRed = false; if (c.rec && c.porTrigger && (r == 0 || perdida)) Graba(false, c.id); }
     }
     VuelcaRegistro();
@@ -1413,7 +1605,7 @@ std::string Motor::NoCuadra(const Camara& c) const {
         if (i != c.dato.d.end() && !i->second.empty() && i->second != aqui) s += (s.empty() ? "" : " · ") + nombre + " " + i->second;
     };
     mira("ei", c.ei, "EI");
-    mira("camletra", std::string(1, c.id), "Cámara");
+    mira("camletra", std::string(1, c.L()), "Cámara");
     if (!c.dato.brand.empty()) {
         const int ma = MarcaRed(c.modelo);
         const bool red = ma == CamaraRed::Red, arri = ma == CamaraRed::Arri, sony = c.curva.find("S-Log3") == 0;
@@ -1435,7 +1627,7 @@ bool Motor::Registra(char id, const std::string& nota) {
     std::time_t t = std::time(nullptr);
     char b[32];
     strftime(b, sizeof(b), "%Y-%m-%d %H.%M.%S", localtime(&t));
-    archivoRegistro = dir + "/" + b + " Camara " + id + ".txt";
+    archivoRegistro = dir + "/" + b + " Camara " + c->L() + ".txt";
     fRegistro_ = plat::OpenFile(archivoRegistro, "wb");
     if (!fRegistro_) { aviso = "No se puede escribir en " + dir; return false; }
     const Toma* q = nullptr;
@@ -1466,6 +1658,7 @@ void Motor::ParaRegistro() {
 }
 
 void Motor::Cuadro() {
+    for (auto& c : cams) MiraReel(c);
     Vigila();
     OyeSenal();
     VigilaImportar();
@@ -1563,10 +1756,162 @@ void Motor::Ventanas() {
         plat::ExtWindowSize(s.ventana, w, h);
         const auto f = LaFoto();
         if (w < 1 || h < 1 || !f) continue;
+        const int calib = LutSalida(s.lut);
         std::lock_guard<std::mutex> lk(gpu);
         bool r = false;
-        if (comp_->RenderView(Capas(*f, s.layout, s.rango, w, h, !scopesLo_, s.directo, r), w, h)) plat::ExtWindowPresent(s.ventana, comp_->ViewNativeTexture(), w, h);
+        if (comp_->RenderView(Capas(*f, s.layout, s.rango, w, h, !scopesLo_, s.directo, r), w, h, calib)) plat::ExtWindowPresent(s.ventana, comp_->ViewNativeTexture(), w, h);
     }
+}
+Zona Motor::ZonaClip(const Clip& k) const {
+    if (k.zona.Hay()) return k.zona;
+    for (const auto& x : cams) if (x.L() == k.Cam()) return x.zona;  // grabado antes de marcarla: vale la de su cámara
+    return Zona();
+}
+Zona Motor::ZonaMarcada(int n) const {
+    const Camara* c = nullptr;
+    for (const auto* v : {&cams, &refs}) for (const auto& x : *v) if (x.N() == n) c = &x;
+    if (!c) return Zona();
+    const Clip* k = c->play.empty() ? nullptr : DeClip(c->play);
+    return k ? ZonaClip(*k) : c->zona;
+}
+Zona Motor::ZonaDe(const LayerConfig& l) const {
+    const Camara* c = const_cast<Motor*>(this)->Busca(IdDe(l.input));
+    const InputConfig r = Recortada(l, ZonaMarcada(l.input), marcando == l.input ? 2 : c && !c->play.empty() ? pr.menuPlay : 0);
+    return {r.crop[0], r.crop[1], r.crop[2], r.crop[3]};
+}
+void Motor::PonZona(int n, const Zona& z) {  // queda para esa cámara; si se está viendo un clip suyo, también para el clip
+    Camara* c = Busca(IdDe(n));
+    if (!c) return;
+    if (Clip* k = c->play.empty() ? nullptr : pr.Busca(c->play)) { k->zona = z; if (Camara* q = PorLetra(k->Cam())) if (!q->zona.Hay()) q->zona = z; }
+    else c->zona = z;
+    guardaYa = true;
+}
+
+// ------------------------------------------------------------------ LUT de calibración de los monitores
+namespace { std::string DirCalib() { return plat::ConfigPath("Calibración"); } }
+const std::vector<std::string>& Motor::Calibraciones() {
+    if (calibLeida_) return calib_;
+    calibLeida_ = true;
+    std::vector<std::string>& r = calib_;
+    r.clear();
+    for (const auto& c : carpeta::Lista(DirCalib())) if (!c.carpeta && c.nombre.size() > 5 && c.nombre.compare(c.nombre.size() - 5, 5, ".cube") == 0) r.push_back(c.nombre.substr(0, c.nombre.size() - 5));
+    return r;
+}
+bool Motor::CargaCalibracion(const std::string& ruta, std::string& nombre, std::string& err) {
+    Lut3D l;
+    if (!LoadCube(ruta, l, err)) return false;
+    nombre = MediaFileName(ruta);
+    const size_t p = nombre.find_last_of('.');
+    nombre = carpeta::Sano(p == std::string::npos ? nombre : nombre.substr(0, p));
+    plat::MakeDir(DirCalib());
+    if (!EscribeSeguro(DirCalib() + "/" + nombre + ".cube", LeeArchivo(ruta))) { err = "no se puede guardar en la carpeta de ajustes"; return false; }
+    calibLeida_ = false;
+    const auto i = idCalib_.find(nombre);
+    if (i != idCalib_.end()) { std::lock_guard<std::mutex> lk(gpu); if (i->second >= 0) comp_->DestroyLut(i->second); idCalib_.erase(i); }
+    return true;
+}
+int Motor::LutSalida(const std::string& n) {
+    if (n.empty()) return -1;
+    const auto i = idCalib_.find(n);
+    if (i != idCalib_.end()) return i->second;
+    Lut3D l;
+    std::string e;
+    int id = -1;
+    if (LoadCube(DirCalib() + "/" + n + ".cube", l, e)) { std::lock_guard<std::mutex> lk(gpu); id = comp_->CreateLut(l, e); }
+    return idCalib_[n] = id;
+}
+
+// ------------------------------------------------------------------ nodos sueltos
+bool Motor::GuardaSuelto(const Look& l, int i) {
+    Look q = l;
+    NodoSuelto s;
+    s.n = CopiaNodo(q, i);
+    if (!s.n.hay) return false;
+    s.n.n.copia = CopiaNodo(q, i).n.copia + "s";  // otro que el que se copia y se pega: es uno de la biblioteca
+    s.nombre = NombreNodo(q.nodos[i]);
+    for (int k = 2; std::any_of(pr.sueltos.begin(), pr.sueltos.end(), [&](const NodoSuelto& x) { return x.nombre == s.nombre; }); ++k) s.nombre = NombreNodo(q.nodos[i]) + " " + std::to_string(k);
+    pr.sueltos.push_back(s);
+    guardaYa = true;
+    return true;
+}
+std::string Motor::PonSuelto(Camara& c, int i, int* donde) {
+    if (i < 0 || i >= (int)pr.sueltos.size()) return "";
+    const NodoSuelto& s = pr.sueltos[i];
+    const Look antes = LookDe(c);
+    Look l = antes;
+    const Pegado p = PegaNodo(l, s.n, donde);
+    const std::string n = "«" + s.nombre + "»";
+    if (p == Pegado::Estaba) return n + " ya estaba puesto";
+    if (p == Pegado::SinSalida) return "Este look no tiene salida " + s.n.clase;
+    if (s.n.n.t == Nodo::Cdl && donde) l.nodos[*donde].nombre = s.nombre;
+    const std::string mal = Reparte(c, antes, l);
+    return !mal.empty() ? mal : n + " añadido" + (l.Aces() != s.n.aces ? ". Se guardó con otro pipeline: no se verá igual" : "");
+}
+
+// ------------------------------------------------------------------ el montaje en un archivo
+std::string Motor::TextoCompartir() const {
+    Filas f("montaje");
+    f.s += TextoMontaje(true);
+    for (const auto& t : tomas) f.F({"toma", t.id, t.info.name});  // en otro ordenador, la misma toma tiene otro identificador
+    f.F({"layouts", TextoConfig(cfg)});
+    f.F({"corto", std::to_string(pr.cortoSeg), std::to_string(pr.cortoEs), std::to_string(pr.reglaFalso.escena), std::to_string(pr.reglaFalso.toma), std::to_string(pr.reglaClaqueta.escena), std::to_string(pr.reglaClaqueta.toma)});
+    f.F({"grabacion", std::to_string(pr.codec), std::to_string(pr.alParar), std::to_string(pr.menuPlay), std::to_string(pr.menuFotos)});
+    for (const auto& e : pr.etiquetas) f.F({"etiqueta", e.davinci, e.nombre});
+    for (const auto& q : pr.vistas) { Fila v = {"vista", q.first}; v.insert(v.end(), q.second.begin(), q.second.end()); f.F(v); }
+    return f.Fin();
+}
+bool Motor::LeeCompartido(const std::string& t, std::string& err) {
+    if (!Entero(t, "montaje")) { err = "No es un montaje de Project X, o está a medias"; return false; }
+    if (grabando) { err = "Hay una cámara grabando"; return false; }
+    AppConfig nueva;
+    std::map<std::string, std::string> nombre;
+    std::vector<Etiqueta> et;
+    std::map<std::string, std::vector<std::string>> vi;
+    const auto f = LeeFilas(t);
+    bool hayLayouts = false;
+    for (const auto& q : f) {
+        if (q[0] == "layouts") hayLayouts = LoadConfigTexto(ATexto(q, 1), nueva, err) && !nueva.layouts.empty();
+        if (q[0] == "toma" && q.size() > 2) nombre[q[1]] = q[2];
+        if (q[0] == "etiqueta" && q.size() > 2) et.push_back({ColorDaVinci(q[1]), q[2], q[1]});
+        if (q[0] == "vista" && q.size() > 2) for (size_t i = 2; i < q.size(); ++i) if (BuscaCampo(q[i])) vi[q[1]].push_back(q[i]);
+    }
+    if (!hayLayouts) { if (err.empty()) err = "No trae layouts"; return false; }
+    err.clear();
+    VuelveADirecto();
+    const auto antes = cams;                           // el color, y lo que no viaja, se queda como esté aquí
+    const std::string sony = sonyAceptado, equipo = idEquipo, clave = router.ip.empty() ? "" : router.ip + "|" + router.clave;
+    LeeMontaje(t);
+    sonyAceptado = sony;
+    idEquipo = equipo;
+    if (!clave.empty() && clave.compare(0, router.ip.size() + 1, router.ip + "|") == 0) router.clave = clave.substr(router.ip.size() + 1);
+    for (auto& c : cams)
+        for (const auto& a : antes) {
+            if (a.id == c.id) { c.look = a.look; c.enviado = a.enviado; c.privado = a.privado; c.unida = a.unida; c.reel = a.L() == c.L() ? a.reel : ""; c.cl = a.cl; c.mano = a.mano; }
+            for (auto& x : c.ap) for (const auto& y : a.ap) if (x.t == y.t && x.ip == y.ip && x.clave.empty()) { x.clave = y.clave; x.huella = y.huella; }
+        }
+    auto aqui = [&](std::string& id) {
+        if (BuscaToma(id) || !nombre.count(id)) return;
+        for (const auto& q : tomas) if (q.info.name == nombre[id]) { id = q.id; return; }
+    };
+    int sin = 0;
+    for (auto& c : cams) if (c.vivo.sdi) { aqui(c.vivo.ruta); sin += !BuscaToma(c.vivo.ruta); }
+    for (auto& s : salidas) if (!s.toma.empty()) { aqui(s.toma); sin += !BuscaToma(s.toma); }
+    PonLayouts(nueva);
+    for (const auto& q : f) {
+        if (q[0] == "corto" && q.size() > 6) {
+            auto r = [&](size_t i) { return std::clamp((int)ANum(q, i), 0, 2); };
+            pr.cortoSeg = std::clamp((int)ANum(q, 1, 3), 0, 60); pr.cortoEs = ANum(q, 2) == 1;
+            pr.reglaFalso = {r(3), r(4)}; pr.reglaClaqueta = {r(5), r(6)};
+        }
+        if (q[0] == "grabacion") { pr.codec = std::clamp((int)ANum(q, 1, 3), 0, 4); pr.alParar = ANum(q, 2) == 1; pr.menuPlay = std::clamp((int)ANum(q, 3), 0, 2); pr.menuFotos = ANum(q, 4) == 1; }
+    }
+    if (et.size() == pr.etiquetas.size()) pr.etiquetas = et;
+    for (const auto& v : vi) pr.vistas[v.first] = v.second;
+    guardaYa = true;
+    std::string falta;
+    for (const auto& s : salidas) if (!s.lut.empty() && LutSalida(s.lut) < 0) falta = s.lut;
+    aviso = "Montaje cargado" + (sin ? ". " + std::to_string(sin) + (sin == 1 ? " toma no está" : " tomas no están") + " en este ordenador: elige otra" : std::string()) + (falta.empty() ? "" : ". Falta el LUT de calibración «" + falta + "»");
+    return true;
 }
 void* Motor::Miniatura(const Clip& c) const {
     auto i = destMini_.find(c.id);

@@ -42,7 +42,7 @@ std::string Uuid() {
              (unsigned long long)(b & 0xFFFFFFFFFFFFULL));
     return s;
 }
-std::string Rollo(const Clip& c) { std::string r; int n; return ParteClip(c.id, r, n) ? r : c.id.substr(0, 4); }
+std::string Rollo(const Clip& c) { std::string r; int n; return ParteClip(c.Nombre(), r, n) ? r : c.D("reel").empty() ? c.Nombre().substr(0, 4) : c.D("reel"); }
 std::string Limpia(const std::string& v, const std::string& sep) {
     std::string r;
     for (size_t i = 0; i < v.size(); ++i) {
@@ -81,7 +81,7 @@ std::string NombreArchivo(const Proyecto& p, const Clip& c, const OpcionesExport
         v = Limpia(v, o.sep);
         if (!v.empty()) r += (r.empty() ? "" : o.sep) + v;
     }
-    return r.empty() ? Limpia(c.id, o.sep) : r;
+    return r.empty() ? Limpia(c.Nombre(), o.sep) : r;
 }
 
 std::string TextoCdl(const std::vector<std::pair<std::string, Cdl>>& v, int tipo) {
@@ -114,10 +114,10 @@ std::string TextoEdl(const std::string& titulo, const std::vector<const Clip*>& 
         const long a = TcAFotogramas(c->D("tc"), fps), dur = std::max(1L, TcAFotogramas(c->D("tco"), fps) - a);
         const Cdl k = CdlDelClip(c->look, c->look.salidas[0]);
         char b[256];
-        snprintf(b, sizeof(b), "%03d  %s V     C        %s %s %s %s  \r\n", ++n, c->id.c_str(), FotogramasATc(a, fps).c_str(), FotogramasATc(a + dur, fps).c_str(),
+        snprintf(b, sizeof(b), "%03d  %s V     C        %s %s %s %s  \r\n", ++n, c->Nombre().c_str(), FotogramasATc(a, fps).c_str(), FotogramasATc(a + dur, fps).c_str(),
                  FotogramasATc(rec[fps], fps).c_str(), FotogramasATc(rec[fps] + dur, fps).c_str());
         s += b;
-        s += "*ASC_SOP (" + Tres(k.s) + ")(" + Tres(k.o) + ")(" + Tres(k.p) + ")\r\n*ASC_SAT " + Numero(k.sat) + "\r\n* FROM CLIP NAME: " + c->id + ExtensionDe(*c) + "\r\n\r\n";
+        s += "*ASC_SOP (" + Tres(k.s) + ")(" + Tres(k.o) + ")(" + Tres(k.p) + ")\r\n*ASC_SAT " + Numero(k.sat) + "\r\n* FROM CLIP NAME: " + c->Nombre() + ExtensionDe(*c) + "\r\n\r\n";
         rec[fps] += dur;
     }
     return s;
@@ -135,7 +135,7 @@ std::string TextoCsv(const Proyecto& p, const std::vector<const Clip*>& v) {
         return r + "\"";
     };
     for (const Clip* c : v) {
-        std::vector<std::string> f = {c->id + ExtensionDe(*c), c->id, c->etiqueta >= 0 ? p.etiquetas[c->etiqueta].davinci : "", c->bandera ? "Red" : ""};
+        std::vector<std::string> f = {c->Nombre() + ExtensionDe(*c), c->Nombre(), c->etiqueta >= 0 ? p.etiquetas[c->etiqueta].davinci : "", c->bandera ? "Red" : ""};
         for (const char* k : {"val", "d", "sc", "sh", "tk", "ie", "dn", "loc", "uni", "temp", "ep", "com"}) f.push_back(p.Valor(*c, k));
         f.push_back(c->D("tc"));
         f.push_back(c->D("tco"));
@@ -190,7 +190,7 @@ std::string TextoAmf(const Clip& c, const std::string& salida, std::string& nota
     const time_t t = time(nullptr);
     strftime(fecha, sizeof(fecha), "%Y-%m-%dT%H:%M:%SZ", gmtime(&t));
     const bool v1 = c.look.p == Pipe::Aces13;
-    const std::string f = fecha, T = v1 ? "urn:ampas:aces:transformId:v1.5:" : "urn:ampas:aces:transformId:v2.0:", n = Xml(original ? original->nombre : c.id);
+    const std::string f = fecha, T = v1 ? "urn:ampas:aces:transformId:v1.5:" : "urn:ampas:aces:transformId:v2.0:", n = Xml(original ? original->nombre : c.Nombre());
     const std::string cct[2] = {v1 ? "ACEScsc.Academy.ACES_to_ACEScct.a1.0.3" : "CSC.Academy.ACES_to_ACEScct.a2.v1", v1 ? "ACEScsc.Academy.ACEScct_to_ACES.a1.0.3" : "CSC.Academy.ACEScct_to_ACES.a2.v1"};
     auto info = [&](const std::string& i) {
         return i + "<aces:dateTime>\n" + i + "  <aces:creationDateTime>" + f + "</aces:creationDateTime>\n" + i + "  <aces:modificationDateTime>" + f +
@@ -244,7 +244,7 @@ std::string TextoAle(const Proyecto& p, const std::vector<const Clip*>& v, int f
     s += "\r\n\r\nData\r\n";
     for (const Clip* c : v) {
         const Cdl k = CdlDelClip(c->look, c->look.salidas[0]);
-        s += c->id + "\tV\t" + c->D("tc") + "\t" + c->D("tco") + "\t" + c->id + "\t" + c->id + ExtensionDe(*c) + "\t(" + Tres(k.s) + ")(" + Tres(k.o) + ")(" + Tres(k.p) + ")\t" + Numero(k.sat);
+        s += c->Nombre() + "\tV\t" + c->D("tc") + "\t" + c->D("tco") + "\t" + c->Nombre() + "\t" + c->Nombre() + ExtensionDe(*c) + "\t(" + Tres(k.s) + ")(" + Tres(k.o) + ")(" + Tres(k.p) + ")\t" + Numero(k.sat);
         for (const auto& x : col) {
             std::string t = p.Valor(*c, x.second);
             if (t == "—") t.clear();
@@ -261,6 +261,99 @@ std::string Jpg(const Imagen8& im, int calidad) {
     return r;
 }
 
+std::string Png(const Imagen8& im) {
+    std::string r;
+    stbi_write_png_to_func([](void* c, void* d, int n) { ((std::string*)c)->append((const char*)d, n); }, &r, im.w, im.h, 3, im.rgb.data(), im.w * 3);
+    return r;
+}
+std::string Tiff16(const ImagenF& im) {  // RGB de 16 bits, sin comprimir
+    std::string r = "II";
+    auto p2 = [&](unsigned v) { r += (char)(v & 255); r += (char)(v >> 8 & 255); };
+    auto p4 = [&](unsigned v) { p2(v & 0xFFFF); p2(v >> 16); };
+    const unsigned bytes = (unsigned)im.w * im.h * 6, tras = 8 + bytes;
+    p2(42);
+    p4(tras + 6);
+    r.reserve(tras + 200);
+    for (float x : im.rgb) p2((unsigned)std::lround(std::clamp(x, 0.f, 1.f) * 65535));
+    p2(16); p2(16); p2(16);
+    auto t = [&](unsigned id, unsigned tipo, unsigned n, unsigned v) { p2(id); p2(tipo); p4(n); if (tipo == 3 && n == 1) { p2(v); p2(0); } else p4(v); };
+    p2(11);
+    t(256, 4, 1, im.w); t(257, 4, 1, im.h); t(258, 3, 3, tras); t(259, 3, 1, 1); t(262, 3, 1, 2); t(273, 4, 1, 8); t(274, 3, 1, 1); t(277, 3, 1, 3); t(278, 4, 1, im.h); t(279, 4, 1, bytes); t(284, 3, 1, 1);
+    p4(0);
+    return r;
+}
+void Recorta(ImagenF& im, const Zona& z) {
+    if (!z.Hay() || im.w < 4 || im.h < 4) return;
+    const int x = std::clamp((int)std::lround(z.x * im.w), 0, im.w - 2), y = std::clamp((int)std::lround(z.y * im.h), 0, im.h - 2);
+    const int w = std::clamp((int)std::lround(z.w * im.w) & ~1, 2, im.w - x), h = std::clamp((int)std::lround(z.h * im.h) & ~1, 2, im.h - y);
+    std::vector<float> r;
+    r.reserve((size_t)w * h * 3);
+    for (int j = y; j < y + h; ++j) r.insert(r.end(), im.rgb.begin() + ((size_t)j * im.w + x) * 3, im.rgb.begin() + ((size_t)j * im.w + x + w) * 3);
+    im = {w, h, std::move(r)};
+}
+Imagen8 A8(const ImagenF& im) {
+    Imagen8 r;
+    r.w = im.w; r.h = im.h;
+    r.rgb.resize(im.rgb.size());
+    for (size_t i = 0; i < im.rgb.size(); ++i) r.rgb[i] = (unsigned char)std::lround(std::clamp(im.rgb[i], 0.f, 1.f) * 255);
+    return r;
+}
+
+std::vector<std::pair<const Clip*, Marca>> MarcasDe(const Proyecto& p, const std::vector<const Clip*>& v, const OpcionesMarcas& o) {
+    auto numero = [](const Clip& c) { const std::string t = c.D("tk"); return !t.empty() && t.find_first_not_of("0123456789") == std::string::npos ? atoi(t.c_str()) : -1; };
+    std::vector<std::pair<const Clip*, Marca>> r;
+    for (const Clip* c : v) {
+        if (o.clips == 1) {  // la última toma de su plano y su cámara, aunque no esté entre los elegidos
+            const int n = numero(*c);
+            bool ultima = n >= 0 && !c->falso && !c->ensayo;
+            for (const auto& q : p.clips) {
+                if (!ultima) break;
+                if (&q == c || q.falso || q.ensayo || q.Cam() != c->Cam() || numero(q) <= n) continue;
+                bool mismo = true;
+                for (const char* k : {"d", "sc", "sh"}) mismo = mismo && q.D(k) == c->D(k);
+                ultima = !mismo;
+            }
+            if (!ultima) continue;
+        }
+        if (o.clips == 2 && !c->bandera) continue;
+        if (o.clips > 2 && c->etiqueta != o.clips - 3) continue;
+        for (const auto& m : c->marcas) {
+            if (o.marcas == 1 ? m.et >= 0 : o.marcas > 1 && m.et != o.marcas - 2) continue;
+            r.push_back({c, m});
+        }
+    }
+    return r;
+}
+std::vector<Archivo> PreparaMarcas(const Proyecto& p, const std::vector<const Clip*>& v, const OpcionesMarcas& o, const Cocina* k) {
+    std::vector<Archivo> r;
+    std::set<std::string> usados;
+    const char* ext[] = {".jpg", ".png", ".tif"};
+    for (const auto& x : MarcasDe(p, v, o)) {
+        const Clip* c = x.first;
+        const double t = x.second.t;
+        std::string tc = TcMas(c->D("tc"), std::lround(t * c->fpsTc), c->fpsTc), base = Limpia(c->Nombre(), "_");
+        if (tc.size() == 11) { tc[2] = 'h'; tc[5] = 'm'; tc[8] = 's'; base += "_" + tc; }
+        if (o.nombre == 1) {
+            std::string a;
+            for (const char* q : {"sc", "sh", "tk"}) { const std::string s = p.Valor(*c, q), l = s == "—" ? "" : Limpia(s, "_"); if (!l.empty()) a += l + "_"; }
+            base = a + base;
+        }
+        for (int log = 0; log < 2; ++log) {
+            if (o.imagen != 2 && o.imagen != log) continue;
+            const std::string b = base + (log ? "_log" : "");
+            std::string n = b + ext[o.formato];
+            for (int i = 2; !usados.insert(n).second; ++i) n = b + "_" + std::to_string(i) + ext[o.formato];
+            r.push_back({n, "", [k, c, t, log, menu = o.menu, f = o.formato](std::string& d, std::string& err) {
+                ImagenF im;
+                if (!k->foto(*c, t, log == 1, menu ? Zona() : c->zona, im, err)) return false;
+                d = f == 0 ? Jpg(A8(im), 95) : f == 1 ? Png(A8(im)) : Tiff16(im);
+                return true;
+            }, ""});
+        }
+    }
+    return r;
+}
+
 namespace {
 double Azar(const std::string& id) { std::mt19937 g((unsigned)std::hash<std::string>{}(id)); return .1 + .8 * (g() / 4294967296.0); }  // del mismo clip, siempre el mismo cuadro
 double Momento(const Clip& c, int cual) {  // segundo del clip
@@ -273,8 +366,11 @@ const char* kSalidaDe(const Look& l, bool hdr) {  // la primera salida SDR (o HD
 }
 }  // namespace
 
-std::vector<Archivo> PreparaExportar(const Proyecto& p, const std::vector<const Clip*>& v, const OpcionesExportar& o, std::vector<std::string>& notas, const Cocina* k, bool nombres) {
+std::vector<Archivo> PreparaExportar(const Proyecto& p, const std::vector<const Clip*>& v, const OpcionesExportar& pedido, std::vector<std::string>& notas, const Cocina* k, bool nombres) {
     std::vector<Archivo> r;
+    std::vector<const Clip*> conOriginal;  // un ensayo no tiene original de cámara: no va en lo que se casa con ellos
+    for (const Clip* c : v) if (!c->ensayo) conOriginal.push_back(c);
+    if (conOriginal.size() < v.size() && (pedido.cdl || pedido.amf || pedido.edl || pedido.csv || pedido.ale || pedido.davinci)) notas.push_back(std::to_string(v.size() - conOriginal.size()) + (v.size() - conOriginal.size() == 1 ? " ensayo se queda fuera: no tiene original de cámara" : " ensayos se quedan fuera: no tienen original de cámara"));
     std::set<std::string> usados;
     auto pon = [&](const std::string& base, const std::string& ext, std::string d, std::function<bool(std::string&, std::string&)> haz = nullptr) {  // los repetidos se numeran
         std::string n = base + ext;
@@ -323,6 +419,8 @@ std::vector<Archivo> PreparaExportar(const Proyecto& p, const std::vector<const 
         };
     };
     for (const Clip* c : v) {
+        OpcionesExportar o = pedido;
+        if (c->ensayo) o.cdl = o.amf = o.davinci = false;
         const std::string b = NombreArchivo(p, *c, o);
         const bool varios = c->look.salidas.size() > 1;
         auto cola = [&](const std::string& s) { return varios ? "_" + Limpia(SalidaCorta(NodoDeSalida(c->look, s)), "_") : std::string(); };
@@ -330,7 +428,7 @@ std::vector<Archivo> PreparaExportar(const Proyecto& p, const std::vector<const 
             const int n = NumCdls(c->look);
             for (int i = 0; i < n; ++i) {
                 const std::string s = c->look.salidas[i], suf = n > 1 ? cola(s) : "";
-                const std::pair<std::string, Cdl> x(c->id + suf, CdlDelClip(c->look, s));
+                const std::pair<std::string, Cdl> x(c->Nombre() + suf, CdlDelClip(c->look, s));
                 if (o.cdlTipo == 2) todos.push_back(x);
                 else pon(b + suf, o.cdlTipo == 1 ? ".cc" : ".cdl", nombres ? "" : TextoCdl({x}, o.cdlTipo));
             }
@@ -391,11 +489,12 @@ std::vector<Archivo> PreparaExportar(const Proyecto& p, const std::vector<const 
             }
         }
     }
+    const OpcionesExportar& o = pedido;
     const std::string base = Limpia(p.nombre, "_");
     if (!todos.empty()) pon(base, ".ccc", nombres ? "" : TextoCdl(todos, 2));
     if (o.edl) {
         std::map<std::string, std::vector<const Clip*>> g;
-        for (const Clip* c : v) g[o.edlTipo ? base : c->D("reel").empty() ? Rollo(*c) : c->D("reel")].push_back(c);
+        for (const Clip* c : conOriginal) g[o.edlTipo ? base : c->D("reel").empty() ? Rollo(*c) : c->D("reel")].push_back(c);
         for (auto& x : g) {
             std::stable_sort(x.second.begin(), x.second.end(), [](const Clip* a, const Clip* b) { return a->D("tc") < b->D("tc"); });
             pon(x.first, ".edl", nombres ? "" : TextoEdl(x.first, x.second));
@@ -403,10 +502,10 @@ std::vector<Archivo> PreparaExportar(const Proyecto& p, const std::vector<const 
     }
     if (o.ale) {  // un ALE lleva una sola base de tiempo
         std::map<int, std::vector<const Clip*>> g;
-        for (const Clip* c : v) g[c->fpsTc].push_back(c);
+        for (const Clip* c : conOriginal) g[c->fpsTc].push_back(c);
         for (const auto& x : g) pon(base + (g.size() > 1 ? "_" + std::to_string(x.first) + "fps" : ""), ".ale", nombres ? "" : TextoAle(p, x.second, x.first));
     }
-    if (o.csv) pon(base + "_metadatos", ".csv", nombres ? "" : TextoCsv(p, v));
+    if (o.csv && !conOriginal.empty()) pon(base + "_metadatos", ".csv", nombres ? "" : TextoCsv(p, conOriginal));
     if (o.informe && k && !v.empty()) pon(base + "_informe", ".pdf", "", [&p, v, k](std::string& d, std::string&) { d = InformePdf(p, v, k); return true; });
     for (const auto& x : por) notas.push_back(std::to_string(x.second) + " AMF sin crear: " + x.first);
     for (const auto& x : van) notas.push_back(std::to_string(x.second) + (x.second == 1 ? " clip " : " clips ") + x.first);

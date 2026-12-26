@@ -16,6 +16,17 @@
 
 #include "nucleo/Compositor.h"
 #include "nucleo/FileInput.h"
+#include "Platform.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#define STBTT_STATIC
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "imstb_truetype.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 namespace {
 std::atomic<bool> hayCable{true};
@@ -66,12 +77,57 @@ void Datos(const CamaraSimulada& c, uint64_t n, std::vector<uint8_t>& s) {
     }
 }
 
+// Un menú como el que saca una cámara en su imagen: arriba y abajo, con la etiqueta en gris y el valor en blanco
+void PintaMenu(std::vector<uint8_t>& im, const CamaraSimulada& c) {
+    static const std::vector<uint8_t> ttf = [] { std::vector<uint8_t> d; if (FILE* f = plat::OpenFile(plat::BundledPath("Inter-SemiBold.ttf"), "rb")) { fseek(f, 0, SEEK_END); d.resize((size_t)ftell(f)); fseek(f, 0, SEEK_SET); if (fread(d.data(), 1, d.size(), f) != d.size()) d.clear(); fclose(f); } return d; }();
+    stbtt_fontinfo fo;
+    if (ttf.empty() || !stbtt_InitFont(&fo, ttf.data(), 0)) return;
+    const int w = 1920, h = 1080, alto = 62;
+    const float e = stbtt_ScaleForMappingEmToPixels(&fo, 38);
+    for (int banda = 0; banda < 2; ++banda) {
+        std::vector<uint16_t> y((size_t)w * alto), cb((size_t)w / 2 * alto, 512), cr = cb;
+        for (int j = 0; j < alto; ++j) for (int x = 0; x < w; ++x) y[(size_t)j * w + x] = (uint16_t)(64 + x * 876 / 1919);
+        auto pon = [&](float x, const std::string& t, int luz, bool rojo = false) {
+            for (char q : t) {
+                int a, l, bw, bh, ox, oy;
+                stbtt_GetCodepointHMetrics(&fo, q, &a, &l);
+                if (unsigned char* m = stbtt_GetCodepointBitmap(&fo, e, e, q, &bw, &bh, &ox, &oy)) {
+                    for (int sombra = 1; sombra >= 0; --sombra) for (int j = 0; j < bh; ++j) for (int i = 0; i < bw; ++i) {
+                        const int X = (int)x + ox + i + sombra * 2, Y = 44 + oy + j + sombra * 2, k = m[j * bw + i];
+                        if (!k || X < 0 || X >= w || Y < 0 || Y >= alto) continue;
+                        uint16_t& v = y[(size_t)Y * w + X];
+                        v = (uint16_t)(v + ((sombra ? 64 : luz) - v) * k / 255);
+                        if (!sombra && rojo) { cb[(size_t)Y * w / 2 + X / 2] = 410; cr[(size_t)Y * w / 2 + X / 2] = 860; }
+                    }
+                    stbtt_FreeBitmap(m, nullptr);
+                }
+                x += a * e;
+            }
+            return x;
+        };
+        auto dato = [&](float x, const char* n, const std::string& v) { pon(pon(x, n, 560) + 10, v, 900); };
+        if (!banda) {
+            dato(130, "FPS", "25.000");
+            dato(430, "SHUTTER", "180.0");
+            pon(910, c.rec ? "REC" : "STBY", c.rec ? 420 : 900, c.rec);
+            dato(1130, "EI", std::to_string(c.ei));
+            dato(1330, "ND", "0.6");
+            dato(1530, "WB", "5600K +0.0");
+        } else {
+            pon(60, c.clip.substr(0, 6) + " " + c.clip.substr(6), 900);
+            pon(1200, "LOG-C4", 900);
+        }
+        for (int j = 0; j < alto; ++j) PackV210Line(&y[(size_t)j * w], &cb[(size_t)j * w / 2], &cr[(size_t)j * w / 2], w, &im[(size_t)(j + (banda ? h - alto - 4 : 8)) * 5120]);
+    }
+}
+
 struct Modo { int w, h; double fps; };
 Modo DeClave(const std::string& k) { return {k.compare(0, 4, "2160") == 0 ? 3840 : 1920, k.compare(0, 4, "2160") == 0 ? 2160 : 1080, std::max(1.0, atof(k.c_str() + 5))}; }
 
 class Entrada final : public ICapture {
 public:
-    explicit Entrada(std::string id) : id_(std::move(id)) {
+    explicit Entrada(std::string id) : id_(std::move(id)) { Rampa(); }
+    void Rampa() {
         std::vector<uint16_t> y(1920), c(960, 512);
         img_.resize((size_t)5120 * 1080);
         for (int x = 0; x < 1920; ++x) y[x] = (uint16_t)(64 + x * 876 / 1919);
@@ -129,13 +185,9 @@ private:
             }
             {   // arriba a la izquierda, un cuadro de gris que dice qué número de cuadro es
                 std::lock_guard<std::mutex> l(m_);
+                if (c.escribe != ve_.escribe || c.rec != ve_.rec || c.clip != ve_.clip || c.ei != ve_.ei) { if (c.escribe) PintaMenu(img_, c); else Rampa(); ve_ = c; }
                 std::vector<uint16_t> y(66, (uint16_t)(100 + n % 100 * 8)), k(33, 512);
                 for (int i = 0; i < 64; ++i) PackV210Line(y.data(), k.data(), k.data(), 66, &img_[(size_t)i * 5120]);
-                if (c.escribe) {  // «STBY» en gris o «REC» en rojo: dos letras de mentira, arriba a la derecha
-                    std::vector<uint16_t> a(96, 64), cb(48, 512), cr(48, 512);
-                    for (int x = 0; x < 96; ++x) if (x / 12 % 2 == 0) { a[x] = c.rec ? 250 : 700; if (c.rec) { cb[x / 2] = 410; cr[x / 2] = 900; } }
-                    for (int i = 24; i < 48; ++i) PackV210Line(a.data(), cb.data(), cr.data(), 96, &img_[(size_t)i * 5120 + 1704 / 6 * 16]);
-                }
                 n_ = n;
                 tc_ = tc;
             }
@@ -157,6 +209,7 @@ private:
     std::thread hilo_;
     std::atomic<int> r_{1};
     std::vector<uint8_t> img_;
+    CamaraSimulada ve_;
 };
 
 class Sale final : public IPlayout {

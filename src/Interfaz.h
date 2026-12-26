@@ -30,6 +30,7 @@ public:
     void AbreGuias(int entrada);     // la de guías de encuadre
     void ImportaGuias(const std::string& archivo);
     int guiaEd = 0;
+    size_t Visibles() const { return ListaVisible().size(); }
     bool Comparando(const Camara& c) const;         // con la cortinilla puesta
     bool PonCortina(Camara& c, char con = 0);       // con esa cámara o referencia; 0, la última, o la primera referencia
     std::string escEd, escDice, escLayout;  // la que se cambia; de qué layout es la capa que la abrió
@@ -51,17 +52,37 @@ public:
     char entradaDe = 0;              // cámara que se está configurando
     bool verSony = false;            // las condiciones de Sony, a la vista
     int layout = 0, capa = -1, colDer = 0;
+    enum Donde { EnNada, EnBiblioteca, EnCapas, EnReferencias } ultimo = EnNada;  // el último clic: Supr, copiar, pegar, elegir todo y Escape valen solo ahí
+    std::vector<std::string> focoMas;  // otros grupos elegidos a la vez que 'foco'
+    std::string refSel;              // referencias elegidas, por su identificador: "13"
+    int meta = 2;                    // la metadata debajo de cada entrada: 0 oculta, 1 una línea, 2 completa
+    std::vector<std::string> metaCampos = {"reel", "cnum", "ei", "obt", "wb", "lens"};
+    bool marcasOn = false;           // la ventana de exportar marcas
+    std::vector<std::string> marcasClips;
+    std::string marcasTitulo;
+    OpcionesMarcas om;
+    int zonaCapa = -1;               // la capa donde se está marcando la zona sin menú
+    Zona zonaEd;
+    void MarcaZona(int capaI);       // empieza a marcarla
+    void ElijeCapa(int i);           // y con ella, su entrada
+    void Compara(char en, const std::string& clip);  // la cortinilla de esa entrada, con ese clip
+    void LayoutCon(const std::string& refs);
     bool escAbierto = false, panelCol = false;
     std::string ordenCol;            // "" = el orden del grupo
     bool ordenAsc = false;
     std::map<std::string, float> anchos;  // de cada columna, en puntos
     float reparto = .44f;            // altura de la biblioteca
+    std::map<std::string, ImVec2>* donde = nullptr;  // para la autoprueba: en qué sitio ha quedado cada campo de Metadata
     std::vector<std::string> borrando;  // clips que se van a eliminar, a falta de confirmarlo
     // mesas de color y Stream Deck (InterfazMesas.cpp)
-    static constexpr unsigned kIdMando = 0x00020000, kIdAccion = 0x00030000;  // los números con que los conoce Tangent Hub
+    static constexpr unsigned kIdMando = 0x00020000, kIdAccion = 0x00030000, kIdEncoder = 0x00040000, kIdBoton = 0x00050000;  // los números con que los conoce Tangent Hub
     std::unique_ptr<Tangent> tangent;
     std::unique_ptr<StreamDeck> deck;
     std::string atajoEd, buscaAtajo;  // en Ajustes: la acción a la que se le está poniendo tecla, y lo que se busca
+    int CapaMesa() const;            // qué mueven ahora aros y bolas: 0 lo normal, 1 con A, 2 con B
+    std::string AvisoMesa() const;   // «con A», si está puesto
+    void PulsaMesa(int boton, bool si);
+    int capaMesaEd = 0;              // en Ajustes, la que se está cambiando
     std::string AtajoDe(const std::string& accion) const;  // «Ctrl+R», «LeftArrow»…; vacío, ninguno
     bool Haz(const std::string& accion);  // false si ahora no se puede
     Tecla TeclaDe(const std::string& accion);
@@ -101,6 +122,20 @@ private:
     std::vector<std::string> recuBase_;  // lo que ya estaba elegido, con Ctrl o Mayúsculas
     std::string reduce_;             // un clic en uno de varios elegidos lo deja solo al soltar, por si se iba a arrastrar
     void Claqueta();
+    void DialogoMarcas();
+    void VentanaMeta();
+    void MetaDe(Camara& c, float w);
+    void ProximoDe(Camara& c);       // en el «•••»: cómo se llamará el próximo clip
+    void LeeImagen(Camara& c, ImVec2 p, ImVec2 z);  // y lo que se lee en la imagen, con sus recuadros encima de 'p'
+    std::string metaEd_, metaTxt_, ancRef_, ancFoco_, cajaCoge_;
+    bool metaFoco_ = false, metaFija_ = false;
+    ImVec2 metaP_ = ImVec2(0, 0);
+    int zonaCoge_ = 0;
+    std::vector<std::string> ClipsDe(const std::string& refs) const;
+    std::vector<std::string> Rutas() const;  // los grupos elegidos
+    std::vector<int> DeRutas(const std::vector<std::string>& rutas) const;
+    void VeA(const std::string& clip);       // la cámara donde sale
+    Zona ZonaMini(const Clip& c) const;
     float AltoLinea();
     void LineaTiempo(float w, float h);
     void Teclas();
@@ -144,6 +179,9 @@ private:
     void Descarta(Camara& c);
     void GuardaEnClip(Camara& c);
     std::string defTan_, repite_;
+    bool mesaOn_[2] = {}, mesaBaja_[2] = {};  // A y B: puesto, y apretado
+    double mesaCuadro_ = 0, tMapa_ = -9;
+    bool mapaPropio_ = false;
     std::vector<std::pair<int, std::string>> teclas_;  // las de cada acción, ya entendidas, y de qué salieron
     std::map<std::string, std::string> teclasDe_;
     size_t teclasN_ = 0;
@@ -159,7 +197,7 @@ private:
     void Ficha();
     void Llegadas();                 // la lista de CDL y AMF que han llegado
     void DialogoDudas();             // lo cargado a mano que no está claro de qué clip es
-    void CargaColor(const std::vector<std::string>& entre);  // elige los archivos y los carga
+    void CargaColor(const std::vector<std::string>& entre, bool sinGuardar = false);  // elige los archivos y los carga
     std::string elegido, nuevoNombre;  // en Proyectos: la carpeta elegida y el nombre del que se crea
     bool creando = false, copiaLooks = true;
     std::vector<std::string> paraDuda;  // a qué clip va cada duda
@@ -184,7 +222,7 @@ private:
     void OpcionesCortina(Camara& c);
     void BarraEscala(FcScale& s, const InputConfig& in, float alto);
     void EligeArchivo(Camara& c);
-    void Imagen(void* t, int w, int h, ImVec2 a, ImVec2 b, float radio = 0);
+    void Imagen(void* t, int w, int h, ImVec2 a, ImVec2 b, float radio = 0, const Zona& zona = Zona());
     std::vector<std::string> ALos(const std::string& clip) const;
     void Exporta(const std::vector<std::string>& v, const std::string& titulo);
     void PegaLook(const std::vector<std::string>& v);

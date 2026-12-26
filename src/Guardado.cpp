@@ -64,6 +64,12 @@ template <size_t N> int Cual(const char* (&v)[N], const std::string& s) { for (s
 int AInt(const Fila& f, size_t i, int no = 0) { return (int)ANum(f, i, no); }
 }  // namespace
 
+Zona LeeZona(const Fila& f, size_t i) {
+    Zona z;
+    z.x = (float)std::clamp(ANum(f, i), 0., .95); z.y = (float)std::clamp(ANum(f, i + 1), 0., .95);
+    z.w = (float)std::clamp(ANum(f, i + 2, 1), .05, 1. - z.x); z.h = (float)std::clamp(ANum(f, i + 3, 1), .05, 1. - z.y);
+    return z;
+}
 void PonLook(Filas& f, const Look& l) {
     Fila v = {"look", kPipes[(int)l.p], l.cdlEnAces ? "1" : "0", l.nombre};
     v.insert(v.end(), l.salidas.begin(), l.salidas.end());
@@ -130,10 +136,16 @@ void PonClip(Filas& f, const char* tipo, const Clip& c) {
     f.F({tipo, c.id, c.falso ? "1" : "0", c.bandera ? "1" : "0", c.modificado ? "1" : "0", std::to_string(c.etiqueta), std::to_string(c.fpsTc), carpeta::Relativa(c.archivo), c.sinVideo ? "1" : "0", Num(c.in), Num(c.out), c.miniDe, c.propio ? "1" : "0", c.full ? "1" : "0"});
     if (c.desde >= 0 || c.hasta >= 0 || !c.marcas.empty() || !c.grab.empty() || !c.enlace.empty()) {
         Fila q = {"playback", Num(c.desde), Num(c.hasta), c.grab, c.enlace};
-        for (double x : c.marcas) q.push_back(Num(x));
+        for (const auto& x : c.marcas) q.push_back(Num(x.t));
         f.F(q);
+        Fila e = {"etiquetas"};
+        bool hay = false;
+        for (const auto& x : c.marcas) { e.push_back(std::to_string(x.et)); hay = hay || x.et >= 0; }
+        if (hay) f.F(e);
     }
     if (c.grabEn > 0 || c.grabSeg > 0) f.F({"grabado", Num(c.grabEn), Num(c.grabSeg)});
+    if (!c.nombre.empty() || c.ensayo) f.F({"clipname", c.nombre, c.ensayo ? "1" : "0"});
+    if (c.zona.Hay()) f.F({"zona", Num(c.zona.x), Num(c.zona.y), Num(c.zona.w), Num(c.zona.h)});
     for (const auto& d : c.d) if (!d.second.empty()) f.F({"dato", d.first, d.second});
     PonLook(f, c.look);
 }
@@ -154,9 +166,12 @@ bool LeeClip(const std::vector<Fila>& f, size_t& i, Clip& c) {
     if (i + 1 < f.size() && f[i + 1][0] == "playback") {
         const Fila& w = f[++i];
         c.desde = ANum(w, 1, -1); c.hasta = ANum(w, 2, -1); c.grab = ATexto(w, 3); c.enlace = ATexto(w, 4);
-        for (size_t k = 5; k < w.size(); ++k) c.marcas.push_back(ANum(w, k));
+        for (size_t k = 5; k < w.size(); ++k) c.marcas.push_back({ANum(w, k)});
+        if (i + 1 < f.size() && f[i + 1][0] == "etiquetas") { ++i; for (size_t k = 0; k < c.marcas.size(); ++k) c.marcas[k].et = std::clamp(AInt(f[i], k + 1, -1), -1, 6); }
     }
     if (i + 1 < f.size() && f[i + 1][0] == "grabado") { ++i; c.grabEn = std::max(0.0, ANum(f[i], 1)); c.grabSeg = std::max(0.0, ANum(f[i], 2)); }
+    if (i + 1 < f.size() && f[i + 1][0] == "clipname") { ++i; c.nombre = ATexto(f[i], 1); c.ensayo = ATexto(f[i], 2) == "1"; }
+    if (i + 1 < f.size() && f[i + 1][0] == "zona") { ++i; c.zona = LeeZona(f[i], 1); }
     for (; i + 1 < f.size() && f[i + 1][0] == "dato"; ++i) if (f[i + 1].size() > 2) c.d[f[i + 1][1]] = f[i + 1][2];
     if (i + 1 < f.size() && f[i + 1][0] == "look") { ++i; LeeLook(f, i, c.look); }
     return !c.look.nodos.empty();
@@ -170,6 +185,7 @@ std::string TextoProyecto(const Proyecto& p) {
     f.F(e);
     f.F({"corto", std::to_string(p.cortoSeg), std::to_string(p.cortoEs), std::to_string(p.reglaFalso.escena), std::to_string(p.reglaFalso.toma), std::to_string(p.reglaClaqueta.escena), std::to_string(p.reglaClaqueta.toma)});
     f.F({"alparar", std::to_string(p.alParar)});
+    f.F({"menu", std::to_string(p.menuPlay), std::to_string(p.menuFotos)});
     f.F({"grabar", std::to_string(p.codec), carpeta::Relativa(p.grabarEn)});
     for (const auto& q : p.claqueta) f.F({"claqueta", q.first, q.second});
     for (const auto& q : p.etiquetas) f.F({"etiqueta", q.davinci, q.nombre});
@@ -177,6 +193,12 @@ std::string TextoProyecto(const Proyecto& p) {
     for (const auto& q : p.grupos) { Fila v = {"grupo", q.id, q.nombre, q.f.campo, std::to_string(q.f.op), q.f.valor}; v.insert(v.end(), q.niveles.begin(), q.niveles.end()); f.F(v); }
     for (const auto& q : p.luts) f.F({"lut", q.first, q.second});
     for (const auto& q : p.looks) { f.F({"biblioteca"}); PonLook(f, q); }
+    for (const auto& q : p.sueltos) {
+        f.F({"suelto", q.nombre, q.n.despues ? "1" : "0", q.n.enCdl ? "1" : "0", q.n.aces ? "1" : "0", q.n.clase});
+        Look l;
+        l.nodos = {q.n.n};
+        PonLook(f, l);
+    }
     for (const auto& q : p.clips) PonClip(f, "clip", q);
     f.F({"vigila", carpeta::Relativa(p.vigila), std::to_string(p.alCargar)});
     for (const auto& q : p.leidos) f.F({"leido", q.first, q.second});
@@ -220,6 +242,15 @@ bool LeeProyecto(const std::string& t, Proyecto& p) {
             r.cortoSeg = AInt(q, 1, 3); r.cortoEs = AInt(q, 2) == 1;
             r.reglaFalso = {regla(3), regla(4)}; r.reglaClaqueta = {regla(5), regla(6)};
         } else if (k == "alparar") r.alParar = AInt(q, 1) == 1;
+        else if (k == "menu") { r.menuPlay = std::clamp(AInt(q, 1), 0, 2); r.menuFotos = std::clamp(AInt(q, 2), 0, 1); }
+        else if (k == "suelto" && i + 1 < f.size()) {
+            NodoSuelto s;
+            s.nombre = a;
+            s.n.despues = ATexto(q, 2) == "1"; s.n.enCdl = ATexto(q, 3) == "1"; s.n.aces = ATexto(q, 4, "1") == "1"; s.n.clase = ATexto(q, 5);
+            Look l;
+            ++i;
+            if (LeeLook(f, i, l) && l.nodos.size() == 1 && !l.nodos[0].Fijo()) { s.n.n = l.nodos[0]; s.n.hay = true; r.sueltos.push_back(s); }
+        }
         else if (k == "grabar") { r.codec = std::clamp(AInt(q, 1, 3), 0, 4); r.grabarEn = carpeta::Absoluta(ATexto(q, 2)); }
         else if (k == "claqueta" && q.size() > 2) r.claqueta[a] = q[2];
         else if (k == "etiqueta" && q.size() > 2) r.etiquetas.push_back({ColorDaVinci(a), q[2], a});

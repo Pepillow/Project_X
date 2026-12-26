@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "Lector.h"
 #include "nucleo/VideoIO.h"
 
 struct Grabacion;  // una en marcha: su cola y su hilo
@@ -47,6 +48,7 @@ public:
     void Mira(const Ojo& o);
     std::vector<uint8_t> OjoAhora() const;  // lo que hay ahora en el recuadro
     int OjoDice() const;                // −1 no se reconoce, 0 en espera, 1 grabando
+    bool Foto(const Caja& c, ImagenBgr& im) const;  // esa parte del último cuadro, para leerla
     void ParaConLaCamara();             // la que está en marcha, aunque empezara a mano
     void Para(bool trigger);            // hasta el último cuadro en REC; si no, hasta ahora. Se cierra sola, aparte
 

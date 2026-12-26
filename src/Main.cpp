@@ -572,6 +572,48 @@ void PruebaLlegan(Prueba& p) {
     Proyecto y;
     p.Di(LeeProyecto(TextoProyecto(x), y) && TextoProyecto(y) == TextoProyecto(x) && y.llegados.size() == 2 && IgualLook(y.llegados[0].antes, a.look), "la lista de lo que ha llegado se guarda con el proyecto");
 }
+void PruebaNombres(Prueba& p) {
+    fprintf(p.f, "\n== Nombres, y lo que se lee en la imagen\n");
+    NombrePartido n;
+    p.Di(ParteNombre("A_0012C006_261224_101112_a1XYZ", n) && n.reel == "A_0012" && n.clip == "C006" && ParteNombre("A012C003", n) && n.reel == "A012" && ParteNombre("B003_C012_1224AZ", n) && n.reel == "B003" && n.clip == "C012" && n.sep == "_" && !ParteNombre("42-7-3-A", n), "un clipname se parte en reel y clip, también el de RED");
+    p.Di(ReelMas("A_0012", 1) == "A_0013" && ReelMas("A099", 1) == "A100" && ReelMas("A_0001", -1) == "A_0001" && ClipNum(7) == "C007", "el reel siguiente y el clip siguiente");
+    Proyecto x = ProyectoDePrueba();
+    Clip c = x.clips[0];
+    const std::string id = c.id;
+    p.Di(x.PonNombre(c, "clip", "X_0003C021_261226") && c.id == id && c.Nombre() == "X_0003C021_261226" && c.D("reel") == "X_0003" && c.D("cnum") == "C021" && c.Cam() == 'X', "al cambiar el clipname cambian el reel, el clip y la cámara, y no su identificador");
+    p.Di(x.PonNombre(c, "cnum", "22") && c.Nombre() == "X_0003C022_261226" && x.PonNombre(c, "reel", "X_0004") && c.Nombre() == "X_0004C022_261226" && !x.PonNombre(c, "cnum", "hola") && !x.PonNombre(c, "clip", ""), "y al revés; lo que no vale no se acepta");
+    p.Di(NombreLeido("A_0012 C006") == "A_0012C006" && NombreLeido("AL0012C0O6") == "A_0012C006" && NombreLeido("A_OO12 C0I6") == "A_0012C016" && NombreLeido("A012C003") == "A012C003" && NombreLeido("A012 C003", true) == "A012_C003", "los nombres leídos en la imagen se arreglan donde solo caben cifras");
+    p.Di(NombreLeido("LOG-C4").empty() && NombreLeido("SHUTTER 172.8").empty() && NombreLeido("A_0012").empty() && NombreLeido("10:21:32:05").empty() && NombreLeido("A_0012 C0061 X").empty() && NombreLeido("CARD A 512").empty(), "y lo que no tiene forma de nombre de clip se descarta");
+    p.Di(RecLeido("STBY") == 0 && RecLeido("REC") == 1 && RecLeido("RECALL") < 0 && RecLeido("REC 709") < 0 && RecLeido("") < 0, "REC y STBY, y nada más");
+    p.Di(DatoLeido("ei", "EI 800") == "800" && DatoLeido("ei", "REI800X").empty() && DatoLeido("nd", "ND 0.6") == "0,6" && DatoLeido("nd", "ND0.0") == "0" && DatoLeido("wb", "WB 5600K +0.0") == "5600 K" && DatoLeido("tint", "WB 5600K -1.5") == "-1,5" && DatoLeido("obt", "SHUTTER 172.8") == "172,8°" && DatoLeido("fps", "FPS 25.000") == "25" && DatoLeido("ei", "FPS 25.000").empty(), "cada dato se busca por su etiqueta y queda escrito como el que llega por la señal");
+    // qué marcas se exportan
+    std::vector<const Clip*> v;
+    for (auto& k : x.clips) { k.marcas.clear(); k.falso = k.bandera = false; k.etiqueta = -1; }
+    x.clips[0].marcas = {{1, 2}, {2, -1}};
+    x.clips[1].marcas = {{1, 2}};
+    x.clips[1].bandera = true;
+    x.clips[2].marcas = {{3, 0}};
+    x.clips[2].etiqueta = 1;
+    for (const auto& k : x.clips) v.push_back(&k);
+    auto n_ = [&](int cl, int ma) { OpcionesMarcas o; o.clips = cl; o.marcas = ma; return MarcasDe(x, v, o).size(); };
+    p.Di(n_(0, 0) == 4 && n_(0, 1) == 1 && n_(0, 4) == 2 && n_(0, 2) == 1 && n_(2, 0) == 1 && n_(4, 0) == 1 && n_(3, 0) == 0, "las marcas se eligen por la etiqueta de la marca, la bandera o la etiqueta del clip");
+    for (size_t i = 0; i < 3; ++i) { Clip& k = x.clips[i]; k.d["cam"] = i == 2 ? "B" : "A"; k.nombre = std::string(i == 2 ? "B" : "A") + "_0001C00" + std::to_string(i + 1); k.d["d"] = "9"; k.d["sc"] = "90"; k.d["sh"] = "1"; k.d["tk"] = std::to_string(i == 2 ? 1 : i + 1); }
+    p.Di(n_(1, 0) == 2, "y con «la última toma», una por plano y cámara");
+    // las imágenes que se escriben
+    Imagen8 im;
+    im.w = 5; im.h = 3; im.rgb.assign(45, 200);
+    im.rgb[0] = 10;
+    ImagenF f;
+    f.w = 5; f.h = 3; f.rgb.assign(45, .5f);
+    f.rgb[3 * 5 + 1] = 1;
+    const std::string png = Png(im), tif = Tiff16(f), a = plat::ConfigPath("prueba.png"), b = plat::ConfigPath("prueba.tif");
+    EscribeSeguro(a, png);
+    EscribeSeguro(b, tif);
+    std::string e;
+    auto d1 = OpenMediaFile(a, e), d2 = OpenMediaFile(b, e);
+    DecodedFrame q1, q2;
+    p.Di(png.compare(1, 3, "PNG") == 0 && tif.compare(0, 2, "II") == 0 && d1 && d1->Next(q1) && q1.w == 5 && q1.h == 3 && d2 && d2->Next(q2) && q2.w == 5 && q2.h == 3, "el PNG y el TIFF de 16 bits se abren: " + e);
+}
 void PruebaGraba(Prueba& p) {
     fprintf(p.f, "\n== Grabar la imagen en ProRes\n");
     const int w = 1920, h = 1080, fila = 5120;
@@ -633,14 +675,14 @@ void PruebaGuardado(Prueba& p) {
     c.in = 1.0 / 3; c.out = 2.0 / 3;
     AnadeSalida(c.look);
     c.look.nodos[AnadeNodo(c.look, Nodo::Curvas)].c["r"] = {.1, 1.0 / 7, .5, .4};
-    c.desde = 1.0 / 3; c.hasta = 7; c.marcas = {.1, 2.0 / 3}; c.grab = "17"; c.grabEn = 1.5; c.grabSeg = 9; a.clips[1].enlace = "-"; c.propio = true;
+    c.desde = 1.0 / 3; c.hasta = 7; c.marcas = {{.1}, {2.0 / 3, 2}}; c.zona = {.1f, .2f, .5f, .25f}; c.nombre = "Z_0001C001"; a.clips[1].ensayo = true; a.menuPlay = 2; a.menuFotos = 1; c.grab = "17"; c.grabEn = 1.5; c.grabSeg = 9; a.clips[1].enlace = "-"; c.propio = true;
     c.look.nodos[1].g.gain[0] = 1.0 / 7;
     a.alParar = 1;
     const std::string t = TextoProyecto(a);
     Proyecto b;
     p.Di(LeeProyecto(t, b) && TextoProyecto(b) == t, "un proyecto guardado y vuelto a abrir es el mismo, " + std::to_string(t.size() / 1024) + " kB");
     p.Di(b.nombre == a.nombre && b.clips[0].D("com") == c.D("com") && b.clips[0].archivo == c.archivo && b.clips[0].in == c.in && IgualLook(b.clips[0].look, c.look) && b.clips[0].look.nodos[1].g.gain[0] == 1.0 / 7, "también con tabuladores, saltos de línea, rutas y todos los decimales");
-    p.Di(b.clips[0].desde == c.desde && b.clips[0].hasta == 7 && b.clips[0].marcas == c.marcas && b.clips[0].grab == "17" && b.clips[0].grabEn == 1.5 && b.clips[0].grabSeg == 9 && b.clips[1].enlace == "-" && b.clips[0].propio && b.clips[0].look.nodos[2].c["r"] == c.look.nodos[2].c["r"], "también in, out, marcas, enlaces y curvas");
+    p.Di(b.clips[0].desde == c.desde && b.clips[0].hasta == 7 && b.clips[0].marcas.size() == 2 && b.clips[0].marcas[1].t == 2.0 / 3 && b.clips[0].marcas[1].et == 2 && b.clips[0].marcas[0].et == -1 && b.clips[0].zona.x == c.zona.x && b.clips[0].zona.h == c.zona.h && b.clips[0].Nombre() == "Z_0001C001" && b.clips[0].id != "Z_0001C001" && b.clips[1].ensayo && !b.clips[0].ensayo && b.menuPlay == 2 && b.menuFotos == 1 && b.clips[0].grab == "17" && b.clips[0].grabEn == 1.5 && b.clips[0].grabSeg == 9 && b.clips[1].enlace == "-" && b.clips[0].propio && b.clips[0].look.nodos[2].c["r"] == c.look.nodos[2].c["r"], "también in, out, marcas con su etiqueta, la zona sin menú, el clipname, enlaces y curvas");
     {   // de la versión anterior: curvas con valores en sitios fijos y la vista «Cámara» de fábrica
         std::vector<Fila> f = LeeFilas("look\taces2\t1\tX\ts1\nnodo\thue\t\t\t0\ncurva\ths\t0.3\t0\t0\t0\t0\t0\ncurva\thh\t0\t0\t0\t0\t0\t0\nfin\n");
         Look l;
@@ -708,6 +750,7 @@ struct Escena {
     bool aguanta = false;                               // no suelta el botón: lo hace la siguiente
     std::function<bool(Interfaz&, Motor&)> listo = {};  // si aún no, espera un poco más: en un ordenador lento, lo que va por cuadros tarda
     double espera = 15;                                 // como mucho, esto
+    const char* campo = nullptr;                        // en lugar de x e y, el sitio de un campo de Metadata: la cámara y el campo
 };
 int erroresUi = 0;
 void Pulsa(ImGuiKey k, ImGuiKey con = ImGuiKey_None) {  // como si se pulsara
@@ -783,7 +826,7 @@ int ProjectXMain(int argc, char** argv) {
     if (!paq.Carga(plat::BundledPath("color.pak"), err)) return falla(err);
     auto color = CreaColorGpu();
     if (!color->Init(paq, comp->NativeDevice(), comp->NativeQueue(), err)) return falla(err);
-    if (test && (solo.empty() || solo.find(",pruebas,") != std::string::npos)) { PruebaDatos(pr); PruebaMandos(pr); PruebaEnlaces(pr); PruebaAnc(pr); PruebaLlegan(pr); PruebaGraba(pr); PruebaGuardado(pr); }
+    if (test && (solo.empty() || solo.find(",pruebas,") != std::string::npos)) { PruebaDatos(pr); PruebaMandos(pr); PruebaEnlaces(pr); PruebaAnc(pr); PruebaLlegan(pr); PruebaNombres(pr); PruebaGraba(pr); PruebaGuardado(pr); }
     if (test && solo.empty()) { PruebaColor(pr, *color, paq); PruebaCurvas(pr, *color); }
 
     IMGUI_CHECKVERSION();
@@ -868,7 +911,7 @@ int ProjectXMain(int argc, char** argv) {
     auto cdlDe = [](M& m, const char* id) { const Look& l = m.pr.Busca(id)->look; return CdlDelClip(l, l.salidas[0]); };
     std::string toma;
     static const std::vector<Escena> esc = {
-        {"01_principal", [](V&, M&) {}},
+        {"01_principal", [](V& v, M&) { v.meta = 0; }},
         {"02_ajustes_color", [](V& v, M& m) { Look l = m.cams[0].look; l.nodos[1].g.exp = .6; l.nodos[1].g.con = 1.15; l.nodos[1].g.temp = .3; m.PonLook(m.cams[0], l); v.sel = {"A012C007", "B008C007", "A012C006"}; v.capa = 0; v.escAbierto = true; }},
         {"03_sdr_hdr", [](V& v, M& m) { Look l = m.cams[0].look; AnadeNodo(l, Nodo::Hue); v.rama = AnadeSalida(l); m.PonLook(m.cams[0], l); v.nodo = (int)l.nodos.size() - 1; }},
         {"04_playback", [](V& v, M& m) { m.Reproduce("A012C007"); v.cam = 'A'; v.nodo = -1; Look l = m.LookDe(m.cams[0]); l.nodos[1].g.gain[0] = 1.15; m.PonLook(m.cams[0], l); }},
@@ -943,11 +986,11 @@ int ProjectXMain(int argc, char** argv) {
          }},
         {"disco", [](V& v, M&) { v.entradaDe = 0; }, -1, -1, -1, -1, -1, .3, [&](V&, M& m) { m.cadaDisco = 5; m.libreDisco = -1; }},
         {"17_montaje_guardado", [](V& v, M& m) { v.entradaDe = 0; }, -1, -1, -1, -1, -1, 0, [&](V&, M& m) {
-             m.mesas.bolas = 1.5; m.mesas.sop = true; m.mesas.a = "privado"; m.mesas.atajos = {{"grabar", "Ctrl+Shift+G"}, {"layout:0|A | B", "F5"}, {"marca", ""}};
+             m.mesas.bolas = 1.5; m.mesas.sop = true; m.mesas.boton[0] = {2, true, "privado"}; m.mesas.boton[1] = {1, false, ""}; m.mesas.capa[2][1] = {kAroCuadro, 0}; m.mesas.atajos = {{"grabar", "Ctrl+Shift+G"}, {"layout:0|A | B", "F5"}, {"marca", ""}};
              const std::string t = m.TextoMontaje();
              m.mesas = ConfigMesas();
              m.LeeMontaje(t);
-             pr.Di(m.mesas.bolas == 1.5 && m.mesas.sop && m.mesas.a == "privado" && m.mesas.atajos.size() == 3 && m.mesas.atajos["grabar"] == "Ctrl+Shift+G" && m.mesas.atajos["layout:0|A | B"] == "F5" && m.mesas.atajos.count("marca") && m.mesas.atajos["marca"].empty(), "lo de las mesas y los atajos de teclado se guarda");
+             pr.Di(m.mesas.bolas == 1.5 && m.mesas.sop && m.mesas.boton[0].que == 2 && m.mesas.boton[0].interruptor && m.mesas.boton[0].accion == "privado" && m.mesas.boton[1].que == 1 && !m.mesas.boton[1].interruptor && m.mesas.capa[2][1].aro == kAroCuadro && m.mesas.capa[2][1].bola == 0 && m.mesas.capa[0][0].aro == ConfigMesas().capa[0][0].aro && m.mesas.atajos.size() == 3 && m.mesas.atajos["grabar"] == "Ctrl+Shift+G" && m.mesas.atajos["layout:0|A | B"] == "F5" && m.mesas.atajos.count("marca") && m.mesas.atajos["marca"].empty(), "lo de las mesas y los atajos de teclado se guarda");
              pr.Di(m.TextoMontaje() == t && m.cams.size() == 3 && m.salidas.size() == 2, "cámaras y salidas se guardan y se recuperan");
              std::string e;
              AppConfig c;
@@ -999,7 +1042,7 @@ int ProjectXMain(int argc, char** argv) {
          }},
         {"cuadro_atras", [&](V&, M&) { Pulsa(ImGuiKey_LeftArrow, ImGuiMod_Shift); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(std::fabs(m.Tr(0)->t - .64) < .001, "Mayúsculas y flecha izquierda: diez atrás"); }},
         {"pone_in", [&](V&, M&) { Pulsa(ImGuiKey_I); }, -1, -1, -1, -1, -1, 0, [&](V&, M& m) { pr.Di(std::fabs(m.pr.Busca("A001C901")->desde - .64) < .001 && std::fabs(m.pr.Busca("B001C902")->desde - .64) < .001, "I pone el in en los dos clips"); m.IrA(0, 1.2); }},
-        {"pone_marca", [&](V&, M&) { Pulsa(ImGuiKey_M); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(m.Marcas(*m.Tr(0)).size() == 1 && std::fabs(m.Marcas(*m.Tr(0))[0] - 1.2) < .001, "M pone una marca"); m.IrA(0, 1.6); }},
+        {"pone_marca", [&](V&, M&) { Pulsa(ImGuiKey_M); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(m.Marcas(*m.Tr(0)).size() == 1 && std::fabs(m.Marcas(*m.Tr(0))[0].t - 1.2) < .001, "M pone una marca"); m.IrA(0, 1.6); }},
         {"pone_out", [&](V&, M&) { Pulsa(ImGuiKey_O); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(std::fabs(m.Out(*m.Tr(0)) - 1.64) < .001, "O pone el out, con ese cuadro dentro"); }},
         {"31_marcas", [&](V&, M&) { Pulsa(ImGuiKey_UpArrow); }, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
              pr.Di(std::fabs(m.Tr(0)->t - 1.2) < .001, "flecha arriba: a la marca anterior");
@@ -1254,7 +1297,7 @@ int ProjectXMain(int argc, char** argv) {
         {"25_menu_archivo", [](V&, M&) {}, 36, 21, 0},
         {"26_menu_archivo_fuera", [](V&, M&) {}, 700, 62, 0},
         // ---- el trigger y grabar a mano
-        {"sin_trigger", [](V&, M&) {}, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.armado, "sin ninguna entrada SDI no hay botón de trigger"); }},
+        {"sin_trigger", [](V&, M&) {}, 1680, 21, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.armado, "sin ninguna entrada SDI no hay botón de trigger"); }},
         {"con_sdi", [](V&, M& m) { SenalSimulada(true); Camara* c = m.AnadeCamara(); m.PonEntrada(*c, "sim:1", true); }, -1, -1, -1, -1, -1, .5},
         // la cámara manda sus datos por la señal
         {"52_senal_datos", [&](V& v, M& m) { SimulaCamara("sim:1", {1, false, "C_0007C003_261224_101112_a1XYZ", 1600}); v.pantalla = V::Datos; v.datosDe = 'C'; conClips = m.pr.clips.size(); }, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
@@ -1275,7 +1318,7 @@ int ProjectXMain(int argc, char** argv) {
          }},
         {"54_ficha_senal", [](V& v, M& m) { v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, .5},
         {"54_cierra", [](V&, M&) { Pulsa(ImGuiKey_Escape); }, -1, -1, -1, -1, -1, 0, [&](V& v, M&) { pr.Di(!v.entradaDe, "Esc cierra la ficha"); }},
-        {"trigger_arma", [&](V&, M& m) { conClips = m.pr.clips.size(); }, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) {
+        {"trigger_arma", [&](V&, M& m) { conClips = m.pr.clips.size(); }, 1680, 21, 0, -1, -1, 0, [&](V&, M& m) {
              pr.Di(m.armado && !m.grabando, "un clic en el trigger lo arma, sin grabar");
              Filas f("sesion");
              m.PonSesion(f);
@@ -1347,7 +1390,7 @@ int ProjectXMain(int argc, char** argv) {
              SimulaCamara("sim:1", {});
              while (m.pr.clips.size() > conClips) m.Elimina({m.pr.clips[0].id}, false);
          }},
-        {"trigger_desarma", [](V&, M&) {}, 1742, 21, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.armado && !m.grabando && m.pr.clips.size() == conClips, "otro clic lo desarma, y no se ha creado ningún clip"); m.QuitaCamara('C'); }},
+        {"trigger_desarma", [](V&, M&) {}, 1680, 21, 0, -1, -1, 0, [&](V&, M& m) { pr.Di(!m.armado && !m.grabando && m.pr.clips.size() == conClips, "otro clic lo desarma, y no se ha creado ningún clip"); m.QuitaCamara('C'); }},
         // ---- apagar un nodo, con su punto y con la tecla
         {"nodo_apaga", [&](V& v, M& m) { v.cam = 'A'; v.nodo = -1; lookA = m.cams[0].look; Look l = m.pr.looks[0]; l.nodos[1].g.exp = 1; m.cams[0].look = l; }, 1566, 335, 0, -1, -1, 0, [&](V& v, M& m) {
              pr.Di(m.cams[0].look.nodos[1].apagado && PasosDe(m.cams[0].look, "s1", 0, [](const std::string&) { return -1; }).size() == 2, "el punto apaga el nodo, y la imagen sale sin él");
@@ -1513,7 +1556,7 @@ int ProjectXMain(int argc, char** argv) {
         {"sony_cancela", [](V&, M&) {}, 1043, 606, 0, -1, -1, 2, [&](V& v, M& m) {
              pr.Di(m.sonyAceptado.empty() && !m.cams[0].red && v.entradaDe == 'A' && !v.verSony, "«Cancelar» las deja sin aceptar");
          }},
-        {"sony_otra_vez", [](V&, M&) {}, 1181, 626, 0, -1, -1, .4, [&](V& v, M&) { pr.Di(v.verSony, "y con «Condiciones» se vuelven a ver"); }},
+        {"sony_otra_vez", [](V&, M&) {}, 1181, 674, 0, -1, -1, .4, [&](V& v, M&) { pr.Di(v.verSony, "y con «Condiciones» se vuelven a ver"); }},
         {"sony_acepta", [](V&, M&) {}, 1147, 606, 0, -1, -1, 1, [&](V& v, M& m) {
              const Camara& c = m.cams[0];
              pr.Di(c.er.dentro && c.er.modelo == "ILME-FX6V" && c.dato.rec == 0 && c.dato.clip == "A004C012" && c.dato.d.at("ei") == "800" && c.dato.d.at("obt") == "180°" && c.dato.d.at("nd") == "Clear", "al aceptarlas, una FX6 contesta por red: " + (c.er.dentro ? "EI " + c.dato.d.at("ei") + ", " + c.dato.clip : c.er.nota));
@@ -1674,43 +1717,50 @@ int ProjectXMain(int argc, char** argv) {
              c.ap.clear();
              c.modelo = "ALEXA 35"; c.curva = "LogC4 · AWG4";
              while (m.pr.clips.size() > conClips) m.Elimina({m.pr.clips[0].id}, false);
-             c.ojo.on = true;
-             c.ojo.x = 1700 / 1920.; c.ojo.y = 20 / 1080.; c.ojo.w = 104 / 1920.; c.ojo.h = 32 / 1080.;
-             SimulaCamara("sim:1", {0, false, "", 800, true});
+             m.cajas.clear(); m.ojos.clear();
+             m.PonLee(c, true);
+             c.leeM = {"ei", "nd", "wb"};
+             m.armado = true;  // la primera toma, cuando aún no sabe cómo se ve grabando
+             SimulaCamara("sim:1", {0, false, "A_0012C006", 800, true});
          }, false, [](V&, M& m) { return !m.error.empty(); }},
-        {"85_ojo", [](V& v, M&) { v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, .6, [&](V&, M& m) {
+        {"85_lee_imagen", [](V& v, M&) { v.entradaDe = 'C'; }, -1, -1, -1, -1, -1, .6, [&](V&, M& m) {
              Camara& c = m.Cam('C');
-             pr.Di(!c.red && c.dato.rec < 0, "al quitar el aparato se suelta la conexión");
-             c.ojo.espera = c.graba->OjoAhora();
-             SimulaCamara("sim:1", {0, true, "", 800, true});
-         }},
-        {"86_ojo_graba", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             const Caja* q = m.CajaDe(c, "rec");
+             pr.Di(!c.red && c.dato.rec == 0 && c.recDe == Camara::Imagen_, "sin red, el REC se lee en la imagen: en espera" + (m.ErrorLector().empty() ? "" : ". " + m.ErrorLector()));
+             pr.Di(q && q->x > .4f && q->x < .6f && q->y < .08f && !q->mano, "el recuadro del REC lo encuentra solo" + (q ? ": " + N(q->x) + ", " + N(q->y) : std::string()));
+             bool suyo = false;
+             const std::string n = m.Proximo(c, &suyo);
+             pr.Di(c.dato.clip == "A_0012C006" && suyo && n == "A_0012C007", "y el clipname. En espera enseña el último, así que el próximo es " + n);
+             pr.Di(c.dato.d["ei"] == "800" && c.dato.d["nd"] == "0,6" && c.dato.d["wb"] == "5600 K", "con la metadata que se le ha pedido: EI " + c.dato.d["ei"] + ", ND " + c.dato.d["nd"] + ", " + c.dato.d["wb"]);
+             pr.Di(!c.ojo.espera.empty() && c.ojo.graba.empty(), "y ha aprendido cómo se ve en espera");
+             SimulaCamara("sim:1", {0, true, "A_0012C007", 1600, true});
+         }, false, [](V&, M& m) { Camara& c = m.Cam('C'); return c.dato.rec == 0 && !c.dato.clip.empty() && c.dato.d.count("ei") && c.dato.d.count("nd") && c.dato.d.count("wb") && !c.ojo.espera.empty(); }, 60},
+        {"86_lee_graba", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
              Camara& c = m.Cam('C');
-             c.ojo.graba = c.graba->OjoAhora();
-             m.RecuerdaOjo(c);
+             pr.Di(c.dato.rec == 1 && c.dato.clip == "A_0012C007" && c.dato.d["ei"] == "1600" && c.rec, "al grabar cambia todo, también en la primera toma: " + c.dato.clip + ", EI " + c.dato.d["ei"]);
+             pr.Di(c.graba->OjoDice() == 1, "ya sabe comparar cada cuadro: las dos muestras se diferencian en " + N(Distancia(c.ojo.espera, c.ojo.graba)));
              Camara otra, distinta;
+             otra.lee = true;
              distinta.modelo = "V-RAPTOR";
              m.TraeOjo(otra);
              m.TraeOjo(distinta);
-             pr.Di(otra.ojo == c.ojo && m.OjoDeModelo(otra) && distinta.ojo.on && distinta.ojo.graba.empty() && !m.OjoDeModelo(distinta), "el recuadro vale para las demás cámaras de ese modelo, y no para las otras");
-             pr.Di(m.TextoMontaje().find("ojode\tALEXA 35\t1\t") != std::string::npos, "y se guarda");
-             m.armado = false;
-         }},
-        {"87_ojo_listo", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
-             const Camara& c = m.Cam('C');
-             pr.Di(c.dato.rec == 1 && c.recDe == Camara::Imagen_ && !c.rec, "el REC se lee en la imagen: las dos muestras se diferencian en " + N(Distancia(c.ojo.espera, c.ojo.graba)));
+             pr.Di(otra.ojo.graba == c.ojo.graba && m.CajaDe(otra, "clip") && distinta.ojo.graba.empty() && !m.CajaDe(distinta, "clip"), "lo aprendido vale para las demás cámaras de ese modelo, y no para las otras");
              const std::string t = m.TextoMontaje();
-             const size_t p = t.find("ojo\tC\t1\t");
-             pr.Di(p != std::string::npos && t.find('\n', p) - p > 3400, "y el recuadro y las muestras se guardan");
+             pr.Di(t.find("ojode\tALEXA 35\t1\t") != std::string::npos && t.find("caja\tALEXA 35\tclip\t") != std::string::npos && t.find("lee\tC\t1\tei\tnd\twb") != std::string::npos, "y se guarda");
+             m.armado = false;
+             m.Graba(false, 'C');
+             acaba(m);
+             pr.Di(m.pr.clips[0].Nombre() == "A_0012C007", "y ese es el nombre del clip: " + m.pr.clips[0].Nombre());
+             while (m.pr.clips.size() > conClips) m.Elimina({m.pr.clips[0].id}, false);
              v.entradaDe = 0;
-             SimulaCamara("sim:1", {0, false, "", 800, true});
-         }},
+             SimulaCamara("sim:1", {0, false, "A_0012C007", 800, true});
+         }, false, [](V&, M& m) { Camara& c = m.Cam('C'); return c.dato.rec == 1 && c.dato.clip == "A_0012C007" && !c.ojo.graba.empty() && c.dato.d["ei"] == "1600"; }, 30},
         {"ojo_espera", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, {}, false, [](V&, M& m) { return m.Cam('C').dato.rec == 0; }},
         {"ojo_arma", [](V&, M& m) { m.armado = true; }, -1, -1, -1, -1, -1, .6, [&](V&, M& m) {
              pr.Di(m.Cam('C').dato.rec == 0 && !m.Cam('C').rec, "en espera, no graba");
-             SimulaCamara("sim:1", {0, true, "", 800, true});
+             SimulaCamara("sim:1", {0, true, "A_0012C008", 800, true});
          }},
-        {"ojo_rec", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(m.Cam('C').rec, "la cámara graba y se graba su clip"); SimulaCamara("sim:1", {0, false, "", 800, true}); }},
+        {"ojo_rec", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) { pr.Di(m.Cam('C').rec, "la cámara graba y se graba su clip"); SimulaCamara("sim:1", {0, false, "A_0012C008", 800, true}); }, false, [](V&, M& m) { return m.Cam('C').rec && m.Cam('C').dato.clip == "A_0012C008"; }},
         {"ojo_para", [](V&, M&) {}, -1, -1, -1, -1, -1, .6, [&](V&, M& m) {
              pr.Di(!m.grabando && m.pr.clips.size() == conClips + 1, "y para con ella");
              acaba(m);
@@ -1723,9 +1773,11 @@ int ProjectXMain(int argc, char** argv) {
              while (d && d->Next(q)) { if (!van) pri = NumeroDeCuadro(q.data.data()); ++van; }
              pr.Di(pri == (int)(recIni % 100) && van == (int)(recFin - recIni), "con los mismos cuadros que la cámara: " + std::to_string(van) + " de " + std::to_string(recFin - recIni) + ", desde el " + std::to_string(pri));
              d.reset();
+             bool suyo = false;
+             pr.Di(c.Nombre() == "A_0012C008" && c.D("reel") == "A_0012" && c.D("cnum") == "C008" && c.D("ei") == "800" && m.Proximo(m.Cam('C'), &suyo) == "A_0012C009", "y con el nombre leído en la imagen: " + c.Nombre() + ". El próximo, " + m.Proximo(m.Cam('C')));
              SimulaCamara("sim:1", {});
              m.armado = false; m.error.clear(); m.aviso.clear();
-             m.ojos.clear();
+             m.ojos.clear(); m.cajas.clear();
              while (m.pr.clips.size() > conClips) m.Elimina({m.pr.clips[0].id}, false);
              m.QuitaCamara('C');
          }, false, [](V&, M& m) { return !m.grabando; }},
@@ -1967,15 +2019,17 @@ int ProjectXMain(int argc, char** argv) {
              hub.Mueve(V::kIdMando + MBolaX, .5f);        // la bola de lift
              hub.Mueve(V::kIdMando + 12 + MAro, .125f);   // el aro de gain
              hub.Mueve(V::kIdMando + MExp, .25f);
+             hub.Mueve(V::kIdEncoder + 5, -.1f);          // y el aro del centro de una Ripple, que cuenta al revés
          }},
         {"67_tangent_mueve", [&](V& v, M&) { v.pantalla = V::Ajustes; v.ajuste = "tangent"; }, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) {
              const Look l = m.LookDe(m.Cam('A'));
              const Mandos g = v.nodo >= 0 ? l.nodos[v.nodo].g : Mandos();
              hub.Oye(100);
-             pr.Di(std::fabs(g.lift[0] - .5 * 31 / 400 * std::cos(AnguloCanal(0))) < 1e-9 && g.lift[2] > .038 && g.lift[2] < .039 && std::fabs(g.gain[1] - 1.125) < 1e-9 && std::fabs(g.exp - .25) < 1e-9, "las bolas, los aros y los mandos mueven el CDL de la cámara elegida");
+             pr.Di(std::fabs(g.lift[0] - .5 * 31 / 400 * std::cos(AnguloCanal(0))) < 1e-9 && g.lift[2] > .038 && g.lift[2] < .039 && std::fabs(g.gain[1] - 1.125) < 1e-9 && std::fabs(g.exp - .25) < 1e-9 && g.gamma[0] > 1.01, "las bolas, los aros y los mandos mueven el CDL de la cámara elegida");
              auto val = [&](unsigned k) { return hub.valores.count(V::kIdMando + k) ? hub.valores[V::kIdMando + k] : std::pair<float, bool>(-9, false); };
              pr.Di(std::fabs(val(MBolaX).first - .5) < 1e-5 && !val(MBolaX).second && std::fabs(val(14).first - 1.125) < 1e-5 && val(MSat).second && hub.textos.size() == 3 && hub.textos[0] == "Camara A", "y a la mesa le llega cómo ha quedado cada uno");
              hub.Orden(3, V::kIdMando + MBolaX);
+             hub.Orden(3, V::kIdMando + 6 + MAro);
              hub.Orden(3, V::kIdMando + 14);
              hub.Orden(3, V::kIdMando + MExp);
              hub.Orden(8, V::kIdAccion + 60);
@@ -2052,6 +2106,321 @@ int ProjectXMain(int argc, char** argv) {
              std::filesystem::remove_all("C:\\PruebaProjectX", e);
 #endif
          }, false, [](V&, M&) { return !plat::Buscando(); }, 60},
+        // ---- la letra de la cámara, los nombres y la metadata de cada entrada
+        {"100_letra", [&](V& v, M& m) {
+             v.pantalla = V::Principal; v.meta = 2; v.cam = 'A'; v.capa = -1; v.nodo = -1; v.layout = 0; v.sel.clear(); m.aviso.clear(); m.VuelveADirecto();
+             v.foco = "g1\x1f" "3\x1f" "42"; m.pr.cortoSeg = 0; m.pr.alParar = 0;
+             conClips = m.pr.clips.size();
+             Camara &a = m.cams[0], &b = m.cams[1];
+             pr.Di(!m.PonLetra(a, 'B') && m.PonLetra(a, 'D') && LetraDe('A') == 'D' && NombreDe('A') == "Cámara D" && m.PorLetra('D') == &a && !m.PorLetra('A'), "la letra de una cámara se cambia, y no se puede repetir");
+             m.PonMeta(a, "reel", "D_0021"); m.PonMeta(b, "reel", "B_0009"); m.PonMeta(b, "cnum", "4");
+             pr.Di(m.Proximo(a) == "D_0021C001" && m.Proximo(b) == "B_0009C004", "sin que lo diga la cámara, el próximo clip se hace con su reel y su clip: " + m.Proximo(a) + " y " + m.Proximo(b));
+             m.PonMeta(a, "cnum", "C012");
+             m.TarjetaNueva(a);
+             pr.Di(m.Proximo(a) == "D_0022C001", "«Tarjeta nueva» pasa al reel siguiente y el clip vuelve a C001");
+             a.nombra = 1; a.sep = "-"; a.cps = {"sc", "sh", "tk", "cam"};
+             const std::string q = m.pr.claqueta["sc"] + "-" + m.pr.claqueta["sh"] + "-" + m.pr.claqueta["tk"] + "-D";
+             pr.Di(m.Proximo(a) == q, "o con los campos que se elijan: " + m.Proximo(a));
+             const std::string t = m.TextoMontaje();
+             m.LeeMontaje(t);
+             pr.Di(m.TextoMontaje() == t && m.cams[0].L() == 'D' && m.cams[0].nombra == 1 && m.cams[0].sep == "-" && m.cams[0].cps.size() == 4, "y se guarda");
+             v.entradaDe = 'A';
+         }, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) { m.cams[0].nombra = 0; v.entradaDe = 0; m.cams[0].reel = "D_0022"; m.cams[0].cl = 1; m.cams[1].reel = "B_0009"; m.cams[1].cl = 4; }},
+        {"101_metadata", [&](V&, M& m) { m.PonMeta(m.cams[0], "lens", "Signature 40"); }, 0, 0, 0, -1, -1, 0, {}, false, {}, 0, "Areel"},
+        {"meta_escribe", [](V&, M&) { ImGui::GetIO().AddInputCharactersUTF8("D_0030"); }, -1, -1, -1, -1, -1, .2, [&](V&, M&) { Pulsa(ImGuiKey_Enter); }},
+        {"meta_escrita", [](V&, M&) {}, -1, -1, -1, -1, -1, .2, [&](V&, M& m) { pr.Di(m.cams[0].reel == "D_0030" && m.cams[0].cl == 1, "un clic en el reel de la entrada y se escribe: " + m.cams[0].reel); }},
+        {"meta_otra", [](V&, M&) {}, 0, 0, 0, -1, -1, 0, {}, false, {}, 0, "Acnum"},
+        {"meta_flecha", [](V&, M&) { Pulsa(ImGuiKey_UpArrow); }, -1, -1, -1, -1, -1, .2, [&](V&, M&) { Pulsa(ImGuiKey_UpArrow); }},
+        {"meta_flecha_2", [](V&, M&) {}, -1, -1, -1, -1, -1, .2, [&](V&, M& m) { pr.Di(m.cams[0].cl == 3 && m.Proximo(m.cams[0]) == "D_0030C003", "y con ↑ en el clip, uno más cada vez: " + m.Proximo(m.cams[0])); Pulsa(ImGuiKey_Enter); }},
+        {"102_metadata_menu", [](V&, M&) {}, 403, 509, 0},
+        {"meta_menu_fuera", [](V&, M&) {}, 700, 62, 0},
+        // ---- ensayo
+        {"103_ensayo", [&](V& v, M& m) { toma = m.pr.claqueta["tk"]; m.aviso.clear(); pr.Di(v.Haz("ensayo"), "la tecla E graba un ensayo"); }, -1, -1, -1, -1, -1, 1.2, [&](V& v, M& m) {
+             pr.Di(m.grabando && m.ensayo && m.cams[0].rec && m.cams[1].rec && m.Proximo(m.cams[0]) == "D_0030C003", "graban todas, y no gasta número de clip");
+             v.Haz("grabar");
+             pr.Di(m.grabando && !m.ensayo && m.pr.clips.size() == conClips + 2 && m.pr.clips[0].ensayo && m.pr.clips[1].ensayo && m.pr.Valor(m.pr.clips[0], "tk") == "Ensayo" && m.pr.claqueta["tk"] == toma, "«Grabar» lo cierra y empieza la buena; la toma sigue igual: " + m.pr.clips[0].Nombre() + " y " + m.pr.clips[1].Nombre());
+         }},
+        {"104_buena", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             m.Graba(false);
+             const Clip *a = m.pr.Busca("D_0030C003"), *b = m.pr.Busca("B_0009C004");
+             pr.Di(a && b && !a->ensayo && a->Cam() == 'D' && a->D("reel") == "D_0030" && a->D("cnum") == "C003" && a->D("lens") == "Signature 40" && m.Proximo(m.cams[0]) == "D_0030C004" && m.Proximo(m.cams[1]) == "B_0009C005", "los buenos llevan su nombre y su metadata, y el próximo es el siguiente: " + m.Proximo(m.cams[0]));
+             std::vector<std::string> notas;
+             OpcionesExportar o;
+             o.csv = o.edl = o.cdl = true;
+             std::vector<const Clip*> v;
+             for (int i = 0; i < 4; ++i) v.push_back(&m.pr.clips[i]);
+             int con = 0;
+             for (const auto& x : PreparaExportar(m.pr, v, o, notas, nullptr, true)) con += x.nombre.find(".cdl") != std::string::npos;
+             pr.Di(con == 2 && !notas.empty(), "los ensayos no van en los CDL: no tienen original de cámara");
+             m.Reproduce("D_0030C003");
+             pr.Di(m.cams[0].play == "D_0030C003" && m.cams[1].play == "B_0009C004", "en playback, cada clip sale en la cámara de su letra");
+             m.Pausa(0, true);
+         }},
+        // ---- J, K y L
+        {"jkl", [&](V&, M& m) {
+             m.VuelveADirecto();
+             Clip k = m.pr.clips[0];
+             k.id = "D_0050C001"; k.nombre.clear(); k.archivo = video; k.in = 0; k.out = 2; k.grab.clear(); k.grabSeg = k.grabEn = 0; k.desde = k.hasta = -1; k.marcas.clear(); k.propio = false; k.sinVideo = false; k.d["cam"] = "D"; k.d["tc"] = "10:00:00:00"; k.fpsTc = 25; k.zona = Zona();
+             m.pr.clips.push_back(k);
+             m.Reproduce("D_0050C001");
+             Pulsa(ImGuiKey_L);
+         }, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) {
+             auto mide = [&](double seg) {  // sin dibujar: cuánto anda la cabeza, y si la imagen va con ella
+                 const Transporte& t = *m.Tr(0);
+                 m.Cuadro();  // lo que haya tardado en dibujarse la interfaz no cuenta
+                 double anda = 0, ant = t.t;
+                 const auto t0 = std::chrono::steady_clock::now();
+                 while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < seg) { m.Cuadro(); m.FinCuadro(); double d = t.t - ant; if (d > 1) d -= 2; if (d < -1) d += 2; anda += d; ant = t.t; std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+                 return anda / seg;
+             };
+             pr.Di(m.Tr(0)->vel == 2, "L, con el clip en marcha, dobla la velocidad");
+             const double dos = mide(1.5);
+             v.Haz("adelante");
+             const double cuatro = mide(1);
+             v.Haz("atras");
+             const double menos = mide(1.5);
+             pr.Di(m.Tr(0)->vel == -1 && std::fabs(dos - 2) < .3 && std::fabs(cuatro - 4) < .7 && std::fabs(menos + 1) < .25, "va a 2, a 4 y, con J, hacia atrás: " + N(dos) + ", " + N(cuatro) + " y " + N(menos));
+             if (!video.empty()) { const double s = std::fabs(PosClip(m, 0) - m.Tr(0)->t); pr.Di(s < .3 || s > 1.7, "y la imagen va con la cabeza, también hacia atrás: a " + N(s) + " s"); }
+             v.Haz("alto");
+             pr.Di(m.Tr(0)->pausa && m.Tr(0)->vel == 1, "K para, y vuelve a la velocidad normal");
+             m.IrA(0, .5);
+         }},
+        // ---- marcas con etiqueta, y exportarlas
+        {"105_marcas", [&](V&, M& m) {
+             m.PonMarca(0); m.EtiquetaMarca(0, .5, 1);
+             m.IrA(0, 1.2); m.PonMarca(0);
+             m.pr.Busca("D_0050C001")->zona = {.25f, .25f, .5f, .5f};
+         }, -1, -1, -1, -1, -1, .4, [&](V& v, M& m) {
+             const auto x = m.pr.Busca("D_0050C001")->marcas;
+             pr.Di(x.size() == 2 && x[0].et == 1 && x[1].et == -1, "una marca lleva su etiqueta y la otra no");
+             v.AbreMenu("marca", "0" + Num(.5));
+         }},
+        {"106_menu_marca", [](V&, M&) {}, 700, 62, -1, -1, -1, .3, [&](V&, M&) { Pulsa(ImGuiKey_Escape); }},
+        {"menu_marca_fuera", [](V&, M&) {}, -1, -1, -1, -1, -1, .2},
+        {"107_exportar_marcas", [](V& v, M&) { v.marcasClips = {"D_0050C001", "B_0009C004"}; v.marcasTitulo = "2 clips"; v.marcasOn = true; v.om = OpcionesMarcas(); }, -1, -1, -1, -1, -1, .4, [&](V& v, M& m) {
+             v.marcasOn = false;
+             carpeta::CreaTodas(carpeta::En("Exportar/Marcas"));
+             for (const auto& f : carpeta::Lista(carpeta::En("Exportar/Marcas"))) carpeta::Borra(carpeta::En("Exportar/Marcas/" + f.nombre));
+             OpcionesMarcas o;
+             o.imagen = 2; o.formato = 2;
+             pr.Di(m.ExportaMarcas({"D_0050C001"}, o), "empieza a exportar las marcas");
+         }},
+        {"marcas_tiff", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             const std::string d = carpeta::En("Exportar/Marcas/");
+             int bien = 0, logs = 0;
+             std::string lista, e;
+             for (const auto& f : carpeta::Lista(d)) { auto q = OpenMediaFile(d + f.nombre, e); DecodedFrame x; bien += q && q->Next(x) && x.w == (video.empty() ? 960 : 320) && x.h == (video.empty() ? 540 : 180);  // la mitad del vídeo de prueba
+                 logs += f.nombre.find("_log.tif") != std::string::npos; lista += " " + f.nombre; }
+             pr.Di(bien == 4 && logs == 2 && m.error.empty(), "dos marcas, con look y en log, en TIFF y sin el menú de la cámara:" + lista + (m.error.empty() ? "" : ". " + m.error));
+             OpcionesMarcas o;
+             o.marcas = 3; o.menu = 1; o.formato = 1; o.nombre = 1;
+             m.ExportaMarcas({"D_0050C001"}, o);
+         }, false, [](V&, M& m) { return !m.Exportando(); }, 60},
+        {"marcas_png", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
+             const std::string d = carpeta::En("Exportar/Marcas/");
+             int bien = 0;
+             std::string n, e;
+             for (const auto& f : carpeta::Lista(d)) if (f.nombre.find(".png") != std::string::npos) { auto q = OpenMediaFile(d + f.nombre, e); DecodedFrame x; bien += q && q->Next(x) && x.w == 640 && x.h == 360; n += f.nombre; }
+             pr.Di(bien == 1 && n.find("_D_0050C001_10h00m00s13.png") != std::string::npos, "solo la de una etiqueta, con el menú, en PNG: " + n);
+             m.VuelveADirecto();
+             m.pr.cortoSeg = 3;
+         }, false, [](V&, M& m) { return !m.Exportando(); }, 60},
+        // ---- cambiar el nombre de un clip cambia el de su vídeo
+        {"renombra", [](V&, M&) {}, -1, -1, -1, -1, -1, 0, [&](V&, M& m) {
+             const std::string d = prueba + "/nombres";
+             carpeta::CreaTodas(d);
+             EscribeSeguro(d + "/D_0050C009.mov", "x"); EscribeSeguro(d + "/ajeno.mov", "x");
+             Clip k = m.pr.clips[0];
+             k.id = "D_0050C009"; k.nombre.clear(); k.propio = true; k.archivo = d + "/D_0050C009.mov"; m.pr.clips.push_back(k);
+             k.id = "D_0050C010"; k.propio = false; k.archivo = d + "/ajeno.mov"; m.pr.clips.push_back(k);
+             pr.Di(m.Renombra("D_0050C009", "cnum", "C077").empty() && m.pr.Busca("D_0050C009")->Nombre() == "D_0050C077" && carpeta::Existe(d + "/D_0050C077.mov") && !carpeta::Existe(d + "/D_0050C009.mov") && m.pr.Busca("D_0050C009")->archivo.find("D_0050C077.mov") != std::string::npos, "al cambiar el clip cambia también el nombre del vídeo que grabó el programa");
+             pr.Di(m.Renombra("D_0050C010", "clip", "D_0050C078").empty() && carpeta::Existe(d + "/ajeno.mov") && m.pr.Busca("D_0050C010")->archivo.find("ajeno.mov") != std::string::npos, "un vídeo de fuera no se toca");
+             pr.Di(!m.Renombra("D_0050C010", "cnum", "ocho").empty(), "lo que no vale, se dice: " + m.Renombra("D_0050C010", "cnum", "ocho"));
+             m.Elimina({"D_0050C009", "D_0050C010"}, false);
+         }},
+        // ---- la imagen sin el menú de la cámara
+        {"108_zona", [&](V& v, M& m) {
+             SenalSimulada(true); SimulaCamara("sim:1", {});
+             Camara* c = m.AnadeCamara();
+             m.PonEntrada(*c, "sim:1", true);
+             LayoutConfig l;
+             l.name = "Sin menú";
+             LayerConfig k;
+             k.id = 1; k.input = 2; k.vista = 2; k.sinMenu = true;
+             l.layers = {k};
+             m.cfg.layouts.push_back(l);
+             m.PonZona(2, {.25f, .25f, .5f, .5f});
+             v.layout = (int)m.cfg.layouts.size() - 1; v.capa = 0; v.cam = 'C';
+             m.salidas[0].toma = "sim:2"; m.salidas[0].layout = "Sin menú"; m.salidas[0].directo = true; m.salidas[0].reinicia = true;
+         }, -1, -1, -1, -1, -1, 3, [&](V& v, M& m) {
+             const SalidaSimulada a = UltimoCuadro("sim:2");
+             int peor = 0;
+             if (a.w == 1920) for (int x = 20; x < 1900; x += 97) peor = std::max(peor, std::abs(Y210(a.datos, a.fila, x, 500) - (int)std::lround(64 + (480 + x / 2. - .25) * 876 / 1919)));
+             pr.Di(a.w == 1920 && peor <= 2, "«Sin menú» llena la capa con la zona marcada: a menos de " + std::to_string(peor) + " sobre 1023 de donde toca");
+             const Clip* cl = nullptr;
+             for (const auto& x : m.pr.clips) if (x.id == "D_0050C001") cl = &x;
+             pr.Di(cl && m.ZonaClip(*cl).w == .5f && m.TextoMontaje().find("\t0.25\t0.25\t0.5\t0.5") != std::string::npos, "la zona se guarda con la cámara, y cada clip lleva la suya");
+             v.MarcaZona(0);
+         }},
+        {"109_marca_zona", [](V&, M&) {}, -1, -1, -1, -1, -1, .5, [&](V& v, M& m) { pr.Di(v.zonaCapa == 1 && m.marcando == 2 && m.ZonaDe(m.cfg.layouts.back().layers[0]).w == 1, "mientras se marca se ve la imagen entera, solo en el lienzo"); }},
+        {"zona_arrastra", [](V&, M&) {}, 660, 780, 0, 600, 780, .3, [&](V& v, M&) { pr.Di(v.zonaEd.x < .24f && v.zonaEd.x + v.zonaEd.w > .749f && v.zonaEd.x + v.zonaEd.w < .751f && std::fabs(v.zonaEd.y - .25f) < .01f, "el borde se arrastra encima de la imagen: " + N(v.zonaEd.x) + ", " + N(v.zonaEd.w)); }},
+        {"zona_usa", [](V&, M&) {}, 850, 825, 0, -1, -1, .3, [&](V& v, M& m) { pr.Di(v.zonaCapa < 0 && m.marcando < 0 && m.cams[2].zona.x == v.zonaEd.x && m.cfg.layouts.back().layers[0].sinMenu, "«Usar esta zona» la deja puesta para esa cámara"); m.PonZona(2, {.25f, .25f, .5f, .5f}); m.armado = true; SimulaCamara("sim:1", {1, false, "C_0007C020_261226_101112_a1XYZ", 800}); }},
+        // un ensayo, y la cámara entra en REC
+        {"ensayo_sdi", [](V& v, M&) { v.Haz("ensayo"); }, -1, -1, -1, -1, -1, .8, [&](V&, M& m) { pr.Di(m.ensayo && m.cams[2].rec, "un ensayo con una cámara por SDI"); SimulaCamara("sim:1", {1, true, "C_0007C020_261226_101112_a1XYZ", 800}); }},
+        {"ensayo_rec", [](V&, M&) {}, -1, -1, -1, -1, -1, 1, [&](V&, M& m) {
+             pr.Di(!m.ensayo && m.cams[2].rec && !m.cams[0].rec && !m.cams[1].rec, "si la cámara graba, el ensayo se cierra solo y empieza su toma");
+             SimulaCamara("sim:1", {1, false, "C_0007C021_261226_101112_a1XYZ", 800});
+         }},
+        {"ensayo_rec_fin", [](V&, M&) {}, -1, -1, -1, -1, -1, .6, [&](V&, M& m) {
+             acaba(m);
+             const Clip *a = m.pr.Busca("C_0007C020_261226_101112_a1XYZ"), *e = nullptr;
+             for (const auto& x : m.pr.clips) if (!e && x.ensayo && x.Cam() == 'C') e = &x;
+             pr.Di(a && !a->sinVideo && !a->ensayo && e && !e->sinVideo && e->Dur() > 2.5, "los dos clips tienen su imagen, y el ensayo empieza unos segundos antes: " + (e ? N(e->Dur()) : std::string("no está")) + " s");
+             m.armado = false;
+             SimulaCamara("sim:1", {});
+         }},
+        // ---- LUT de calibración, solo en su salida
+        {"110_calibracion", [&](V&, M& m) {
+             const std::string f = prueba + "/Del revés.cube";
+             std::string t = "LUT_3D_SIZE 2\n", n, e;
+             for (int i = 0; i < 8; ++i) t += std::string(i & 1 ? "0 " : "1 ") + (i & 2 ? "0 " : "1 ") + (i & 4 ? "0\n" : "1\n");
+             EscribeSeguro(f, t);
+             pr.Di(m.CargaCalibracion(f, n, e) && n == "Del revés" && m.Calibraciones() == std::vector<std::string>({"Del revés"}), "se carga un LUT de calibración: " + n + e);
+             Salida& s = m.AnadeSalida();
+             s.toma = "sim:3"; s.layout = "Sin menú"; s.lut = n;
+         }, -1, -1, -1, -1, -1, 3, [&](V&, M& m) {
+             const SalidaSimulada a = UltimoCuadro("sim:2"), b = UltimoCuadro("sim:3");
+             int peor = 0;
+             if (a.w == 1920 && b.w == 1920) for (int x = 20; x < 1900; x += 97) peor = std::max(peor, std::abs(1004 - Y210(a.datos, a.fila, x, 500) - Y210(b.datos, b.fila, x, 500)));
+             pr.Di(a.w && b.w && peor <= 2, "se aplica en esa salida y en la otra no: " + std::to_string(peor) + " sobre 1023 de error");
+             const std::string t = m.TextoMontaje();
+             m.LeeMontaje(t);
+             pr.Di(m.salidas[1].lut == "Del revés" && m.TextoMontaje() == t, "y se guarda");
+         }},
+        // ---- el montaje en un archivo
+        {"montaje_archivo", [](V&, M&) {}, -1, -1, -1, -1, -1, 0, [&](V&, M& m) {
+             m.cams[1].ap = {{"cam", "10.0.0.7", "dit", "secreta"}};
+             m.cams[1].ap[0].huella = "HUELLA";
+             m.router.marca = "vh"; m.router.ip = "10.0.0.9"; m.router.clave = "otra secreta";
+             m.sonyAceptado = "26/12/2026";
+             m.mesas.bolas = 1.7;
+             const std::string t = m.TextoCompartir();
+             pr.Di(t.find("secreta") == std::string::npos && t.find("HUELLA") == std::string::npos && t.find("26/12/2026") == std::string::npos && t.find("10.0.0.7") != std::string::npos, "el archivo del montaje no lleva contraseñas, huellas ni las condiciones de Sony");
+             const size_t salidas = m.salidas.size(), layouts = m.cfg.layouts.size(), clips = m.pr.clips.size();
+             m.QuitaSalida(1);
+             m.QuitaCamara('C');
+             m.cfg.layouts.pop_back();
+             m.mesas.bolas = 1;
+             m.PonLetra(m.cams[0], 'E');
+             std::string e;
+             pr.Di(m.LeeCompartido(t, e) && m.salidas.size() == salidas && m.cams.size() == 3 && m.cfg.layouts.size() == layouts && m.mesas.bolas == 1.7 && m.cams[0].L() == 'D' && m.pr.clips.size() == clips, "al cargarlo vuelven cámaras, salidas, layouts y mesas, y los clips no se tocan" + (e.empty() ? "" : ": " + e));
+             pr.Di(m.cams[1].ap.size() == 1 && m.cams[1].ap[0].clave == "secreta" && m.router.clave == "otra secreta" && m.sonyAceptado == "26/12/2026", "y las contraseñas de este ordenador se quedan");
+             pr.Di(!m.LeeCompartido("hola", e) && !e.empty(), "un archivo que no es un montaje no cambia nada: " + e);
+             m.cams[1].ap.clear(); m.router = ConfigRouter(); m.sonyAceptado.clear(); m.mesas = ConfigMesas(); m.aviso.clear(); m.error.clear();
+             m.QuitaSalida(1); m.QuitaCamara('C'); m.cfg.layouts.pop_back();
+             m.salidas[0].toma.clear(); m.salidas[0].directo = false; m.salidas[0].reinicia = true; m.salidas[0].layout = m.cfg.layouts[0].name;
+         }},
+        // ---- las teclas valen donde ha sido el último clic
+        {"ultimo_capa", [](V& v, M& m) { v.meta = 0; v.layout = 0; v.capa = -1; v.cam = 'B'; v.sel = {"A012C006"}; m.cfg.layouts[0] = LayoutsDeFabrica()[0]; m.CargaRef('1', "A012C002"); m.CargaRef('2', "A012C003"); }, 660, 770, 0, -1, -1, .2, [&](V& v, M&) {
+             pr.Di(v.ultimo == V::EnCapas && v.capa >= 0 && v.cam == 'A', "un clic en una capa elige también su cámara");
+             Pulsa(ImGuiKey_Delete);
+         }},
+        {"111_ultimo_supr", [](V&, M&) {}, -1, -1, -1, -1, -1, .2, [&](V& v, M& m) { pr.Di(m.cfg.layouts[0].layers.size() == 1 && v.borrando.empty() && v.sel.size() == 1, "Supr borra la capa, y no pregunta por el clip elegido en la biblioteca"); m.cfg.layouts[0] = LayoutsDeFabrica()[0]; }},
+        {"ultimo_clip", [](V&, M&) {}, 420, 217, 0, -1, -1, .2, [&](V& v, M&) { pr.Di(v.ultimo == V::EnBiblioteca && v.sel == std::vector<std::string>({"A012C006"}), "un clic en un clip"); v.capa = 0; Pulsa(ImGuiKey_Delete); }},
+        {"ultimo_clip_supr", [](V&, M&) {}, -1, -1, -1, -1, -1, .2, [&](V& v, M& m) { pr.Di(v.borrando == std::vector<std::string>({"A012C006"}) && m.cfg.layouts[0].layers.size() == 2, "y Supr pregunta por él, y deja la capa"); Pulsa(ImGuiKey_Escape); }},
+        {"ultimo_ref", [](V&, M&) {}, 390, 960, 0, -1, -1, .2, [&](V& v, M&) { pr.Di(v.ultimo == V::EnReferencias && v.refSel.size() == 1, "un clic en una referencia: " + v.refSel); Pulsa(ImGuiKey_A, ImGuiMod_Ctrl); }},
+        {"112_refs_todas", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) {
+             pr.Di(v.refSel.size() == 2 && v.sel.size() == 1, "Ctrl+A elige todas las referencias, no los clips");
+             m.portapapeles = m.pr.looks[0]; m.portapapeles.nodos[1].g.exp = .77; m.hayPortapapeles = true;
+             const Look era = m.pr.Busca("A012C002")->look;
+             Pulsa(ImGuiKey_V, ImGuiMod_Ctrl);
+             antesDeCargar = era;
+         }},
+        {"113_refs_menu", [](V& v, M&) { v.AbreMenu("refs", "1"); }, 700, 62, -1, -1, -1, .3, [&](V& v, M& m) {
+             pr.Di(IgualLook(m.pr.Busca("A012C002")->look, antesDeCargar) && m.LookDeClip("A012C002").nodos[1].g.exp == .77 && m.LookDeClip("A012C003").nodos[1].g.exp == .77, "pegar un look en las referencias no lo pasa a la biblioteca hasta que se guarda");
+             m.borrador.clear();
+             v.LayoutCon(v.refSel);
+             pr.Di(m.cfg.layouts.back().layers.size() == 2 && m.cfg.layouts.back().name == "Ref 1 + 2", "un layout con ellas: " + m.cfg.layouts.back().name);
+             Pulsa(ImGuiKey_Escape);
+         }},
+        {"114_layout_refs", [](V&, M&) {}, -1, -1, -1, -1, -1, .8, [&](V& v, M& m) { m.cfg.layouts.pop_back(); v.layout = 0; v.capa = -1; }},
+        {"ultimo_ref_supr", [](V&, M&) {}, 390, 960, 0, -1, -1, .2, [&](V&, M&) { Pulsa(ImGuiKey_A, ImGuiMod_Ctrl); }},
+        {"ultimo_ref_supr_2", [](V&, M&) { Pulsa(ImGuiKey_Delete); }, -1, -1, -1, -1, -1, .2, [&](V& v, M& m) { pr.Di(m.refs.empty() && v.borrando.empty() && m.pr.Busca("A012C002"), "Supr quita las referencias, y sus clips siguen en la biblioteca"); }},
+        // ---- comparar un clip con lo que se está viendo
+        {"115_comparar", [&](V& v, M& m) { m.aviso.clear(); v.Compara('A', "A012C002"); }, -1, -1, -1, -1, -1, .8, [&](V& v, M& m) {
+             pr.Di(m.refs.size() == 1 && m.cams[0].con == '1' && v.Comparando(m.cams[0]) && m.aviso.empty(), "«Comparar con» carga el clip de referencia y pone la cortinilla en esa cámara, sin avisos");
+             v.Compara('A', "A012C003");
+             pr.Di(m.refs.size() == 2 && m.cams[0].con == '2', "con otro clip, otra referencia");
+             m.cams[0].cortina = false; m.cams[0].con = 0;
+             while (!m.refs.empty()) m.QuitaRef(m.refs[0].id);
+         }},
+        // ---- desplegables
+        {"menu_clip_raton", [](V& v, M&) { v.sel = {"A012C006"}; }, 700, 62, -1, -1, -1, .2},
+        {"116_menu_clip", [](V& v, M&) { v.AbreMenu("clip", "A012C006"); }},
+        {"117_menu_clip_look", [](V&, M&) {}, 760, 221, -1, -1, -1, .8},
+        {"menu_clip_fuera", [](V&, M&) { Pulsa(ImGuiKey_Escape); }, -1, -1, -1, -1, -1, .2, [&](V&, M&) { Pulsa(ImGuiKey_Escape); }},
+        // ---- varios grupos a la vez
+        {"118_grupos", [](V& v, M&) { v.sel.clear(); v.foco = "g1\x1f" "2"; v.focoMas = {"g1\x1f" "3\x1f" "41"}; }, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) {
+             const size_t a = m.pr.DeRuta(v.foco).size(), b = m.pr.DeRuta(v.focoMas[0]).size();
+             pr.Di(a && b && v.Visibles() == a + b, "con varios grupos elegidos se ven los clips de todos: " + std::to_string(a) + " y " + std::to_string(b));
+             Filas f("sesion");
+             v.PonSesion(f);
+             v.focoMas.clear(); v.meta = 1;
+             v.LeeSesion(LeeFilas(f.Fin()), false);
+             pr.Di(v.focoMas.size() == 1 && v.meta == 0, "y se recuerda al volver a abrir");
+             v.focoMas.clear(); v.foco = "g1\x1f" "3\x1f" "42";
+         }},
+        // ---- un nodo suelto en Looks
+        {"119_sueltos", [&](V& v, M& m) {
+             Look l = m.pr.looks[0];
+             const int i = AnadeNodo(l, Nodo::Hue);
+             l.nodos[i].c["hs"] = {0, .3, .5, 0};
+             m.cams[0].look = m.cams[0].enviado = m.pr.looks[0];
+             pr.Di(m.GuardaSuelto(l, i) && m.pr.sueltos.size() == 1, "un nodo se guarda suelto en Looks: " + (m.pr.sueltos.empty() ? "" : m.pr.sueltos[0].nombre));
+             v.cam = 'A'; v.izq = 1;
+             int d = -1;
+             const std::string q = m.PonSuelto(m.cams[0], 0, &d);
+             pr.Di(d >= 0 && m.cams[0].look.nodos.size() == m.pr.looks[0].nodos.size() + 1 && m.cams[0].look.nodos[d].c["hs"] == l.nodos[i].c["hs"], "y se añade a un look sin cambiar lo demás: " + q);
+             pr.Di(m.PonSuelto(m.cams[0], 0, &d).find("ya estaba") != std::string::npos, "dos veces, no");
+             Proyecto p2;
+             pr.Di(LeeProyecto(TextoProyecto(m.pr), p2) && p2.sueltos.size() == 1 && IgualNodo(p2.sueltos[0].n.n, m.pr.sueltos[0].n.n), "y se guarda con el proyecto");
+         }, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) { v.izq = 0; m.pr.sueltos.clear(); m.cams[0].look = m.cams[0].enviado = m.pr.looks[0]; v.nodo = -1; }},
+        // ---- los botones A y B de la mesa, y qué mueve cada aro
+        {"120_mesa_ab", [&](V& v, M& m) {
+             v.cam = 'A'; v.nodo = -1;
+             ConfigMesas& c = m.mesas;
+             c = ConfigMesas();
+             pr.Di(!c.boton[0].que && !c.boton[1].que, "A y B vienen sin uso");
+             c.boton[0] = {1, false, ""};
+             c.capa[1][0].aro = 0; c.capa[1][1].aro = 0; c.capa[1][2].aro = 0; c.capa[1][0].bola = 0;
+             v.PulsaMesa(0, true);
+             pr.Di(v.CapaMesa() == 1 && v.AvisoMesa() == "con A", "«Botón»: mientras se aprieta, los aros cambian, y arriba lo dice");
+         }, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) {
+             v.PulsaMesa(0, false);
+             pr.Di(v.CapaMesa() == 0 && v.AvisoMesa().empty(), "al soltarlo, vuelven");
+             m.mesas.boton[1] = {1, true, ""};
+             v.PulsaMesa(1, true); v.PulsaMesa(1, false);
+             const bool puesto = v.CapaMesa() == 2;
+             v.PulsaMesa(1, true); v.PulsaMesa(1, false);
+             pr.Di(puesto && v.CapaMesa() == 0, "«Interruptor»: una pulsación lo pone y otra lo quita");
+             m.mesas.boton[1] = {2, true, "limpio"};
+             v.PulsaMesa(1, true); v.PulsaMesa(1, false);
+             const int vi = m.cams[0].vista;
+             v.PulsaMesa(1, true); v.PulsaMesa(1, false);
+             pr.Di(vi == 2 && m.cams[0].vista == 0, "también con una acción, como ver limpio");
+             m.mesas = ConfigMesas();
+             v.pantalla = V::Ajustes; v.ajuste = "tangent"; m.mesas.boton[0] = {1, true, ""}; v.capaMesaEd = 1;
+         }},
+        {"121_ajustes_mesa", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V& v, M&) { v.ajuste = "grabacion"; }},
+        {"122_ajustes_grabacion", [](V&, M&) {}, -1, -1, -1, -1, -1, .3, [&](V& v, M& m) {
+             v.pantalla = V::Principal; m.mesas = ConfigMesas(); v.capaMesaEd = 0;
+             m.PonLetra(m.cams[0], 'A');
+             std::vector<std::string> fuera;
+             for (size_t i = 0; i < m.pr.clips.size(); ++i) { const std::string& x = m.pr.clips[i].id; if (x.compare(0, 2, "D_") == 0 || x.compare(0, 6, "B_0009") == 0 || x.compare(0, 6, "C_0007") == 0 || m.pr.clips[i].ensayo) fuera.push_back(x); }
+             m.Elimina(fuera, false);
+             pr.Di(m.pr.clips.size() == conClips, "y se queda todo como estaba: " + std::to_string(m.pr.clips.size()) + " clips");
+             m.aviso.clear(); m.error.clear();
+         }},
         // proyectos, cada uno en su carpeta
         {"58_proyecto_nuevo", [&](V& v, M& m) { v.pantalla = V::Proyectos; m.aviso.clear(); conClips = m.pr.clips.size(); m.pide = {PideProyecto::Crear, "Anuncio: coche / prueba", true}; }, -1, -1, -1, -1, -1, .5, [&](V&, M& m) {
              const std::string d = plat::DocumentsPath() + "/Project X/Anuncio coche prueba";
@@ -2066,6 +2435,8 @@ int ProjectXMain(int argc, char** argv) {
     };
     const int nEsc = (int)esc.size();
     int escena = -1, cuadro = 0;
+    std::map<std::string, ImVec2> donde;
+    if (test) ventana.donde = &donde;
     auto tEsc = std::chrono::steady_clock::now();
     if (test) plat::SetWindowSize(1920, 1080);
     const auto t0 = std::chrono::steady_clock::now();
@@ -2086,7 +2457,7 @@ int ProjectXMain(int argc, char** argv) {
             // Unos cuadros para que todo se coloque; la grabación y las salidas necesitan que pase el tiempo
             const Escena& es = esc[escena];
             if (es.x >= 0) {
-                if (cuadro == 1) io.AddMousePosEvent(es.x * ui::S, es.y * ui::S);
+                if (cuadro == 1) io.AddMousePosEvent(es.campo ? donde[es.campo].x : es.x * ui::S, es.campo ? donde[es.campo].y : es.y * ui::S);
                 if (cuadro == 3 && es.boton >= 0) io.AddMouseButtonEvent(es.boton, true);
                 if (cuadro == 4 && es.x2 >= 0) io.AddMousePosEvent((es.x + es.x2) / 2 * ui::S, (es.y + es.y2) / 2 * ui::S);
                 if (cuadro == 5 && es.x2 >= 0) io.AddMousePosEvent(es.x2 * ui::S, es.y2 * ui::S);

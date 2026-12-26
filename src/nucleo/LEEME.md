@@ -4,11 +4,11 @@ Copiadas de https://github.com/Pepillow/Rotato en el commit `7b9be78`. Desde ent
 
 | Piezas | Cambios respecto a Rotato |
 | --- | --- |
-| `Compositor*`, `Shaders*` | `SetExternalInput`: usa como entrada una imagen ya hecha en la GPU. Varias salidas a la vez, cada una con su tamaño (`SelectOutput`, `DropOutput`), y matriz de Rec 2020 para una ODT en ese espacio. En cada capa, `corte` y `mezcla` (cortinilla) y `relleno` (guías de encuadre) |
+| `Compositor*`, `Shaders*` | `SetExternalInput`: usa como entrada una imagen ya hecha en la GPU. Varias salidas a la vez, cada una con su tamaño (`SelectOutput`, `DropOutput`), y matriz de Rec 2020 para una ODT en ese espacio. En cada capa, `corte` y `mezcla` (cortinilla) y `relleno` (guías de encuadre). En cada salida, `lut`: el de calibración de su monitor, lo último de todo |
 | `DeckLinkCompat`, `LevelTracker` | Ninguno |
 | `DeckLinkIO` | Lee los datos auxiliares (VANC, y HANC en las que lo entregan) y los user bits del timecode |
 | `AjaIO` | Firma y registro de canales propios, para no liberar nunca los de Rotato. Lee los datos auxiliares (HANC y VANC) y el timecode |
-| `Config` | `vista` en cada capa: con look, sin CDL o limpia. `fcIre`: la escala de False Color para una imagen ya convertida. `guias`: si enseña las de encuadre |
+| `Config` | `vista` en cada capa: con look, sin CDL o limpia. `fcIre`: la escala de False Color para una imagen ya convertida. `guias`: si enseña las de encuadre. `sinMenu`: solo la zona de la imagen, sin el menú de la cámara |
 | `FileInput`, `FileDecoder*` | Reproduce solo un tramo (`SetRange`), dice si aún está yendo a un punto (`Seeking`) y lee el timecode de inicio del archivo (de momento, solo en Windows) |
 | `Lut`, `Scopes`, `FalseColor`, `Levels`, `VideoIO` | Ninguno |
 

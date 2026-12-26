@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "Carpeta.h"
 #include "Platform.h"
 #include "Red.h"
 #ifdef _WIN32
@@ -93,7 +94,7 @@ std::string Tangent::XmlMandos(const std::vector<std::pair<std::string, std::vec
     return s + "  </Controls>\n</TangentWave>\n";
 }
 // Ripple y Element Tk: tres bolas (mandos 0-1, 3-4 y 6-7), tres aros (2, 5 y 8) y dos botones (0 y 7). Los de poner a cero los lleva el Hub
-std::string Tangent::XmlMapa(const char* panel, bool pantalla, unsigned a, unsigned b) {
+std::string Tangent::XmlMapa(const char* panel, bool pantalla, unsigned encoder, unsigned boton) {
     std::string s = kCabeza;
     s += std::string("<TangentWave fileType=\"PanelMap\" fileVersion=\"3.0\">\n  <Panels>\n    <Panel type=\"") + panel + "\">\n      <Mode id=\"" + Id(kModo) + "\">\n";
     auto mapa = [&](const char* modo, unsigned id, int sens, bool vuelta) {
@@ -104,7 +105,7 @@ std::string Tangent::XmlMapa(const char* panel, bool pantalla, unsigned a, unsig
         s += "              </Mapping>\n";
     };
     s += "        <ControlBank id=\"Standard\">\n          <Bank>\n";
-    const std::pair<int, unsigned> bot[] = {{0, a}, {7, b}};
+    const std::pair<int, unsigned> bot[] = {{0, boton}, {7, boton + 1}};
     for (const auto& x : bot) {
         s += "            <Control type=\"Button\" number=\"" + std::to_string(x.first) + "\">\n";
         mapa("Std", x.second, 0, false);
@@ -112,13 +113,12 @@ std::string Tangent::XmlMapa(const char* panel, bool pantalla, unsigned a, unsig
         s += "            </Control>\n";
     }
     s += "          </Bank>\n        </ControlBank>\n        <ControlBank id=\"Trackerball\">\n          <Bank>\n";
-    // con la segunda función: la primera bola, temperatura y tinte; los aros, exposición, contraste y saturación
-    const unsigned alt[9] = {20, 21, 18, 6, 7, 19, 12, 13, 22};
+    // cada bola y cada aro se cuenta con su número: qué mueve lo decide Project X, y cambia al momento con los botones A y B
     for (int i = 0; i < 9; ++i) {
-        const int rueda = i / 3, parte = i % 3;
+        const int parte = i % 3;
         s += "            <Control type=\"Encoder\" number=\"" + std::to_string(i) + "\">\n";
-        mapa("Std", 0x00020000u + (unsigned)(rueda * 6 + parte), parte == 2 ? 3 : 2, parte == 2);
-        mapa("Alt", 0x00020000u + alt[i], parte == 2 ? 3 : 2, parte == 2);
+        mapa("Std", encoder + (unsigned)i, parte == 2 ? 3 : 2, parte == 2);
+        mapa("Alt", encoder + (unsigned)i, parte == 2 ? 3 : 2, parte == 2);
         s += "            </Control>\n";
     }
     return s + "          </Bank>\n        </ControlBank>\n      </Mode>\n    </Panel>\n  </Panels>\n</TangentWave>\n";
@@ -134,7 +134,7 @@ Tangent::~Tangent() {
     cv_.notify_all();
     hilo_.join();
 }
-void Tangent::Define(const std::vector<std::pair<std::string, std::vector<Mando>>>& mandos, const std::vector<std::pair<std::string, std::vector<Boton>>>& botones, unsigned a, unsigned b) {
+void Tangent::Define(const std::vector<std::pair<std::string, std::vector<Mando>>>& mandos, const std::vector<std::pair<std::string, std::vector<Boton>>>& botones, unsigned a, unsigned b) {  // a, el primer encoder; b, el primer botón
     const bool bien = Escribe(carpeta_ + "/controls.xml", XmlMandos(mandos, botones)) && Escribe(carpeta_ + "/ripple-map.xml", XmlMapa("Ripple", false, a, b)) && Escribe(carpeta_ + "/element-tk-map.xml", XmlMapa("Element-Tk", true, a, b));
     { std::lock_guard<std::mutex> l(mu_); otraVez_ = bien; }
     cv_.notify_all();
@@ -142,6 +142,17 @@ void Tangent::Define(const std::vector<std::pair<std::string, std::vector<Mando>
 std::vector<Tangent::Suceso> Tangent::Toma() { std::lock_guard<std::mutex> l(mu_); std::vector<Suceso> v; v.swap(cola_); return v; }
 void Tangent::Valores(const std::map<unsigned, Valor>& v) { std::lock_guard<std::mutex> l(mu_); valores_ = v; }
 void Tangent::Textos(const std::vector<std::string>& t) { std::lock_guard<std::mutex> l(mu_); textos_ = t; }
+bool Tangent::MapaPropio() const {
+    for (const auto& c : carpeta::Lista(carpeta_ + "/usuario")) if (!c.carpeta && c.nombre.size() > 4 && c.nombre.compare(c.nombre.size() - 4, 4, ".xml") == 0) return true;
+    return false;
+}
+void Tangent::QuitaMapaPropio() {
+    const std::string de = carpeta_ + "/usuario/", a = carpeta_ + "/apartados";
+    plat::MakeDir(a);
+    for (const auto& c : carpeta::Lista(de)) if (!c.carpeta) carpeta::Mueve(de + c.nombre, carpeta::Libre(a, c.nombre.substr(0, c.nombre.find_last_of('.')), c.nombre.find_last_of('.') == std::string::npos ? "" : c.nombre.substr(c.nombre.find_last_of('.'))));
+    { std::lock_guard<std::mutex> l(mu_); otraVez_ = true; }
+    cv_.notify_all();
+}
 std::string Tangent::Paneles() const { std::lock_guard<std::mutex> l(mu_); return paneles_; }
 
 bool Tangent::Manda(const std::string& m) {

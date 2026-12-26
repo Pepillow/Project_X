@@ -62,6 +62,7 @@ CompositorD3D11::~CompositorD3D11() {
     SafeRelease(vsPeaks_); SafeRelease(blendMax_);
     SafeRelease(vsScope_); SafeRelease(psScopePts_); SafeRelease(psScopeShow_); SafeRelease(cbScope_);
     SafeRelease(blendAdd_); SafeRelease(blendPremul_);
+    calib_.Release();
     for (auto& [k, l] : luts_) { SafeRelease(l.tex); SafeRelease(l.srv); }
     for (auto& [k, f] : fcs_) { SafeRelease(f.tex); SafeRelease(f.srv); }
     SafeRelease(psLut_); SafeRelease(cbLut_); SafeRelease(psFc_); SafeRelease(cbFc_);
@@ -827,7 +828,37 @@ void CompositorD3D11::ComposeLayers(const std::vector<LayerDraw>& layers, ID3D11
 
 }
 
-bool CompositorD3D11::RenderView(const std::vector<LayerDraw>& layers, int w, int h) {
+// La salida entera con el LUT de calibración de su monitor
+ID3D11ShaderResourceView* CompositorD3D11::Calibra(ID3D11ShaderResourceView* src, int w, int h, int lut) {
+    const auto lt = luts_.find(lut);
+    if (lut < 0 || lt == luts_.end()) return src;
+    if (calib_.w != w || calib_.h != h || !calib_.tex) {
+        calib_.Release();
+        calib_.tex = MakeTex(dev_, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0);
+        if (!calib_.tex) return src;
+        dev_->CreateRenderTargetView(calib_.tex, nullptr, &calib_.rtv);
+        dev_->CreateShaderResourceView(calib_.tex, nullptr, &calib_.srv);
+        calib_.w = w;
+        calib_.h = h;
+    }
+    LutCB cb = {};
+    for (int k = 0; k < 3; ++k) { cb.dmin[k] = lt->second.dmin[k]; cb.dmax[k] = lt->second.dmax[k]; }
+    cb.size = lt->second.size;
+    UpdateCB(cbLut_, cb);
+    ID3D11ShaderResourceView *srvs[2] = {src, lt->second.srv}, *nulls[2] = {nullptr, nullptr};
+    ctx_->RSSetState(rsNoScissor_);
+    ctx_->OMSetRenderTargets(1, &calib_.rtv, nullptr);
+    SetViewport(ctx_, w, h);
+    ctx_->PSSetShader(psLut_, nullptr, 0);
+    ctx_->PSSetConstantBuffers(0, 1, &cbLut_);
+    ctx_->PSSetShaderResources(0, 2, srvs);
+    ctx_->Draw(3, 0);
+    ctx_->PSSetShaderResources(0, 2, nulls);
+    ctx_->OMSetRenderTargets(0, nullptr, nullptr);
+    return calib_.srv;
+}
+
+bool CompositorD3D11::RenderView(const std::vector<LayerDraw>& layers, int w, int h, int lut) {
     if (w <= 0 || h <= 0) return false;
     if (w != viewW_ || h != viewH_ || !viewComp_) {
         SafeRelease(viewComp_); SafeRelease(viewCompRTV_); SafeRelease(viewCompSRV_);
@@ -845,6 +876,7 @@ bool CompositorD3D11::RenderView(const std::vector<LayerDraw>& layers, int w, in
     }
     ResetState();
     ComposeLayers(layers, viewCompRTV_, w, h);
+    ID3D11ShaderResourceView* fin = Calibra(viewCompSRV_, w, h, lut);
     ID3D11ShaderResourceView* nullSRV = nullptr;
     ctx_->RSSetState(rsNoScissor_);
     EncodeCB ecb = {{w, h}, 0, 0};
@@ -853,7 +885,7 @@ bool CompositorD3D11::RenderView(const std::vector<LayerDraw>& layers, int w, in
     SetViewport(ctx_, w, h);
     ctx_->PSSetShader(psPreview_, nullptr, 0);
     ctx_->PSSetConstantBuffers(0, 1, &cbEncode_);
-    ctx_->PSSetShaderResources(0, 1, &viewCompSRV_);
+    ctx_->PSSetShaderResources(0, 1, &fin);
     ctx_->Draw(3, 0);
     ctx_->PSSetShaderResources(0, 1, &nullSRV);
     ctx_->OMSetRenderTargets(0, nullptr, nullptr);
@@ -884,6 +916,7 @@ bool CompositorD3D11::Render(const std::vector<LayerDraw>& layers, const RenderO
     }
 
     ComposeLayers(layers, compRTV_, outW_, outH_);
+    ID3D11ShaderResourceView* fin = Calibra(compSRV_, outW_, outH_, opt.lut);
 
     // 2) pre-enfoque + RGB -> UYVY
     ctx_->RSSetState(rsNoScissor_);
@@ -893,7 +926,7 @@ bool CompositorD3D11::Render(const std::vector<LayerDraw>& layers, const RenderO
     UpdateCB(cbEncode_, ecb);
     ctx_->PSSetShader(outTen_ ? psEncodeV210_ : psEncode_, nullptr, 0);
     ctx_->PSSetConstantBuffers(0, 1, &cbEncode_);
-    ctx_->PSSetShaderResources(0, 1, &compSRV_);
+    ctx_->PSSetShaderResources(0, 1, &fin);
     ctx_->Draw(3, 0);
     ctx_->PSSetShaderResources(0, 1, &nullSRV);
 
@@ -901,7 +934,7 @@ bool CompositorD3D11::Render(const std::vector<LayerDraw>& layers, const RenderO
     ctx_->OMSetRenderTargets(1, &previewRTV_, nullptr);
     SetViewport(ctx_, outW_, outH_);
     ctx_->PSSetShader(psPreview_, nullptr, 0);
-    ctx_->PSSetShaderResources(0, 1, &compSRV_);
+    ctx_->PSSetShaderResources(0, 1, &fin);
     ctx_->Draw(3, 0);
     ctx_->PSSetShaderResources(0, 1, &nullSRV);
     ctx_->OMSetRenderTargets(0, nullptr, nullptr);

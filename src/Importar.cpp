@@ -450,7 +450,7 @@ std::vector<std::string> BuscaClip(const Proyecto& p, const std::vector<std::str
     std::vector<std::string> r;
     seguro = true;
     for (const auto& n : c.nombres) {
-        for (const Clip* k : v) if (May(k->id) == May(n)) r.push_back(k->id);
+        for (const Clip* k : v) if (May(k->Nombre()) == May(n)) r.push_back(k->id);
         if (!r.empty()) { por = c.amf ? "Nombre dentro del AMF" : "Nombre"; return r; }
     }
     bool conocido = false;  // el nombre dice cámara, rollo y número: si no hay ninguno así, no se busca por timecode
@@ -458,7 +458,7 @@ std::vector<std::string> BuscaClip(const Proyecto& p, const std::vector<std::str
         std::string ro;
         int x;
         conocido = conocido || ParteClip(May(n), ro, x);
-        for (const Clip* k : v) if (MismoClip(May(n), May(k->id))) r.push_back(k->id);
+        for (const Clip* k : v) if (MismoClip(May(n), May(k->Nombre()))) r.push_back(k->id);
         if (!r.empty()) { por = "Cámara, rollo y número"; return r; }
     }
     por.clear();
@@ -473,7 +473,7 @@ std::vector<std::string> BuscaClip(const Proyecto& p, const std::vector<std::str
         if (x < a || x >= std::max(b, a + 1)) continue;
         std::string ro = k->D("reel");
         int num;
-        if (ro.empty() && !ParteClip(k->id, ro, num)) continue;
+        if (ro.empty() && !ParteClip(k->Nombre(), ro, num)) continue;
         if (rollo && (!ParteRollo(May(ro), cb, nb) || ca != cb || na != nb)) continue;
         r.push_back(k->id);
     }
@@ -494,7 +494,7 @@ std::vector<Llegado> ReparteColor(const Proyecto& p, const std::vector<ColorLeid
         bool seguro = true;
         l.posibles = BuscaClip(p, entre, c, l.por, seguro);
         if (l.posibles.empty()) l.estado = "No hay ningún clip así";
-        else if (l.posibles.size() > 1) { l.estado = "Encaja con " + l.posibles[0] + " y con " + l.posibles[1]; if (l.posibles.size() > 2) l.estado = "Encaja con " + std::to_string(l.posibles.size()) + " clips"; }
+        else if (l.posibles.size() > 1) { l.estado = "Encaja con " + p.NombreDe(l.posibles[0]) + " y con " + p.NombreDe(l.posibles[1]); if (l.posibles.size() > 2) l.estado = "Encaja con " + std::to_string(l.posibles.size()) + " clips"; }
         else if (!seguro) l.estado = "Solo coincide el timecode, y no dice de qué cámara es";
         else { l.clip = l.posibles[0]; l.que = Llegado::Aplicado; }
         r.push_back(l);

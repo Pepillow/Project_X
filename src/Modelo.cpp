@@ -109,6 +109,14 @@ void CeroMando(Mandos& g, int que, bool sop) {
     }
 }
 
+const std::vector<std::string> kAros = {"Sin uso", "Nivel de lift", "Nivel de gamma", "Nivel de gain", "Exposición", "Contraste", "Saturación", "Temperatura", "Tinte", "Cortinilla", "Cuadro a cuadro"};
+const std::vector<std::string> kBolas = {"Sin uso", "Color de lift", "Color de gamma", "Color de gain", "Temperatura y tinte"};
+int MandoDeAro(int a) {
+    static const int v[] = {-1, MAro, 6 + MAro, 12 + MAro, MExp, MCon, MSat, MTemp, MTinte};
+    return a >= 0 && a < 9 ? v[a] : -1;
+}
+int MandoDeBola(int b, bool ver) { return b >= 1 && b <= 3 ? (b - 1) * 6 + (ver ? MBolaY : MBolaX) : b == 4 ? ver ? MTinte : MTemp : -1; }
+
 const char* PipeNombre(Pipe p) { return p == Pipe::Aces2 ? "ACES 2.0" : p == Pipe::Aces13 ? "ACES 1.3" : "Sin ACES"; }
 
 NodoColor NodoNuevo(Nodo t, const std::string& nombre) {
@@ -389,7 +397,7 @@ bool TieneCurvasOLut(const Look& l) {
 
 // ------------------------------------------------------------------ campos y clips
 const std::vector<Campo> kCampos = {{"th", "Thumbnail", false}, {"ban", "Bandera", false}, {"et", "Etiqueta", false}, {"sc", "Escena", true},
-    {"sh", "Plano", true}, {"tk", "Toma", true}, {"cam", "Cámara", false}, {"clip", "Clip", false}, {"reel", "Rollo", false}, {"d", "Día", true},
+    {"sh", "Plano", true}, {"tk", "Toma", true}, {"cam", "Cámara", false}, {"clip", "Clipname", true}, {"reel", "Reel", true}, {"cnum", "Clip", true}, {"d", "Día", true},
     {"tc", "TC entrada", false}, {"tco", "TC salida", false}, {"dur", "Duración", false}, {"ei", "EI", true}, {"wb", "Balance de blancos", true},
     {"tint", "Tinte", true}, {"obt", "Obturador", true}, {"fps", "FPS sensor", true}, {"pfps", "FPS de proyecto", true}, {"nd", "ND", true}, {"lens", "Lente", true},
     {"focal", "Distancia focal", true}, {"stop", "Diafragma", true}, {"foco", "Distancia de foco", true}, {"desq", "Desqueeze", true}, {"filt", "Filtros", true},
@@ -474,7 +482,8 @@ std::string Proyecto::Valor(const Clip& c, const std::string& k) const {
     if (k == "look") return c.look.nombre;
     if (k == "et") return c.etiqueta >= 0 && c.etiqueta < (int)etiquetas.size() ? etiquetas[c.etiqueta].nombre : "Sin etiqueta";
     if (k == "ban") return c.bandera ? "Con bandera" : "Sin bandera";
-    if (k == "clip") return c.id;
+    if (k == "clip") return c.Nombre();
+    if (k == "cnum" && c.D(k).empty()) { NombrePartido p; return ParteNombre(c.Nombre(), p) ? p.clip : "—"; }
     if (k == "lut") {
         std::string r;
         for (int i : Secuencia(c.look, c.look.salidas[0]))
@@ -485,6 +494,7 @@ std::string Proyecto::Valor(const Clip& c, const std::string& k) const {
         const NodoColor* n = NodoDeSalida(c.look, c.look.salidas[0]);
         return n && n->t == Nodo::Odt ? n->nombre.substr(n->nombre.find(" · ") + 4) : "—";
     }
+    if (c.ensayo && k == "tk") return "Ensayo";
     if (c.falso && (k == "sc" || k == "sh" || k == "tk")) {
         const int r = k == "tk" ? reglaFalso.toma : reglaFalso.escena;
         if (r == 0) return "—";
@@ -613,7 +623,7 @@ std::string Proyecto::Une(const std::vector<std::string>& ids) {
     for (const auto& i : ids) {
         const Clip* c = Busca(i);
         if (!c) continue;
-        if (de.count(c->Cam())) return de[c->Cam()] + " y " + i + " son de la misma cámara y no caben a la vez en su hueco. Carga uno como referencia (clic derecho)";
+        if (de.count(c->Cam())) return NombreDe(de[c->Cam()]) + " y " + c->Nombre() + " son de la misma cámara y no caben a la vez en su hueco. Carga uno como referencia (clic derecho)";
         de[c->Cam()] = i;
     }
     if (de.size() < 2) return "Hacen falta clips de dos cámaras";
@@ -736,7 +746,7 @@ std::string FotogramasATc(long f, int fps) {
 }
 std::string TcMas(const std::string& tc, long n, int fps) { return FotogramasATc(TcAFotogramas(tc, fps) + n, fps); }
 
-bool ParteClip(const std::string& id, std::string& rollo, int& num) {
+bool ParteNombre(const std::string& id, NombrePartido& p) {
     auto cifra = [&](size_t i) { return i < id.size() && id[i] >= '0' && id[i] <= '9'; };
     size_t i = 1;
     if (i < id.size() && id[i] == '_') ++i;
@@ -746,8 +756,65 @@ bool ParteClip(const std::string& id, std::string& rollo, int& num) {
     const size_t fin = i;
     if (i < id.size() && id[i] == '_') ++i;  // RED: A003_C012
     if (i >= id.size() || id[i] != 'C' || !cifra(i + 1)) return false;
-    rollo = id.substr(0, fin);
-    num = atoi(id.c_str() + i + 1);
+    p.reel = id.substr(0, fin);
+    p.sep = id.substr(fin, i - fin);
+    size_t j = i + 1;
+    while (cifra(j)) ++j;
+    p.clip = id.substr(i, j - i);
+    p.resto = id.substr(j);
+    return true;
+}
+bool ParteClip(const std::string& id, std::string& rollo, int& num) {
+    NombrePartido p;
+    if (!ParteNombre(id, p)) return false;
+    rollo = p.reel;
+    num = atoi(p.clip.c_str() + 1);
+    return true;
+}
+std::string ReelMas(const std::string& reel, int cuanto) {
+    size_t a = reel.size();
+    while (a > 0 && reel[a - 1] >= '0' && reel[a - 1] <= '9') --a;
+    if (a == reel.size()) return reel;
+    char b[16];
+    snprintf(b, sizeof(b), "%0*d", (int)std::min<size_t>(9, reel.size() - a), std::max(1, atoi(reel.c_str() + a) + cuanto));
+    return reel.substr(0, a) + b;
+}
+std::string ClipNum(int n) { char b[16]; snprintf(b, sizeof(b), "C%03d", std::clamp(n, 1, 9999)); return b; }
+std::string SinRaros(const std::string& s) {
+    std::string r;
+    for (char c : s) if ((unsigned char)c >= 32 && std::string("\\/:*?\"<>|").find(c) == std::string::npos) r += c;
+    while (!r.empty() && r.front() == ' ') r.erase(r.begin());
+    while (!r.empty() && (r.back() == ' ' || r.back() == '.')) r.pop_back();
+    return r;
+}
+std::string Proyecto::IdLibre(const std::string& n) const {
+    if (!Busca(n)) return n;
+    for (int k = 2;; ++k) { const std::string x = n + "~" + std::to_string(k); if (!Busca(x)) return x; }  // no se ve en ningún sitio
+}
+bool Proyecto::PonNombre(Clip& c, const std::string& campo, const std::string& texto) const {
+    std::string v = SinRaros(texto);
+    if (v.empty()) return false;
+    NombrePartido p;
+    const bool partido = ParteNombre(c.Nombre(), p);
+    std::string n = v;
+    if (campo == "cnum") {
+        size_t i = 0;
+        while (i < v.size() && (v[i] < '0' || v[i] > '9')) ++i;
+        if (i == v.size() || v.find_first_not_of("0123456789", i) != std::string::npos) return false;
+        v = ClipNum(atoi(v.c_str() + i));
+    }
+    if (campo == "reel" || campo == "cnum") {
+        c.d[campo] = v;
+        if (!partido) return true;  // un nombre hecho con otros campos no lleva ni reel ni clip dentro
+        (campo == "reel" ? p.reel : p.clip) = v;
+        n = p.reel + p.sep + p.clip + p.resto;
+    }
+    c.nombre = n == c.id ? "" : n;
+    if (ParteNombre(n, p)) {
+        c.d["reel"] = p.reel;
+        c.d["cnum"] = p.clip;
+        if (n[0] >= 'A' && n[0] <= 'Z') c.d["cam"] = std::string(1, n[0]);
+    }
     return true;
 }
 std::string ConComa(double v, int dec) {

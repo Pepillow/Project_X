@@ -99,10 +99,17 @@ void MueveMando(Mandos& g, int que, double cuanto, bool sop);
 double ValorMando(const Mandos& g, int que, bool sop, bool& cero);
 void CeroMando(Mandos& g, int que, bool sop);
 
+extern const std::vector<std::string> kAros, kBolas;                            // lo que puede mover cada uno: 0, nada
+int MandoDeAro(int aro);                                                        // −1: nada, o algo que no es del color (kAroCortina, kAroCuadro)
+int MandoDeBola(int bola, bool vertical);
+constexpr int kAroCortina = 9, kAroCuadro = 10;
 struct ConfigMesas {                                                            // del ordenador, no del proyecto
     double bolas = 1, aros = 1;                                                 // sensibilidad
     bool sop = false;
-    std::string a = "alt", b = "cam_sig";                                       // los dos botones de la Ripple
+    // Los tres aros y las tres bolas de la mesa, y qué hacen sus botones A y B. Un botón puede cambiar lo que mueven aros y bolas
+    struct Boton { int que = 0; bool interruptor = true; std::string accion; } boton[2];  // que: 0 sin uso, 1 cambia aros y bolas, 2 una acción; interruptor: una pulsación lo pone y otra lo quita
+    struct Sitio { int aro = 0, bola = 0; };                                    // de kAros y kBolas
+    Sitio capa[3][3] = {{{1, 1}, {2, 2}, {3, 3}}, {{4, 4}, {5, 0}, {6, 0}}, {}};  // normal, con A y con B
     std::map<std::string, std::string> atajos;                                  // los de teclado que se han cambiado: acción → teclas; vacío, ninguna
 };
 
@@ -113,8 +120,15 @@ extern const std::vector<std::string> kVistaCamara;  // columnas de fábrica de 
 extern const std::vector<std::string> kPuestos;  // campos del equipo técnico
 const Campo* BuscaCampo(const std::string& id);
 
+struct Marca { double t = 0; int et = -1; };  // segundos desde el principio del clip, y qué etiqueta del proyecto lleva (−1, ninguna)
+struct Zona {                                 // la parte de la señal sin el menú de la cámara, de 0 a 1
+    float x = 0, y = 0, w = 1, h = 1;
+    bool Hay() const { return x > 0 || y > 0 || w < 1 || h < 1; }
+};
+
 struct Clip {
-    std::string id;                          // nombre del clip
+    std::string id;                          // identificador: no cambia nunca. Suele ser el nombre con el que se grabó
+    std::string nombre;                      // el clipname, si no es 'id': se cambió después, o ya había otro igual
     std::map<std::string, std::string> d;    // datos por campo ("sc", "sh", "tk", "cam"...)
     Look look;
     bool falso = false, bandera = false, modificado = false;
@@ -128,7 +142,9 @@ struct Clip {
     bool propio = false;                     // 'archivo' lo ha grabado el programa (no es un vídeo que hace de cámara)
     // Playback, en segundos desde el principio del clip
     double desde = -1, hasta = -1;           // in y out (−1: sin poner)
-    std::vector<double> marcas;
+    std::vector<Marca> marcas;
+    Zona zona;                               // la de su cámara cuando se grabó
+    bool ensayo = false;                     // grabado a mano sin que grabara la cámara: no hay original
     std::string grab;                        // el trigger con el que se grabó: junta los de todas las cámaras
     double grabEn = 0;                       // cuánto después del principio de esa grabación empezó este, si las cámaras no arrancaron a la vez
     double grabSeg = 0;                      // y cuánto duró de verdad (0: no se sabe)
@@ -136,9 +152,12 @@ struct Clip {
     double Dur() const;
     int mini = -1, miniW = 160;              // miniatura en la GPU (sin look) y su ancho
     std::string miniDe;                      // de dónde sale: "carta", su archivo en Miniaturas/ o nada
-    char Cam() const { return id.empty() ? 'A' : id[0]; }
+    const std::string& Nombre() const { return nombre.empty() ? id : nombre; }
+    char Cam() const { const auto i = d.find("cam"); return i != d.end() && i->second.size() == 1 ? i->second[0] : Nombre().empty() ? 'A' : Nombre()[0]; }  // la letra de su cámara
     std::string D(const std::string& k) const { auto i = d.find(k); return i == d.end() ? std::string() : i->second; }
 };
+
+struct NodoSuelto { std::string nombre; NodoCopiado n; };  // en Looks: se añade a cualquier look sin cambiar lo demás
 
 struct Etiqueta { unsigned color; std::string nombre, davinci; };  // 'davinci' manda: el color es el de esa etiqueta allí
 extern const std::vector<std::pair<std::string, unsigned>> kColoresDaVinci;  // y Red, que no sale en su menú
@@ -184,6 +203,9 @@ struct Proyecto {
     int codec = 3;                           // imagen de las tomas SDI: 0 no se graba; 1 a 4, ProRes Proxy, LT, 422 y HQ
     std::string grabarEn;                    // dónde, si no es en «Clips»
     int alParar = 0;                         // al dejar de grabar: 0 seguir en directo, 1 pasar a playback
+    int menuPlay = 0;                        // el menú de la cámara en playback: 0 igual que en directo, 1 siempre sin él, 2 siempre con él
+    int menuFotos = 0;                       // y en capturas, miniaturas e imágenes exportadas: 0 sin él, 1 con él
+    std::vector<NodoSuelto> sueltos;
     std::map<std::string, std::string> claqueta;  // d, sc, sh, tk, loc, ie, dn... y la ficha del rodaje: lo hereda cada clip nuevo
     std::vector<std::string> equipo = {"dir", "dop", "foq", "dit"};  // puestos que se ven en la ficha, en orden
     std::map<std::string, std::string> luts; // los LUT cargados: nombre y archivo en LUT/
@@ -202,6 +224,11 @@ struct Proyecto {
     std::string TextoFicha() const;          // para guardarla y recuperarla
     void LeeFicha(const std::string& t);
     Clip* Busca(const std::string& id);
+    const Clip* Busca(const std::string& id) const { return const_cast<Proyecto*>(this)->Busca(id); }
+    std::string NombreDe(const std::string& id) const { const Clip* c = Busca(id); return c ? c->Nombre() : id; }  // el clipname
+    std::string IdLibre(const std::string& nombre) const;               // para un clip nuevo con ese nombre
+    // Clipname, reel o clip escritos a mano; los tres van juntos. False si no vale
+    bool PonNombre(Clip& c, const std::string& campo, const std::string& texto) const;
     std::string Valor(const Clip& c, const std::string& campo) const;   // lo que se ve en la tabla y en los grupos
     bool Cumple(const Clip& c, const Filtro& f) const;
     std::vector<int> DeRuta(const std::string& ruta) const;             // "g1/3/42" -> clips
@@ -222,6 +249,11 @@ std::string TcMas(const std::string& tc, long fotogramas, int fps);
 long TcAFotogramas(const std::string& tc, int fps);
 std::string FotogramasATc(long f, int fps);
 bool ParteClip(const std::string& id, std::string& rollo, int& num);      // "A012C003" o "A_0012C003_260706_…" -> "A012" y 3
+struct NombrePartido { std::string reel, sep, clip, resto; };             // "A_0012", "", "C003", "_260706_…"
+bool ParteNombre(const std::string& n, NombrePartido& p);
+std::string ReelMas(const std::string& reel, int cuanto);                 // "A_0012" -> "A_0013"
+std::string ClipNum(int n);                                               // 7 -> "C007"
+std::string SinRaros(const std::string& s);                               // lo que no cabe en un nombre de archivo, fuera
 std::string ConComa(double v, int decimales);                           // 1,05 con el signo − tipográfico
 
 template <class F> std::vector<PasoColor> PasosDe(const Look& l, const std::string& sal, int vista, F lut) {
